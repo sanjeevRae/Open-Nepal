@@ -1,6 +1,6 @@
 Map database © OpenStreetMap contributors
 https://www.openstreetmap.org/copyright
-The adapted database (map/*.bin) is available under the Open Database License v1.0:
+The adapted database (map/*.bin and src/sites.json in the source repository) is available under the Open Database License v1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
 Source, format and reproducible pipeline: https://github.com/sanjeevRae/Open-Nepal
 Derived from OpenStreetMap data distributed by osmnepaldata (Kathmandu and Lalitpur GeoJSON archives dated September 2023). Geometry simplified, clipped and projected. Heights, facades and game set pieces are illustrative.
