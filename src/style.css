@@ -319,7 +319,7 @@ kbd:not(:first-child):not(:nth-child(-n + 4)) {
 }
 #toast {
   bottom: auto;
-  top: 22%;
+  top: 6%;
   background: var(--glass);
   color: white;
   white-space: normal;
@@ -539,7 +539,9 @@ dialog button:first-of-type {
     font-size: 28px;
   }
   #toast {
-    top: 5%;
+    top: 5px;
+    padding: 5px 10px;
+    max-width: 40vw;
   }
   #action {
     bottom: 12%;
@@ -600,5 +602,118 @@ dialog p {
   }
   #brand {
     font-size: 22px;
+  }
+}
+#speech,
+#cue {
+  position: absolute;
+  box-shadow: 0 4px 14px #180f0859;
+  border-radius: 10px;
+  transform: translate(-50%, -100%);
+  padding: 9px 16px;
+}
+#speech {
+  background: #fff0cf;
+  color: #261f1d;
+  border: 2px solid #c48843;
+  font:
+    700 16px Barlow,
+    "Noto Sans Devanagari",
+    sans-serif;
+  text-align: center;
+  max-width: 56vw;
+}
+#cue {
+  bottom: calc(49px + clamp(152px, 15vw, 210px));
+  left: var(--gap);
+  transform: none;
+  background: var(--glass);
+  color: var(--gold);
+  font-size: 18px;
+}
+#cue:empty {
+  display: none;
+}
+dialog input {
+  background: #090e15;
+  border: var(--edge);
+  color: white;
+  font:
+    600 16px Barlow,
+    "Noto Sans Devanagari",
+    sans-serif;
+  border-radius: 9px;
+  padding: 10px;
+  width: 100%;
+  margin-top: 12px;
+  user-select: text;
+}
+#matches {
+  font:
+    600 15px Barlow,
+    "Noto Sans Devanagari",
+    sans-serif;
+  max-height: 220px;
+  overflow: auto;
+}
+#matches:empty {
+  display: none;
+}
+#matches button {
+  font-size: 14px;
+  padding: 8px;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  #cue {
+    bottom: 222px;
+    padding: 6px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  #speech {
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+}
+
+@media (max-width: 680px) {
+  #toast {
+    top: 16%;
+    max-width: 92vw;
+    font-family: Barlow, "Noto Sans Devanagari", sans-serif;
+  }
+}
+@media (min-width: 870px) and (max-height: 735px) {
+  dialog:has(#city) {
+    padding: 14px 20px;
+  }
+  dialog:has(#city) h2 {
+    margin: 0 0 7px;
+    font-size: 28px;
+  }
+  #content:has(#city) > button {
+    padding: 7px;
+    margin-top: 6px;
+  }
+  #directory {
+    margin-top: 9px;
+    padding-top: 9px;
+  }
+  #directory button {
+    padding: 7px 4px;
+  }
+}
+
+@media (max-height: 490px) {
+  #cue {
+    bottom: 195px;
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+}
+@media (max-height: 355px) {
+  #cue {
+    left: 110px;
+    bottom: 115px;
   }
 }

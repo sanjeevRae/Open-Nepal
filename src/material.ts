@@ -32,3 +32,30 @@ road.onBeforeCompile = (shader) => {
  #include <opaque_fragment>`,
   );
 };
+
+// U stores the facade variant in bands of 256 and the repeat count within each band.
+// Sampling the gradients before fract keeps the brickwork sharp at the seams.
+export const facadeMap = texture("fronts");
+export const facades = new T.MeshLambertMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  map: facadeMap,
+});
+facades.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+  float seed = floor(vMapUv.x/256.);
+  vec2 q = vec2(mod(vMapUv.x,256.),vMapUv.y);
+  float floorIndex = floor(q.y);
+  float column = floor(q.x);
+  float row = floorIndex<1. ? mod(seed+column,2.) : (mod(seed,5.)<2.?2.:3.);
+  float variant = mod(seed + column + floorIndex,4.);
+  vec2 tile = vec2(variant,3.-row);
+  vec2 st = (tile + .018 + .964*fract(q))*.25;
+  vec4 wall=textureGrad(map,st,dFdx(vMapUv)*.241,dFdy(vMapUv)*.241);
+  float ao = smoothstep(0.,.40,q.y)*.43+.57;
+  diffuseColor*=wall*vec4(vec3(ao),1.);
+`,
+  );
+};

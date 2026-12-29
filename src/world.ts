@@ -1,7 +1,15 @@
 import * as T from "three";
 import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
-import { road, texture } from "./material";
-import { courtyard, along, district, tree, stupa, pagoda } from "./street";
+import { road, texture, facades } from "./material";
+import {
+  courtyard,
+  along,
+  district,
+  storefront,
+  tree,
+  stupa,
+  pagoda,
+} from "./street";
 export type Path = number[];
 export async function data(k: string) {
   const r = await fetch("./map/" + k + ".bin");
@@ -10,34 +18,6 @@ export async function data(k: string) {
     r.body.pipeThrough(new DecompressionStream("gzip")),
   ).json();
 }
-const rng = random(399);
-const walls = new T.MeshLambertMaterial({
-  side: T.DoubleSide,
-  vertexColors: true,
-  map: painted(256, 256, (c) => {
-    c.fillStyle = "#fffcf8";
-    c.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 26; i++)
-      for (let j = 0; j < 6; j++) {
-        c.fillStyle = "rgba(60,13,0," + rng() * 0.14 + ")";
-        c.fillRect(j * 52 - (i % 2) * 26, i * 10, 50, 9);
-      }
-    c.fillStyle = "#977d75";
-    c.fillRect(0, 0, 256, 15);
-    c.fillStyle = "white";
-    c.fillRect(0, 0, 256, 9);
-    c.fillStyle = "#594b46";
-    c.fillRect(48, 46, 160, 147);
-    c.fillStyle = "#263c52";
-    c.fillRect(55, 54, 146, 130);
-    c.fillStyle = "#547289";
-    c.fillRect(62, 60, 59, 118);
-    c.fillRect(132, 60, 60, 118);
-    c.fillStyle = "white";
-    c.fillRect(40, 190, 175, 8);
-    c.fillRect(34, 38, 188, 6);
-  }),
-});
 const base = new T.MeshLambertMaterial({
   vertexColors: true,
   side: T.DoubleSide,
@@ -104,6 +84,23 @@ function tile(
     asphalt = new Faces(),
     props = new G(),
     blocks: Block[] = [];
+  // The same OSM junction can be described by several road segments.
+  // Keep roadside trees off the paved strips, including neighbouring lanes.
+  function avoidTree(px: number, pz: number) {
+    if (Math.hypot(px - 2551.44, pz + 1758.98) < 19) return true;
+    return roads.some(([w, a, b, c, d]) => {
+      const dx = c - a,
+        dz = d - b,
+        x = 2 * px - a,
+        z = 2 * pz - b;
+      const t = T.MathUtils.clamp(
+        (x * dx + z * dz) / (dx * dx + dz * dz || 1),
+        0,
+        1,
+      );
+      return (x - t * dx) ** 2 + (z - t * dz) ** 2 < (w + 1) ** 2;
+    });
+  }
   for (let [w, a, b, c, d] of [...rivers, ...roads]) {
     let x = a / 2,
       z = b / 2,
@@ -161,7 +158,8 @@ function tile(
     }
     if (w >= 7 && len > 14) {
       let p = pt((r() < 0.5 ? -1 : 1) * (w / 2 + 2.1), len / 2, 0);
-      if (along(p[0], p[2]).length() > 200) tree(props, p[0], p[2], r);
+      if (!avoidTree(p[0], p[2]) && along(p[0], p[2]).length() > 200)
+        tree(props, p[0], p[2], r);
     }
   }
   for (let [j, arr] of [parks, houses].entries())
@@ -175,8 +173,11 @@ function tile(
         z = (bb.min.y + bb.max.y) / 2;
       if (j && Math.hypot(x - 2551.44, z + 1758.98) < 9) continue;
       if (!j && full) {
-        for (let i = 0; i < 6; i++)
-          tree(props, x + r() * 24 - 12, z + r() * 24 - 12, r);
+        for (let i = 0; i < 6; i++) {
+          const px = x + r() * 24 - 12,
+            pz = z + r() * 24 - 12;
+          if (!avoidTree(px, pz) && contains(a, px, pz)) tree(props, px, pz, r);
+        }
       }
       const stories = j ? 2 + Math.floor(r() * 3.35) : 0,
         h = j ? stories * 3.08 : -0.055;
@@ -190,6 +191,7 @@ function tile(
         "#c5b3a6",
         "#f5eded",
       ][Math.floor(r() * 8)];
+      const u0 = (Math.abs(Math.round(x * 11 + z * 7)) % 19) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
       top.add(
@@ -211,14 +213,16 @@ function tile(
             [u.x, h, u.y],
             [p.x, h, p.y],
           ],
-          col,
-          [0, 0, n, 0, n, stories, 0, stories],
+          full
+            ? new T.Color(col).lerp(new T.Color("#ffffff"), 0.65).getStyle()
+            : col,
+          [u0, 0, u0 + n, 0, u0 + n, stories, u0, stories],
         );
       }
     }
   asphalt.build(mesh, road);
   top.build(mesh, base, full);
-  front.build(mesh, full ? walls : base, full);
+  front.build(mesh, full ? facades : base, full);
   if (props.children.length) mesh.add(bake(props));
   return { mesh, blocks, full };
 }
@@ -243,7 +247,7 @@ export function environment(scene: T.Scene) {
   scene.background = new T.Color("#a9d8f6");
   scene.fog = new T.FogExp2("#efdac2", 0.0064);
   let sky = new T.Mesh(
-    new T.CylinderGeometry(660, 660, 830, 96, 1, true),
+    new T.CylinderGeometry(660, 660, 560, 96, 1, true),
     new T.MeshBasicMaterial({
       map: new T.TextureLoader().load(
         "./sky.webp",
@@ -254,22 +258,41 @@ export function environment(scene: T.Scene) {
       depthWrite: false,
     }),
   );
+  const sunDir = { value: new V() },
+    dusk = { value: 0 },
+    warmth = { value: 0 };
+  // Sky colors follow the actual key light, including when turning away from the sun.
+  sky.material.map!.wrapS = T.MirroredRepeatWrapping;
+  sky.material.map!.repeat.x = 2;
+  sky.material.map!.offset.x = 0.45;
   sky.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `
- float disc=dot(normalize(vSunDir),normalize(vec3(.34,.43,-.74)));
- float haze = pow(max(0.,disc),6.);
- outgoingLight=mix(outgoingLight,vec3(1.,.65,.33),haze*.54)+vec3(1.,.74,.41)*pow(max(0.,disc),96.)*.72;
- #include <opaque_fragment>`,
-    );
+    Object.assign(shader.uniforms, {
+      sunDir,
+      dusk,
+      warmth,
+      horizon: { value: scene.fog!.color },
+    });
     shader.vertexShader =
       "varying vec3 vSunDir;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\n vSunDir=mat3(modelMatrix)*position;",
+        "#include <begin_vertex>\nvSunDir=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;",
       );
-    shader.fragmentShader = "varying vec3 vSunDir;\n" + shader.fragmentShader;
+    shader.fragmentShader =
+      "varying vec3 vSunDir; uniform vec3 sunDir,horizon; uniform float dusk,warmth;\n" +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+      vec3 eye=normalize(vSunDir);
+      float disc=max(0.,dot(eye,normalize(sunDir)));
+      float haze=pow(disc,4.);
+      vec3 gold=vec3(1.,.55,.23);
+      outgoingLight=mix(outgoingLight,vec3(.99,.72,.51),warmth*haze*.44);
+      outgoingLight=mix(outgoingLight,outgoingLight*vec3(.22,.18,.39)+vec3(.08,.04,.09),dusk);
+      outgoingLight+=gold*haze*warmth*.2+vec3(1.,.76,.48)*pow(disc,54.)*.74+pow(disc,800.)*vec3(1.,.92,.78);
+      outgoingLight=mix(horizon,outgoingLight,smoothstep(0.,.082,eye.y));
+      #include <opaque_fragment>`,
+      );
   };
   sky.renderOrder = -100;
   sky.rotation.y = 0.24;
@@ -287,17 +310,55 @@ export function environment(scene: T.Scene) {
   });
   sun.shadow.normalBias = 0.041;
   sun.shadow.bias = -0.00021;
-  scene.add(sun, sun.target, new T.HemisphereLight("#ebefff", "#ddc1b2", 1.31));
+  const ambient = new T.HemisphereLight("#ebefff", "#ddc1b2", 1.31);
+  const headlight = new T.SpotLight(0xffe4b3, 0, 37, 0.5, 0.74, 1.55);
+  scene.add(sun, sun.target, ambient, headlight, headlight.target);
+  const periods = [
+    {
+      dir: [19, 24, -76],
+      sun: "#ffdbab",
+      power: 3.25,
+      hemi: "#deeaff",
+      bounce: "#e8c1a2",
+      fill: 1.49,
+      fog: "#f3d6b4",
+    },
+    {
+      dir: [-42, 75, -20],
+      sun: "#fff2da",
+      power: 2.61,
+      hemi: "#e3f2ff",
+      bounce: "#dacac4",
+      fill: 1.84,
+      fog: "#d1dfeb",
+    },
+    {
+      dir: [31, 21, -78],
+      sun: "#ffc695",
+      power: 1.31,
+      hemi: "#a8bffe",
+      bounce: "#bd81a6",
+      fill: 1.27,
+      fog: "#998699",
+    },
+  ];
+  let active = -1;
+
   const field = new T.Mesh(
     new T.PlaneGeometry(1200, 1200, 48, 48),
-    new T.MeshLambertMaterial({ map: texture("stone", 200), color: "#e2d2be" }),
+    new T.MeshPhongMaterial({
+      map: texture("stone", 200),
+      color: "#e8ddd0",
+      specular: 0x847663,
+      shininess: 14,
+    }),
   );
   field.rotation.x = -pi / 2;
   field.receiveShadow = true;
   scene.add(field);
   field.castShadow = false;
   let shrine = courtyard(scene);
-  let start = district();
+  const { root: start, glow } = district();
   scene.add(start);
   let hill = group(scene, -2918, 0, -1650);
   ball(hill, "#55793b", 0, -16, 0, 295, 187, 295);
@@ -313,15 +374,45 @@ export function environment(scene: T.Scene) {
   cyl(tower, "white", 0, 65, 0, 6, 3);
   cyl(tower, "#ffb325", 0, 70, 0, 5, 8, 0.04);
   bake(tower);
-  return (p: V) => {
-    sky.position.set(p.x, 343, p.z);
+  return (p: V, heading: number, mode: number, mounted: boolean) => {
+    if (active !== mode) {
+      glow.opacity = [0.32, 0.03, 1][mode];
+      storefront.emissiveIntensity = mode === 2 ? 3.3 : 1;
+      active = mode;
+      const t = periods[mode];
+      sunDir.value.fromArray(t.dir);
+      dusk.value = +(mode === 2);
+      warmth.value = mode === 1 ? 0.1 : 1;
+      sun.intensity = t.power;
+      sun.color.set(t.sun);
+      ambient.color.set(t.hemi);
+      ambient.groundColor.set(t.bounce);
+      ambient.intensity = t.fill;
+      scene.fog!.color.set(t.fog);
+      road.specular.set(mode === 2 ? 0x584267 : 0xebbe8b);
+    }
+    headlight.position.set(
+      p.x + Math.sin(heading),
+      1.22,
+      p.z - Math.cos(heading),
+    );
+    headlight.target.position.set(
+      p.x + Math.sin(heading) * 10,
+      0.08,
+      p.z - Math.cos(heading) * 10,
+    );
+    headlight.intensity = mounted ? (mode === 2 ? 132 : 12) : 0;
+    sky.position.set(p.x, 220, p.z);
     field.position.set(
       Math.floor(p.x / 60) * 60,
       -0.09,
       Math.floor(p.z / 60) * 60,
     );
     sun.target.position.copy(p);
-    sun.position.set(p.x + 34, 43, p.z - 74);
+    sun.position.copy(sunDir.value).add(p);
+    hill.visible = hill.position.distanceTo(p) < 510;
+    tower.visible = tower.position.distanceTo(p) < 395;
+    square.visible = square.position.distanceTo(p) < 395;
     shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
   };
@@ -344,7 +435,16 @@ export class World {
         for (let j = -radius; j <= radius; j++) {
           let k = a + i + "_" + (b + j);
           if (!this.keys.has(k) || next.has(k)) continue;
-          let near = radius <= 1;
+          const near = radius <= 1;
+          // Tiles completely obscured by the distance haze need no geometry.
+          if (
+            !near &&
+            Math.hypot(
+              Math.max(0, Math.abs((a + i + 0.5) * 240 - p.x) - 120),
+              Math.max(0, Math.abs((b + j + 0.5) * 240 - p.z) - 120),
+            ) > 335
+          )
+            continue;
           next.set(k, near);
           if (this.loaded.get(k)?.full === near || this.pending.has(k))
             continue;

@@ -263,8 +263,11 @@ const badge = new T.MeshBasicMaterial({
 });
 export function bike() {
   let g = new G();
+  const wheels: G[] = [];
   for (let z of [-0.81, 0.81]) {
     let wheel = group(g, 0, 0.344, z);
+    wheels.push(wheel);
+    wheel.rotation.order = "YXZ";
     wheel.rotation.y = pi / 2;
     put(
       wheel,
@@ -334,15 +337,28 @@ export function bike() {
     }),
   });
   panel(g, plate, 0, 0.663, 1.044, 0.296, 0.15).rotation.x = -0.16;
+  for (const w of wheels) {
+    g.remove(w);
+    bake(w);
+  }
   bake(g);
+  g.add(...wheels);
+  g.userData.wheels = wheels;
   return g;
 }
-export function human(riding = false, hero = false, color = "#f5b436") {
+export function human(
+  riding = false,
+  hero = false,
+  color = "#f5b436",
+  style = 0,
+) {
   let g = new G(),
     torso = group(g, 0, riding ? 0.88 : 0.92, riding ? 0.125 : 0),
-    pants = hero ? "#223148" : "#303241",
-    j = hero ? "#ce2029" : color,
-    skin = "#b97047";
+    pants = hero
+      ? "#223148"
+      : ["#303241", "#483936", "#2a4051", "#433743"][style % 4],
+    j = hero ? "#a01e24" : color,
+    skin = ["#b97047", "#a45a3b", "#d79162", "#975939", "#ca8754"][style % 5];
   torso.rotation.x = riding ? -0.23 : 0;
   cyl(torso, j, 0, 0.325, 0, 0.218, 0.586, 1.27, 16).scale.z = 0.167;
   ball(torso, j, 0, 0.62, 0, 0.571, 0.267, 0.365);
@@ -350,6 +366,34 @@ export function human(riding = false, hero = false, color = "#f5b436") {
   ball(torso, pants, 0, 0, 0, 0.453, 0.305, 0.34);
   cyl(torso, skin, 0, 0.745, 0, 0.091, 0.21);
   if (hero) {
+    for (let sign of [-1, 1]) {
+      rod(
+        torso,
+        "#6c171a",
+        [sign * 0.14, 0.059, 0.143],
+        [sign * 0.183, 0.59, 0.156],
+        0.009,
+      );
+      rod(
+        torso,
+        "#efcf96",
+        [sign * 0.157, 0.076, 0.138],
+        [sign * 0.201, 0.57, 0.147],
+        0.003,
+      );
+    }
+    for (let y = 0; y < 3; y++) {
+      ball(
+        torso,
+        y % 2 ? "#981720" : "#821421",
+        0,
+        0.105 + y * 0.031,
+        0.097,
+        0.406,
+        0.046,
+        0.17,
+      ).rotation.z = 0.065 - y * 0.06;
+    }
     cyl(torso, black, 0, 0.725, 0, 0.158, 0.092, 1.1);
     ball(torso, "#981323", 0, 0.638, 0.114, 0.46, 0.19, 0.246);
     panel(torso, badge, 0, 0.397, 0.214, 0.339, 0.284).rotation.x = 0.04;
@@ -368,9 +412,67 @@ export function human(riding = false, hero = false, color = "#f5b436") {
     ball(torso, skin, 0, 0.89, -0.163, 0.056, 0.063, 0.054);
     for (let i of [-1, 1])
       ball(torso, black, i * 0.061, 0.94, -0.156, 0.028, 0.023, 0.02);
+    for (let i of [-1, 1]) {
+      ball(torso, skin, i * 0.157, 0.909, 0.003, 0.054, 0.087, 0.052);
+      rod(
+        torso,
+        dark,
+        [i * 0.033, 0.972, -0.167],
+        [i * 0.094, 0.977, -0.13],
+        0.007,
+      );
+    }
+    rod(
+      torso,
+      "#722b1f",
+      [-0.045, 0.838, -0.154],
+      [0.045, 0.838, -0.154],
+      0.009,
+    );
     if (hero) {
       cyl(torso, "#8b2536", 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
       cyl(torso, white, 0, 1.094, 0, 0.172, 0.02);
+    }
+  }
+  if (!hero && !riding) {
+    const trim = style % 2 ? "#edcb7e" : "#742532";
+    if (style % 3 === 1) {
+      // Long tunic, scarf, bun and earrings
+      cyl(torso, j, 0, -0.105, 0, 0.303, 0.52, 0.71).scale.z = 0.233;
+      cyl(torso, trim, 0, -0.348, 0, 0.306, 0.03).scale.z = 0.233;
+      ball(torso, black, 0, 0.942, 0.15, 0.29, 0.284, 0.19);
+      ball(torso, black, 0, 0.839, 0.196, 0.16, 0.156, 0.167);
+      cyl(torso, trim, 0, 0.69, 0, 0.183, 0.097, 1.16).scale.z = 0.177;
+      for (const s of [-1, 1]) {
+        ball(torso, "#ffc868", s * 0.168, 0.863, -0.016, 0.034, 0.055, 0.034);
+        rod(
+          torso,
+          trim,
+          [s * 0.134, 0.703, 0.027],
+          [s * 0.177, 0.145, 0.139],
+          0.045,
+        );
+      }
+    } else if (style % 3 === 2) {
+      // Topi and waistcoat
+      cyl(torso, "#73383a", 0, 1.113, 0, 0.18, 0.172, 0.87).rotation.z = 0.09;
+      for (const y of [1.069, 1.142])
+        cyl(torso, "#e1b884", 0, y, 0, 0.179, 0.014).rotation.z = 0.09;
+      cyl(torso, pants, 0, 0.341, 0, 0.227, 0.574, 1.27).scale.z = 0.183;
+      for (let y = 0.17; y < 0.6; y += 0.093)
+        ball(torso, trim, 0, y, -0.202, 0.022, 0.022, 0.045);
+    } else {
+      // Day pack and shoulder straps
+      box(torso, pants, 0, 0.373, 0.221, 0.389, 0.47, 0.213, true);
+      box(torso, "#594e45", 0, 0.311, 0.322, 0.314, 0.207, 0.081, true);
+      for (const s of [-1, 1])
+        rod(
+          torso,
+          pants,
+          [s * 0.173, 0.694, 0],
+          [s * 0.165, 0.19, -0.153],
+          0.036,
+        );
     }
   }
   let limbs: G[] = [];

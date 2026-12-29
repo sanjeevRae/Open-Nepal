@@ -1,4 +1,4 @@
-import { lime, goldLeaf, paving, stone } from "./material";
+import { facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
   painted,
@@ -58,17 +58,17 @@ const foliage = new T.MeshLambertMaterial({
   alphaTest: 0.48,
   map: painted(512, 512, (c) => {
     let rnd = random(114);
-    for (let k = 0; k < 440; k++) {
+    for (let k = 0; k < 155; k++) {
       let theta = rnd() * pi * 2,
-        r = Math.sqrt(rnd()) * 218,
+        r = Math.sqrt(rnd()) * 213,
         x = 256 + Math.sin(theta) * r,
         y = 256 + Math.cos(theta) * r;
       let shade = 0.64 + ((512 - y) / 512) * 0.44 + rnd() * 0.32;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 54; i++) {
         let a = rnd() * pi * 2,
-          t = Math.sqrt(rnd()) * 37,
+          t = Math.sqrt(rnd()) * 42,
           l = shade * (0.6 + rnd() * 0.76);
-        c.fillStyle = "rgb(" + l * 53 + "," + l * 87 + "," + l * 25 + ")";
+        c.fillStyle = "rgb(" + l * 64 + "," + l * 94 + "," + l * 37 + ")";
         c.beginPath();
         c.ellipse(
           x + Math.cos(a) * t,
@@ -88,7 +88,7 @@ export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
   let t = group(g, x, 0, z);
   t.scale.setScalar(0.65 + r() * 0.51);
   cyl(t, "#594233", 0, 2.41, 0, 0.207, 4.87, 0.62, 7);
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 8; i++) {
     let a = i * 2.4,
       h = 4.25 + r() * 2.98,
       d = (7.9 - h) * 0.78,
@@ -274,7 +274,38 @@ export function pagoda(g: T.Object3D) {
   cyl(g, gold, 0, 16, 0, 0.48, 3, 0.04);
   ball(g, gold, 0, 16, 0, 1, 0.8, 1);
 }
+export const storefront = new T.MeshLambertMaterial({
+  map: facadeMap,
+  emissiveMap: facadeMap,
+  emissive: 0x696058,
+});
+const faces = Array.from({ length: 16 }, (_, i) => {
+  const b = new T.PlaneGeometry();
+  const uv = b.getAttribute("uv");
+  for (let j = 0; j < 4; j++)
+    uv.setXY(
+      j,
+      ((i % 4) + 0.013 + 0.974 * uv.getX(j)) / 4,
+      (3 - Math.floor(i / 4) + 0.013 + 0.974 * uv.getY(j)) / 4,
+    );
+  return b;
+});
+function frontage(
+  g: G,
+  i: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+) {
+  const m = new T.Mesh(faces[i], storefront);
+  m.position.set(x, y, z);
+  m.scale.set(w, h, 1);
+  g.add(m);
+}
 export function district() {
+  const lamps: number[] = [];
   const root = new G();
   root.position.copy(local(0, 0));
   root.rotation.y = -angle;
@@ -310,6 +341,7 @@ export function district() {
       let z = -i * 11.6 - 2;
       if ((side == 1 && i >= 1 && i <= 4) || (side == -1 && i >= 4 && i <= 6))
         continue;
+      lamps.push(side * 10.78, 2.24, z);
       const wall = group(root, side * 12, 0, z, (-side * pi) / 2),
         stories = 2 + Math.floor(r() * 3),
         col = colors[Math.floor(r() * 8)];
@@ -324,40 +356,35 @@ export function district() {
         11.8,
       );
       box(wall, "#413a3b", 0, 1.44, 0, 10.98, 2.74, 0.16);
-      for (let j = -4; j <= 4; j += 2) {
-        if ((j + 10 * i) % 6 !== 0) {
-          box(wall, "#202830", j, 1.4, 0.137, 1.986, 2.45, 0.18);
-          for (let a of [-1, 1])
-            box(wall, "#3d5256", j + a * 0.46, 1.4, 0.25, 0.863, 2.13, 0.06);
-          for (let a = 0; a < 4; a++) {
+      for (let j = -1; j <= 1; j++) {
+        const id = (i * 3 + 32 + j + side + 2) % 8;
+        frontage(wall, id, j * 3.61, 1.453, 0.105, 3.57, 2.67);
+        box(wall, "#41271d", j * 3.61 - 1.8, 1.4, 0.19, 0.147, 2.67, 0.26);
+        box(wall, "#665143", j * 3.61, 0.17, 0.24, 3.58, 0.16, 0.52);
+        if (id == 2 || id == 0) {
+          for (let d of [-1, 1]) {
             box(
               wall,
-              "#634b39",
-              j,
-              0.45 + a * 0.396,
-              0.31,
-              1.874,
-              0.048,
-              0.194,
+              "#76452d",
+              j * 3.61 + d * 1.32,
+              0.454,
+              0.95,
+              0.46,
+              0.61,
+              0.44,
             );
-            for (let n = 0; n < 6; n++)
-              box(
-                wall,
-                colors[(n + a) % 8],
-                j - 0.761 + n * 0.293,
-                0.607 + a * 0.396,
-                0.32,
-                0.177,
-                0.236,
-                0.136,
-              );
+            cyl(
+              wall,
+              "#cca760",
+              j * 3.61 + d * 1.32,
+              0.845,
+              0.95,
+              0.192,
+              0.2,
+              1,
+            );
           }
-          continue;
         }
-
-        box(wall, "#807364", j, 1.35, 0.14, 1.91, 2.42, 0.11);
-        for (let y = 0.4; y < 2.4; y += 0.17)
-          box(wall, "#504e48", j, y, 0.201, 1.9, 0.028, 0.03);
       }
       if (i % 2 === 0) {
         let stall = group(wall, 3.2, 0, 1.06);
@@ -419,9 +446,30 @@ export function district() {
         }
         for (let j = -1; j <= 1; j++) {
           let x = j * 3.34;
-          box(wall, dark, x, y + 1.8, 0.053, 2.32, 1.99, 0.154);
-          for (let m of [-1, 1])
-            box(wall, "#36556a", x + m * 0.55, y + 1.75, 0.138, 1, 1.72, 0.042);
+          frontage(
+            wall,
+            (i % 3 === 0 ? 8 : 12) + ((j + f + 3) % 4),
+            x,
+            y + 1.74,
+            0.02,
+            3.35,
+            3,
+          );
+          if ((i + f + j) % 3 === 0) {
+            box(wall, "#73462a", x, y + 0.56, 0.842, 0.96, 0.496, 0.31);
+            for (let v = -2; v <= 2; v++)
+              ball(
+                wall,
+                v % 2 ? "#51702e" : "#394e25",
+                x + v * 0.18,
+                y + 0.94,
+                0.814,
+                0.38,
+                0.42,
+                0.376,
+                true,
+              );
+          }
           box(wall, ivory, x, y + 2.92, 0.175, 2.67, 0.119, 0.56);
         }
         box(wall, ivory, 0, y + 0.2, 0.49, 11.49, 0.22, 1.55);
@@ -464,6 +512,7 @@ export function district() {
         }
       }
       rod(root, metal, [x, 6.45, z], [side * 6, 7.25, z], 0.075);
+      lamps.push(side * 6, 7.12, z);
       box(root, metal, side * 6, 7.25, z, 1.16, 0.16, 0.395);
     }
   }
@@ -506,7 +555,26 @@ export function district() {
   pagoda(temple);
   let shrine = group(root, 20, 0, -34);
   stupa(shrine).scale.setScalar(0.81);
-  return bake(root);
+  bake(root);
+  const bulbs = new T.BufferGeometry();
+  bulbs.setAttribute("position", new T.Float32BufferAttribute(lamps, 3));
+  const glow = new T.PointsMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    size: 3,
+    map: painted(128, 128, (c) => {
+      const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grad.addColorStop(0, "#ffffef");
+      grad.addColorStop(0.08, "#ffdb9edd");
+      grad.addColorStop(0.36, "#ffa33f40");
+      grad.addColorStop(1, "#ff813000");
+      c.fillStyle = grad;
+      c.fillRect(0, 0, 128, 128);
+    }),
+  });
+  root.add(new T.Points(bulbs, glow));
+  return { root, glow };
 }
 
 export function courtyard(parent: T.Scene) {
