@@ -15,6 +15,11 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
         return json.loads(gzip.decompress(release.read(name)))
 
     keys, paths, border = load("map/index.bin")
+    streets = load("map/streets.bin")
+    tags = load("map/tags.bin")
+    assert streets and all(len(s) == 3 and s[0] for s in streets)
+    assert tags and set(tags).issubset(keys)
+    print("Named streets", len(streets), "building tags", sum(map(len, tags.values())))
     campuses = load("map/campuses.bin")
     for kind, label, x, z, outline in campuses:
         assert kind in {"school", "college", "university", "hospital", "clinic"}
@@ -34,7 +39,14 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
     for name in release.namelist():
         if (
             not name.startswith("map/")
-            or name in ("map/index.bin", "map/places.bin", "map/campuses.bin")
+            or name
+            in (
+                "map/index.bin",
+                "map/places.bin",
+                "map/campuses.bin",
+                "map/tags.bin",
+                "map/streets.bin",
+            )
             or not name.endswith(".bin")
         ):
             continue
@@ -47,6 +59,8 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
                 )
             seen.add(k)
             assert len(tile) == 5 and len(tile[1]) == len(tile[4])
+            for index, tag in tags.get(k, {}).items():
+                assert 0 <= int(index) < len(tile[1]) and 0 < tag < 512
             for i in (0, 2):
                 assert all(len(s) == 5 for s in tile[i])
             for i in range(4):

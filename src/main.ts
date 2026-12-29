@@ -1,6 +1,31 @@
 import { registerFacilities, facilities } from "./campus";
-import { loadRelief, elevation } from "./relief";
-import { directory as gazetteer, loadSites, sites } from "./heritage";
+import { loadRelief } from "./relief";
+import { setTags } from "./world";
+import { sites, directory as gazetteer, loadSites } from "./valley";
+import { loadFigures, residentDetail } from "./figure";
+import { express, stride, gait } from "./acting";
+import { residents, exchanges } from "./cast";
+import { neighborhood } from "./animals";
+import {
+  applyFinish,
+  stories,
+  rescue,
+  postcards,
+  postcard,
+  quiz,
+  roadside,
+} from "./stories";
+import { Foot } from "./foot";
+import {
+  besideWheels,
+  turnWheels,
+  destinations as landmarks,
+  elevation,
+  radius as hillRadius,
+  trailPoint,
+} from "./heritage";
+import { satchel, cargo, foodCart, shadowPaint } from "./market";
+import { Drive } from "./motion";
 import "./style.css";
 import * as T from "three";
 import {
@@ -18,15 +43,19 @@ import {
   Bike,
   Expand,
   Soup,
+  ArrowUp,
+  Landmark,
   HandHeart,
   Swords,
   Flag,
 } from "lucide";
 import {
   V,
+  topi,
   G,
   pi,
   bike,
+  finishes,
   hatch,
   human,
   vehicle,
@@ -34,7 +63,7 @@ import {
   ball,
   random,
 } from "./art";
-import { local, angle } from "./street";
+import { along, local, angle } from "./street";
 import { data, World, environment, places, contains } from "./world";
 import { MapView, speedometer } from "./map";
 import * as sound from "./sound";
@@ -56,39 +85,44 @@ const icons = () =>
       Bike,
       Expand,
       Soup,
+      ArrowUp,
+      Landmark,
       HandHeart,
       Swords,
       Flag,
     },
   });
 async function boot() {
-  const [[keys, paths, outline], points, campuses] = await Promise.all([
+  const [[keys, paths, outline], points, campuses, tags] = await Promise.all([
     data("index"),
     data("places"),
     data("campuses"),
+    data("tags"),
     loadRelief(),
   ]);
   loadSites(points);
+  setTags(tags);
   let boundary = outline.map((v: number) => v / 2);
   await Promise.all([
+    loadFigures(),
     document.fonts.load("800 32px Barlow"),
     document.fonts.load('700 32px "Noto Sans Devanagari"', "नेपाल"),
   ]);
+  const isMobile = matchMedia("(pointer:coarse)").matches || innerWidth < 720;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(59, 1, 0.08, 980),
     renderer = new T.WebGLRenderer({
       canvas: canvas("game"),
-      antialias: true,
+      antialias: !isMobile,
       powerPreference: "high-performance",
     });
-  let low = matchMedia("(pointer:coarse)").matches || innerWidth < 720,
+  let low = isMobile,
     quality = low ? "Eco" : "High";
-  renderer.toneMapping = T.AgXToneMapping;
-  renderer.toneMappingExposure = 1.27;
   renderer.shadowMap.type = T.PCFShadowMap;
+  let ecoRatio = 1;
   function resize() {
     renderer.shadowMap.enabled = !low;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.5));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? ecoRatio : 1.5));
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 72 : 59;
@@ -96,23 +130,64 @@ async function boot() {
   }
   resize();
   addEventListener("resize", resize);
-  const map = new MapView(paths),
+  const map = new MapView(paths, boundary),
     world = new World(scene, new Set(keys)),
     sky = environment(scene);
   registerFacilities(campuses, map);
+  const lighting = ["Late afternoon", "Midday", "Twilight"];
+  let period = Number(localStorage.getItem("lighting")) || 0;
+  if (!lighting[period]) period = 0;
+  function changeLight() {
+    period = (period + 1) % lighting.length;
+    localStorage.setItem("lighting", String(period));
+    msg(lighting[period]);
+  }
+  const drive = new Drive(),
+    foot = new Foot();
+  foot.bind($("stick"));
+  const roam = new V();
+  const visited = new Set<string>(
+    JSON.parse(localStorage.getItem("visited") || "[]"),
+  );
+  let tilt = 0,
+    scenic = false;
+  let arrival: (typeof sites)[number] | undefined;
+  const parcel = satchel(scene);
+  const carrying = satchel(scene);
+  const animals = neighborhood(scene);
+  let petUntil = 0,
+    petAngle = 0;
+  // Player and movement targets are on the XZ plane, meshes include terrain height.
+  const groundDistance = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
+  const pavement = (p: V) => {
+    const q = along(p.x, p.z);
+    return q.z > -199 && q.z < 39 && Math.abs(q.x) > 8 && Math.abs(q.x) < 12
+      ? 0.14
+      : elevation(p.x, p.z);
+  };
+  const streets: typeof places = await data("streets");
   const player = local(-2, -1),
     bikeRoot = group(scene),
     rider = human(true, true).g,
     walker = human(false, true),
-    passenger = human(true, false, "#f09922").g;
+    passenger = human(true, false, residents[8].color, 8, 9).g;
   const sedan = hatch();
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
   sedan.rotation.y = -angle;
   let motor = bikeRoot;
   const inCar = () => motor === sedan;
-  motor.add(bike(), rider, passenger);
+  applyFinish();
+  const bikeModel = bike();
+  const { broken, tools } = roadside(scene);
+  motor.add(bikeModel, rider, passenger);
   scene.add(walker.g);
+  const bag = cargo(bikeRoot);
+  const animateMarket = [
+    foodCart(scene, false, -86),
+    foodCart(scene, true, -33),
+  ];
+
   passenger.position.set(0, 0.02, 0.47);
   passenger.scale.setScalar(0.91);
   let heading = angle,
@@ -124,19 +199,52 @@ async function boot() {
     paused = false,
     clock = 0,
     punch = 0,
-    impact = 0;
+    impact = 0,
+    fallen = 0,
+    crashSide = 1,
+    carHit = 0;
+  // Brake once for a job. Holding or pressing the throttle again always lets you pass.
+  let skipStop: V | undefined,
+    atStop = 0,
+    exiting = false;
+  const slide = new V();
+  function crash() {
+    if (inCar()) {
+      carHit = 0.46;
+      speed *= -0.27;
+      return;
+    }
+    fallen = 2.2;
+    crashSide = steer > 0 ? -1 : 1;
+    held.clear();
+    // Rebound away from the contact before separating the rider and the bike.
+    slide
+      .set(-Math.sin(heading), 0, Math.cos(heading))
+      .multiplyScalar(Math.min(5, Math.abs(speed) * 0.32));
+    const right = new V(Math.cos(heading), 0, Math.sin(heading));
+    const clear = (side: number) => {
+      const p = player.clone().addScaledVector(right, side * 1.5);
+      return (
+        !world.blocked(p.x, p.z) &&
+        groundDistance(p, sedan.position) > 2.6 &&
+        !traffic.some(
+          (t) => t.car.visible && groundDistance(t.car.position, p) < 2.4,
+        )
+      );
+    };
+    if (!clear(crashSide) && clear(-crashSide)) crashSide *= -1;
+    slide.addScaledVector(right, crashSide * 1.8);
+    if (cam === 2) cam = 0;
+    speed = 0;
+    drive.reset();
+    sound.say("hurt");
+    msg("Bike down · Getting back up");
+  }
   motor.position.copy(player);
   motor.rotation.y = -heading;
-  const shade = new T.Mesh(
-    new T.CircleGeometry(1, 24),
-    new T.MeshBasicMaterial({
-      color: 0x181222,
-      transparent: true,
-      opacity: 0.54,
-    }),
-  );
+  const shade = new T.Mesh(new T.CircleGeometry(1, 24), shadowPaint);
   shade.geometry.rotateX(-pi / 2);
-  shade.scale.set(0.47, 1, 1.27);
+  shade.scale.set(0.88, 1, 1.73);
   shade.position.y = 0.043;
   motor.add(shade);
   const under = shade.clone();
@@ -159,10 +267,18 @@ async function boot() {
         dist: i == 0 ? -74 : i == 1 ? 53 : (i % 2 ? -1 : 1) * (80 + i * 19),
       };
     });
-  let road = map.links.filter((l) => l.w === 16);
+  const junctions = new Map<string, typeof map.links>();
+  for (const l of map.links)
+    if (l.w >= 7) {
+      for (const key of [l.x + "," + l.z, l.X + "," + l.Z]) {
+        if (!junctions.has(key)) junctions.set(key, []);
+        junctions.get(key)!.push(l);
+      }
+    }
   function moveCar(o: (typeof traffic)[number], dt: number) {
     let { car, dir } = o;
-    if (!car.userData.path || car.position.distanceTo(player) > 265) {
+    if (clock < car.userData.retryAt) return;
+    if (!car.userData.path || groundDistance(car.position, player) > 265) {
       let center = player
         .clone()
         .add(
@@ -171,7 +287,13 @@ async function boot() {
           ),
         );
       let seg = map.near(center, true);
-      if (seg.p.distanceTo(player) > 240 || seg.p.distanceTo(player) < 14) {
+      if (seg.p.distanceTo(center) > 29) seg = map.near(center, false, true);
+      if (
+        seg.p.distanceTo(player) > 240 ||
+        seg.p.distanceTo(player) < 14 ||
+        hillRadius(seg.p.x, seg.p.z) < 118
+      ) {
+        car.userData.retryAt = clock + 1.2;
         car.visible = false;
         return;
       }
@@ -183,14 +305,30 @@ async function boot() {
     car.visible = true;
     let state = car.userData,
       l = state.path;
-    state.t += state.sign * dt * o.pace;
+    // Slow down for a rider or walker crossing the lane ahead.
+    const dx = player.x - car.position.x,
+      dz = player.z - car.position.z;
+    const sin = Math.sin(car.rotation.y),
+      cos = Math.cos(car.rotation.y);
+    const ahead = -dx * sin - dz * cos;
+    const inLane = Math.abs(dx * cos - dz * sin) < (inCar() ? 2.1 : 1.55);
+    const desired =
+      inLane && ahead > 0
+        ? T.MathUtils.clamp((ahead - 3.7) * 1.3, 0, o.pace)
+        : o.pace;
+    state.pace = T.MathUtils.damp(
+      state.pace ?? o.pace,
+      desired,
+      desired < o.pace ? 8 : 2,
+      dt,
+    );
+    state.t += state.sign * dt * state.pace;
     if (state.t < 0 || state.t > l.len) {
       let x = state.sign > 0 ? l.X : l.x,
         z = state.sign > 0 ? l.Z : l.z;
-      let next = road.find(
-        (a) =>
-          a !== l && ((a.x === x && a.z === z) || (a.X === x && a.Z === z)),
-      );
+      const next =
+        junctions.get(x + "," + z)?.find((a) => a !== l && a.w === l.w) ??
+        junctions.get(x + "," + z)?.find((a) => a !== l);
       if (!next) {
         state.sign *= -1;
         state.t = Math.max(0, Math.min(l.len, state.t));
@@ -202,24 +340,77 @@ async function boot() {
     }
     let dirAngle = l.angle + (state.sign < 0 ? pi : 0);
     car.position.set(
-      l.x + Math.sin(l.angle) * state.t - 5.65 * Math.cos(dirAngle),
+      l.x +
+        Math.sin(l.angle) * state.t -
+        Math.min(5.65, l.w * 0.34) * Math.cos(dirAngle),
       0,
-      l.z - Math.cos(l.angle) * state.t - 5.65 * Math.sin(dirAngle),
+      l.z -
+        Math.cos(l.angle) * state.t -
+        Math.min(5.65, l.w * 0.34) * Math.sin(dirAngle),
     );
     car.rotation.y = -dirAngle;
   }
-  let locals = Array.from({ length: 18 }, (_, i) => {
-    let npc = human(
-      false,
-      false,
-      ["#e94726", "#3269a1", "#ecae34", "#ef5490", "#26a178"][i % 5],
-    );
-    scene.add(npc.g);
-    let home = local((i % 2 ? 1 : -1) * (8.9 + rng() * 1.3), -10 - i * 6.2);
-    return { ...npc, i, home, origin: home.clone(), angle, placed: true };
+  function makeResident(index: number) {
+    const profile = residents[index];
+    const actor = human(false, false, profile.color, index, index + 1);
+    actor.g.scale.multiplyScalar(profile.size / 0.946);
+    scene.add(actor.g);
+    actor.g.visible = false;
+    addShade(actor.g);
+    return actor;
+  }
+  function addShade(actor: G) {
+    const shadow = shade.clone();
+    shadow.scale.set(0.6, 1, 0.48);
+    actor.add(shadow);
+  }
+  addShade(walker.g);
+  const locals = residents.map((profile, index) => {
+    const actor = makeResident(index),
+      home = local(profile.x, profile.z);
+    return {
+      ...actor,
+      detail: residentDetail(actor.g),
+      index,
+      phase: index,
+      profile,
+      home,
+      origin: home.clone(),
+      angle,
+      placed: true,
+      dodge: 0,
+      down: 0,
+      greeted: 0,
+    };
   });
-  const npc = human(false, false, "#ffc33c");
-  scene.add(npc.g);
+  const missionActors = new Map<number, ReturnType<typeof human>>();
+  function roleActor(i: number) {
+    if (!missionActors.has(i)) missionActors.set(i, makeResident(i));
+    return missionActors.get(i)!;
+  }
+  let visitor = roleActor(3),
+    npc = roleActor(1);
+  function missionRole() {
+    // Use the recipient at a handoff, keeping the passenger on the bike.
+    switch (job) {
+      case 0:
+        return step ? 8 : 1;
+      case 1:
+        return 8;
+      case 2:
+        return step ? 7 : 9;
+      case 3:
+        return 10;
+      case 4:
+        return [9, 3, 2][step];
+      case 5:
+        return 3;
+      case rescue:
+        return step === 1 ? 6 : 4;
+      default:
+        return 5;
+    }
+  }
   const marker = new T.Mesh(
     new T.RingGeometry(2.35, 2.55, 45),
     new T.MeshBasicMaterial({ color: "#ffcf30", side: T.DoubleSide }),
@@ -263,6 +454,33 @@ async function boot() {
       reward: 500,
       time: 35,
     },
+    {
+      name: "Chiya Round",
+      icon: "soup",
+      steps: [
+        "Collect two flasks",
+        "Serve the tailor · 1/2",
+        "Serve the bookseller · 2/2",
+      ],
+      actions: ["Collect chiya", "Pour first cup", "Pour last cup"],
+      points: [local(-6, -33), local(-6, -104), local(-6, -170)],
+      reward: 420,
+      time: 65,
+    },
+    {
+      name: "Lost Satchel",
+      icon: "hand-heart",
+      steps: [
+        "Talk to Sita on foot",
+        "Find the leather bag by the shrine",
+        "Return the bag to Sita",
+      ],
+      actions: ["Speak to Sita", "Pick up satchel", "Return satchel"],
+      points: [local(-9, -15), local(9.6, -38), local(-9, -15)],
+      reward: 350,
+      time: 135,
+    },
+    ...stories,
   ];
   let money = Number(localStorage.getItem("rs") ?? 500),
     job = 0,
@@ -272,7 +490,183 @@ async function boot() {
     hp = 3,
     nextHit = 0,
     waypoint: V | null = null;
-  const target = () => waypoint ?? jobs[job].points[step];
+  let hike: { name: string; points: V[]; index: number } | null = null;
+  function startWalk(kind: number) {
+    select(0);
+    const name = ["365 steps", "Forest ascent", "Boudha kora"][kind];
+    const points = Array.from(
+      { length: kind === 2 ? 21 : kind === 1 ? 17 : 9 },
+      (_, i) => {
+        if (kind === 2) {
+          const a = (i * pi) / 10;
+          return new V(
+            4141.6 - 45 * Math.sin(a),
+            0,
+            -2376.1 + 45 * Math.cos(a),
+          );
+        }
+        if (kind === 1) return trailPoint(i / 16).setY(0);
+        return new V(-2919.4 + 118 - i * 11.25, 0, -1654.4);
+      },
+    );
+    const [start, next] = points;
+    hike = { name, points, index: 1 };
+    waypoint = next;
+    warp(start, Math.atan2(next.x - start.x, start.z - next.z), true);
+    tilt = kind === 2 ? 0 : 0.065;
+    msg(name + " · Follow the gold markers on foot");
+  }
+  function hikeProgress() {
+    if (
+      !hike ||
+      ride ||
+      distance() > (hike.index === hike.points.length - 1 ? 1.35 : 4.7)
+    )
+      return;
+    hike.index++;
+    if (hike.index < hike.points.length) {
+      sound.beep(730, 0.08);
+      waypoint = hike.points[hike.index];
+      refresh();
+    } else {
+      const name = hike.name;
+      explore();
+      money += 250;
+      localStorage.setItem("rs", String(money));
+      refresh();
+      sound.bell();
+      sound.say("relief");
+      msg(name + " complete · + Rs. 250");
+    }
+  }
+  const target = () =>
+    waypoint === roam ? player : (waypoint ?? jobs[job].points[step]);
+  const reach = () => (job === 3 ? 3.7 : job >= 5 ? 3 : 7);
+  let selectedSite: (typeof landmarks)[number] | undefined;
+  function nearbySite() {
+    let best: typeof selectedSite;
+    let distance = Infinity;
+    for (const s of landmarks) {
+      const d = Math.hypot(s.x - player.x, s.z - player.z);
+      if (d >= (s.name === "Boudha" ? 53 : 30)) continue;
+      if (s === selectedSite) return s;
+      if (d < distance) {
+        best = s;
+        distance = d;
+      }
+    }
+    selectedSite = undefined;
+    return best;
+  }
+  function explore() {
+    select(0);
+    waypoint = roam;
+    refresh();
+    resume();
+  }
+  function enterSite(s: (typeof landmarks)[number]) {
+    select(0);
+    waypoint = roam;
+    let [x, z] = s.approach;
+    if (world.blocked(x, z)) {
+      const road = map.near(new V(x, 0, z)).p;
+      x = road.x;
+      z = road.z;
+    }
+    warp(new V(x, 0, z), Math.atan2(s.x - x, z - s.z), true);
+    selectedSite = s;
+    tilt = s.name === "Boudha" ? 0.219 : 0.146;
+    msg(s.name + " · " + s.local);
+  }
+  function journal() {
+    panel(
+      "Heritage walks",
+      "<p>Explore on foot. Visit a landmark and examine it to collect a stamp and earn Rs. 100. Travel ends the current job.</p><p>" +
+        visited.size +
+        " of " +
+        landmarks.length +
+        " stamps</p>",
+      [
+        ["Climb the 365 steps", () => startWalk(0)],
+        ["Hike the forest trail", () => startWalk(1)],
+        ["Walk the Boudha kora", () => startWalk(2)],
+        ...landmarks.map((s): [string, () => void] => [
+          (visited.has(s.name) ? "✓ " : "") + s.name + " · " + s.local,
+          () => enterSite(s),
+        ]),
+        ["Back", resume],
+      ],
+    );
+  }
+  function inspectSite(s: (typeof landmarks)[number]) {
+    const first = !visited.has(s.name);
+    if (first) {
+      visited.add(s.name);
+      localStorage.setItem("visited", JSON.stringify([...visited]));
+      money += 100;
+      localStorage.setItem("rs", String(money));
+      refresh();
+    }
+    sound.bell();
+    sound.say("delight");
+    panel(
+      s.name,
+      "<p>" +
+        s.local +
+        "</p><p>" +
+        s.note +
+        "</p><p>" +
+        (first ? "New stamp · + Rs. 100" : "Stamp collected") +
+        " · " +
+        visited.size +
+        " / " +
+        landmarks.length +
+        "</p>",
+      [
+        ["Keep walking", resume],
+        ["Heritage walks", journal],
+      ],
+    );
+  }
+  function nearVendor() {
+    if (ride) return;
+    return [local(-9.57, -33), local(-9.57, -86)].findIndex(
+      (v) => v.distanceTo(player) < 3.4,
+    );
+  }
+  function vendor(id: number) {
+    const tea = id === 0,
+      price = tea ? 30 : 100;
+    sound.say("shop");
+    panel(
+      tea ? "Hilltop Chiya" : "Dai’s Momo",
+      "<p>के खानुहुन्छ? · What would you like?</p><p>Stamina " +
+        Math.round(foot.energy) +
+        "% · Rs. " +
+        money +
+        "</p>",
+      [
+        [
+          (tea ? "Drink chiya" : "Eat momos") + " · Rs. " + price,
+          () => {
+            resume();
+            if (money < price) {
+              msg("Not enough cash");
+              return;
+            }
+            money -= price;
+            localStorage.setItem("rs", String(money));
+            foot.energy = 100;
+            refresh();
+            sound.say("thanks");
+            msg("Stamina restored");
+          },
+        ],
+        ["Ask for work", jobsPanel],
+        ["Leave", resume],
+      ],
+    );
+  }
   const distance = () => player.distanceTo(target());
   const modal = $("panel") as HTMLDialogElement;
   let msgUntil = 0,
@@ -282,23 +676,57 @@ async function boot() {
     msgUntil = clock + 3.2;
   }
   function refresh() {
+    locationTime = -1;
     let j = jobs[job];
-    $("title").textContent = waypoint ? "Free Ride" : j.name;
+    $("title").textContent =
+      waypoint === roam && !ride
+        ? "Free roam"
+        : waypoint
+          ? "Free Ride"
+          : j.name;
     $("symbol").innerHTML =
       '<i data-lucide="' + (waypoint ? "flag" : j.icon) + '"></i>';
     $("audio").innerHTML =
       '<i data-lucide="' + (sound.on ? "volume-2" : "volume-x") + '"></i>';
     $("money").textContent = money.toLocaleString("en-US");
     $("ride").textContent = ride ? "Get off" : "Ride";
-    npc.g.visible = !waypoint;
+    $("hud").classList.toggle("walking", !ride);
+    $("footKeys").hidden = ride;
+    $("roadKeys").hidden = !ride;
+    $("roadKeys").querySelector("span")!.textContent = ride
+      ? "Get off"
+      : "Ride";
+    npc.g.visible = visitor.g.visible = false;
+    npc = roleActor(job === 5 || job === postcards ? 1 : missionRole());
+    visitor = roleActor(job === 5 ? 3 : 5);
+    npc.g.visible =
+      !waypoint && job !== 5 && job !== postcards && !(job === 1 && step === 1);
+    broken.visible = !waypoint && job === rescue;
+    tools.visible = broken.visible;
+    visitor.g.visible = !waypoint && (job === 5 || job === postcards);
+    visitor.g.position.copy(local(-9.6, -15)).setY(0.145);
+    if (job === postcards) visitor.g.position.set(4143.1, 0, -2330.1);
+    parcel.visible = job === 5 && step === 1 && !waypoint;
+    parcel.position.copy(local(9.6, -38)).setY(0.143);
     passenger.visible = job === 1 && step === 1 && !waypoint;
     npc.g.position.copy(target());
     npc.g.position.x -= 0.86;
+    if (job === rescue) {
+      npc.g.position
+        .copy(local(step === 1 ? -8.7 : -8.24, step === 1 ? -72 : -53.2))
+        .setY(0.14);
+      tools.position.copy(local(-7.58, -71.8));
+      tools.rotation.y = -angle;
+    }
     marker.position.copy(target());
-    marker.position.y = 0.063;
+    marker.position.y = pavement(target()) + (hike ? 0.3 : 0.063);
+    marker.visible = waypoint !== roam;
     icons();
   }
   function select(i: number) {
+    scenic = false;
+    arrival = undefined;
+    hike = null;
     job = i;
     waypoint = null;
     step = remaining = hits = 0;
@@ -320,9 +748,24 @@ async function boot() {
   function restart() {
     const j = job;
     select(j);
+    if (j === rescue) {
+      warp(local(-6.6, -47), angle, true);
+      return;
+    }
+    if (j === postcards) {
+      prints.length = 0;
+      warp(new V(4141.6, 0, -2328.1), 0, true);
+      tilt = 0.19;
+      return;
+    }
+    if (j === 5) {
+      warp(local(-9, -9), angle, true);
+      return;
+    }
     const a = jobs[j].points[0];
     let { link } = map.near(a, true),
-      dir = link.angle;
+      // Chiya stops follow the authored market street.
+      dir = j === 4 ? angle : link.angle;
     if (Math.cos(dir) < 0) dir += pi;
     warp(new V(a.x - Math.sin(dir) * 9, 0, a.z + Math.cos(dir) * 9), dir);
   }
@@ -331,9 +774,10 @@ async function boot() {
     money += j.reward;
     localStorage.setItem("rs", String(money));
     sound.beep(890, 0.42);
+    sound.say("relief");
     select((job + 1) % jobs.length);
-    if (job === 3 || job === 0) {
-      waypoint = local(-2, -1);
+    if (job >= 3 || job === 0) {
+      waypoint = roam;
       refresh();
       panel(
         "Job complete",
@@ -345,7 +789,7 @@ async function boot() {
           [
             "Free ride",
             () => {
-              waypoint = local(-2, -1);
+              waypoint = roam;
               refresh();
               resume();
             },
@@ -354,43 +798,539 @@ async function boot() {
       );
     } else msg("Job complete  •  + Rs. " + j.reward);
   }
+  let chatUntil = 0,
+    speaker: (typeof locals)[number] | undefined;
+  type Local = (typeof locals)[number];
+  function nearestPerson(range = 4) {
+    let near: Local | undefined;
+    for (const l of locals) {
+      if (!l.g.visible || l.down > clock) continue;
+      const d = groundDistance(l.g.position, player);
+      if (d < range) {
+        near = l;
+        range = d;
+      }
+    }
+    return near;
+  }
+  function greet() {
+    const near = nearestPerson(16);
+    if (!near) {
+      msg("Move closer to a pedestrian");
+      return;
+    }
+    sound.say("local" + near.index);
+    speaker = near;
+    chatUntil = clock + 4;
+    near.greeted = chatUntil;
+    $("speech").textContent = near.profile.name + " · " + near.profile.greeting;
+  }
+  type Choice = [string, () => void];
+  function directory() {
+    const visit = (x: number, z: number) => {
+      explore();
+      warp(
+        local(Math.sign(x) * 6.94, z + 0.4),
+        angle + Math.sign(x) * 1.32,
+        true,
+      );
+    };
+    panel(
+      "Meet locals",
+      "<p>Travel on foot to the market. Visiting ends your current job. Press E or tap the name to talk.</p>",
+      [
+        ...residents.map(({ name, role, x, z }): Choice => [
+          name + " · " + role,
+          () => visit(x, z),
+        ]),
+        [
+          "Moti · Street dog",
+          () => {
+            const d = animals.dogs[0];
+            d.root.position.copy(d.home);
+            d.following = false;
+            visit(8.95, -14);
+          },
+        ],
+        ["Back", resume],
+      ],
+    );
+  }
+  function availableDog() {
+    if (ride) return;
+    const d = animals.nearby(player);
+    if (
+      d?.following &&
+      (nearestPerson() || nearbySite() || (nearVendor() ?? -1) >= 0)
+    )
+      return;
+    return d;
+  }
+  function dogPanel(d: (typeof animals.dogs)[number]) {
+    panel(
+      d.name,
+      "<p>Scratch behind the ears or take a walk. " +
+        d.name +
+        " heads home when you ride away.</p>",
+      [
+        [
+          "Pet " + d.name,
+          () => {
+            resume();
+            d.happy = clock + 6;
+            petUntil = clock + 1.5;
+            foot.facing = Math.atan2(
+              d.root.position.x - player.x,
+              player.z - d.root.position.z,
+            );
+            petAngle = foot.facing - heading - look + 1.22;
+            petAngle = Math.atan2(Math.sin(petAngle), Math.cos(petAngle));
+            sound.say("pet");
+          },
+        ],
+        [
+          d.following ? "Stay here" : "Walk together",
+          () => {
+            d.following = !d.following;
+            d.happy = clock + 4;
+            sound.bark(1);
+            resume();
+            msg(
+              d.name +
+                (d.following ? " is following you" : " is staying behind"),
+            );
+          },
+        ],
+        ["Leave", resume],
+      ],
+    );
+  }
+  function tailor() {
+    panel("Sita’s topis", "<p>Pick a color to wear on foot.</p>", [
+      ...[
+        ["Madder red", "#8b2536"],
+        ["Indigo", "#243e78"],
+        ["Marigold", "#db7824"],
+        ["Forest green", "#236645"],
+      ].map(([name, c]): Choice => [
+        name,
+        () => {
+          topi.color.set(c);
+          localStorage.setItem("topi", c);
+          resume();
+          sound.say("thanks");
+          msg("New topi · " + name);
+        },
+      ]),
+      ["Back", resume],
+    ]);
+  }
+  function talk(person: Local) {
+    const {
+      name,
+      role,
+      line,
+      again,
+      greeting,
+      job: id,
+      action,
+    } = person.profile;
+    const key = "met-" + person.index,
+      met = localStorage.getItem(key) === "yes";
+    localStorage.setItem(key, "yes");
+    person.greeted = clock + 2;
+    sound.say((met ? "again" : "local") + person.index);
+    const work = () => {
+      if (id !== undefined) beginStory(id);
+    };
+    const [question, original, reply] = exchanges[person.index];
+    const ask = () => {
+      sound.say("story" + person.index);
+      panel(
+        person.index === 2 ? "Dawa’s valley legend" : name,
+        "<p class='subtitle'>" + original + "</p><p>" + reply + "</p>",
+        [
+          [
+            person.index === 2 ? "Visit the 365 steps" : action,
+            person.index === 2
+              ? () => startWalk(0)
+              : (services[person.index] ?? work),
+          ],
+          ["Thanks", resume],
+        ],
+      );
+      portrait(person.g);
+    };
+    const services: Record<number, () => void> = {
+      0: () => startWalk(1),
+      2: ask,
+      3: tailor,
+      6: paintShop,
+      7: () => {
+        foot.energy = 100;
+        resume();
+        sound.say("relief");
+        msg("Stamina restored");
+      },
+    };
+    const choices: Choice[] = [[action, services[person.index] ?? work]];
+    if (person.index !== 2) choices.push([question, ask]);
+    if (person.index === 1 || person.index === 9)
+      choices.push([
+        person.index === 1 ? "Order momos" : "Order tea",
+        () => vendor(person.index === 1 ? 1 : 0),
+      ]);
+    if (id !== undefined && services[person.index])
+      choices.push([jobs[id].name, work]);
+    choices.push(
+      [
+        "Street quiz · " +
+          ["Rivers", "Patan", "Boudha"][person.index % quiz.length],
+        () => trivia(person),
+      ],
+      ["Ask for directions", city],
+      ["Leave", resume],
+    );
+    panel(
+      name + " · " + role,
+      (met ? "" : "<p class='subtitle'>" + greeting + "</p>") +
+        "<p>" +
+        (met ? again : line) +
+        "</p>",
+      choices,
+    );
+    portrait(person.g);
+  }
+  function beginStory(id: number) {
+    select(id);
+    restart();
+    sound.say("agree");
+  }
+  function paintShop() {
+    if (localStorage.getItem("rescueComplete") !== "yes") {
+      panel(
+        "Kiran’s garage",
+        "<p>Help Kiran with the breakdown by the pagoda to unlock five free bike finishes. Starting this job ends the current one.</p>",
+        [
+          ["Start Roadside Rescue", () => beginStory(rescue)],
+          ["Back", resume],
+        ],
+      );
+      return;
+    }
+    sound.say("paint");
+    panel(
+      "Kiran’s garage",
+      "<p>Pick a finish for your tank, rims and helmet. Kiran has covered the paint bill.</p>",
+      [
+        ...finishes.map(([name]): [string, () => void] => [
+          name,
+          () => {
+            applyFinish(name);
+            resume();
+            sound.beep();
+            msg(name + " · Paint saved");
+          },
+        ]),
+        ["Back", resume],
+      ],
+    );
+    const buttons = $("content").querySelectorAll("button");
+    finishes.forEach(([name, color], i) => {
+      buttons[i].style.borderLeft = "1.4rem solid " + color;
+      if (name === localStorage.getItem("bikePaint"))
+        buttons[i].textContent += "  ✓";
+    });
+  }
+  function trivia(person: (typeof locals)[number]) {
+    const id = person.index % quiz.length,
+      q = quiz[id];
+    const key = "quiz-" + id;
+    const paid = localStorage.getItem(key) === "yes";
+    sound.say("question");
+    panel(
+      "Street quiz",
+      "<p>" +
+        q.question +
+        "</p><p>" +
+        (paid
+          ? "Already solved · Practice round"
+          : "First correct answer earns Rs. 75") +
+        "</p>",
+      [
+        ...q.answers.map((a, i): [string, () => void] => [
+          a,
+          () => {
+            const correct = i === q.answer;
+            if (correct && !paid) {
+              money += 75;
+              localStorage.setItem(key, "yes");
+              localStorage.setItem("rs", String(money));
+              refresh();
+            }
+            if (correct) sound.say("correct");
+            else sound.beep(119);
+            panel(
+              correct ? (paid ? "Correct" : "Correct · + Rs. 75") : "Try again",
+              "<p>" +
+                (correct ? q.detail : "Think it over, dai. I’ll be here.") +
+                "</p>",
+              correct
+                ? [["Thanks", resume]]
+                : [
+                    ["Try again", () => trivia(person)],
+                    ["Leave", resume],
+                  ],
+            );
+          },
+        ]),
+        ["Leave", resume],
+      ],
+    );
+    portrait(person.g);
+  }
+  const prints: string[] = [];
+  function capturePhoto() {
+    const close = step === 1;
+    const photo = postcard(renderer, scene, player, close, [
+      walker.g,
+      visitor.g,
+      marker,
+      bikeRoot,
+      sedan,
+    ]);
+    panel(
+      close ? "Prayer wheels" : "The great stupa",
+      "<p>बौद्धनाथ · Kathmandu</p>",
+      [
+        [
+          "Keep photo",
+          () => {
+            prints[step - 1] = photo;
+            advanceStory(
+              close
+                ? "Walk east to photograph the dome"
+                : "Take both photos back to Nima",
+            );
+          },
+        ],
+        ["Retake", resume],
+      ],
+    );
+    const img = document.createElement("img");
+    img.alt = close ? "Boudha prayer wheels" : "Boudhanath Stupa";
+    img.src = photo;
+    img.className = "postcard";
+    $("content").querySelector("h2")!.after(img);
+  }
+  function advanceStory(text: string) {
+    step++;
+    refresh();
+    resume();
+    sound.beep();
+    msg(text);
+  }
+  function repair() {
+    sound.beep(380, 0.23, "triangle");
+    panel(
+      "Kiran · Roadside Rescue",
+      "<p>The chain is back in place. What should we check before the test ride?</p>",
+      [
+        [
+          "Check chain slack and wheel alignment",
+          () => {
+            localStorage.setItem("rescueComplete", "yes");
+            finishStory();
+          },
+        ],
+        [
+          "Tighten the chain until it cannot move",
+          () => {
+            resume();
+            msg("Too tight! The chain needs a little slack.");
+          },
+        ],
+        ["Take another look", resume],
+      ],
+    );
+  }
+  function finishStory() {
+    const photoJob = job === postcards;
+    const earned = jobs[job].reward;
+    money += earned;
+    localStorage.setItem("rs", String(money));
+    sound.say(photoJob ? "ramro" : "ready");
+    explore();
+    panel(
+      "Job complete · Rs. " + earned,
+      photoJob
+        ? "<p>Nima · राम्रो आयो! I’ll send these to my family. Tap either postcard to save a copy.</p>"
+        : "<p>Kiran · धन्यवाद! We’re back on the road. I owe you a fresh paint job. Visit my garage any time from Pause.</p>",
+      [
+        photoJob ? ["Choose job", jobsPanel] : ["Choose bike paint", paintShop],
+        ["Keep exploring", resume],
+      ],
+    );
+    if (photoJob) {
+      const row = document.createElement("div");
+      row.className = "prints";
+      for (const [i, url] of prints.entries()) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = i ? "Boudha-dome.jpg" : "Boudha-wheels.jpg";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = i ? "Save dome" : "Save wheels";
+        link.append(img);
+        row.append(link);
+      }
+      $("content").querySelector("p")!.after(row);
+    }
+  }
+  function storyAction() {
+    if (step === 0) {
+      const photoJob = job === postcards;
+      sound.say(photoJob ? "camera" : "broken");
+      panel(
+        photoJob ? "Nima · Boudha" : "Kiran · Swayambhu",
+        photoJob
+          ? "<p>दुईटा फोटो खिचिदिनु न! My grandparents miss this place. Can you take a close-up of the wheels and a wide photo of the stupa? Follow the two gold markers on foot.</p>"
+          : "<p>मेरो बाइक बिग्रियो! My chain slipped off the sprocket and the rear axle nut is loose. Please get a kit from the mechanic up the road.</p>",
+        [
+          [
+            photoJob ? "Take the assignment" : "I’ll get the tools",
+            () => {
+              remaining = jobs[job].time;
+              advanceStory(jobs[job].steps[1]);
+            },
+          ],
+          ["Maybe later", resume],
+        ],
+      );
+      portrait(photoJob ? visitor.g : npc.g);
+    } else if (job === postcards) {
+      if (step < 3) capturePhoto();
+      else finishStory();
+    } else if (step === 1) {
+      panel(
+        "Prakash · Bike workshop",
+        "<p>What broke down, dai? Pick a kit for Kiran.</p>",
+        [
+          [
+            "Patch kit and tyre pump",
+            () => {
+              resume();
+              msg("Both tyres are fine. Check the chain.");
+            },
+          ],
+          [
+            "Axle wrench and chain tools",
+            () => {
+              sound.say("thanks");
+              advanceStory("Return the tools to Kiran");
+            },
+          ],
+          [
+            "Battery and jumper leads",
+            () => {
+              resume();
+              msg("The engine starts. Check the chain.");
+            },
+          ],
+          ["Leave", resume],
+        ],
+      );
+      portrait(npc.g);
+    } else repair();
+  }
+  function fallenPerson() {
+    return !ride
+      ? locals.find(
+          (l) =>
+            l.down > clock &&
+            l.g.visible &&
+            groundDistance(l.g.position, player) < 3.6,
+        )
+      : undefined;
+  }
   function interact() {
-    if (waypoint && distance() < 9) {
-      select(job);
+    const fallen = fallenPerson();
+    if (fallen) {
+      held.clear();
+      sound.say("helpup");
+      panel(
+        "Are you all right?",
+        "<p>ठीक छु दाइ। I’m okay, thanks for stopping. Take it slowly through the market.</p>",
+        [
+          [
+            "Help them up",
+            () => {
+              fallen.down = clock + 0.58;
+              fallen.greeted = clock + 4;
+              fallen.dodge = 0;
+              resume();
+              sound.say("thanks");
+            },
+          ],
+        ],
+      );
+      return;
+    }
+    if (!waypoint && job >= rescue && distance() < reach()) {
+      if (ride) dismount();
+      else storyAction();
+      return;
+    }
+    if (!ride && besideWheels(player)) {
+      turnWheels(player);
+      sound.bell();
+      msg("Prayer wheels · माने");
+      return;
+    }
+    if (hike && distance() < 9) {
+      hikeProgress();
+      return;
+    }
+    if (waypoint && waypoint !== roam && distance() < 9) {
+      explore();
       msg("Destination reached");
       return;
     }
-    if (waypoint || distance() > (job === 3 ? 3.7 : 7)) {
-      let person = locals.find(
-        (a) => a.g.visible && a.g.position.distanceTo(player) < 4,
-      );
-      if (person)
-        panel(
-          ["Aarav", "Maya", "Rajan"][person.i % 3],
-          "<p>" +
-            [
-              "नमस्ते भट्टे दाइ!<br>Namaste, Bhattay Dai! Looking for work?",
-              "तातो म:म तयार छ!<br>The best momos are just up the road. Can you deliver an order?",
-              "बायाँबाट जानुस् दाइ!<br>Keep left, dai! Need help finding your way around?",
-            ][person.i % 3] +
-            "</p>",
-          [
-            ["Ask about work", jobsPanel],
-            ["Ask for directions", city],
-            ["Leave", resume],
-          ],
-        );
+    if (waypoint || distance() > reach()) {
+      const dog = availableDog();
+      if (dog) {
+        dogPanel(dog);
+        return;
+      }
+      const site = nearbySite();
+      if (site && !ride) {
+        inspectSite(site);
+        return;
+      }
+      const cart = nearVendor();
+      if (cart !== undefined && cart >= 0) {
+        vendor(cart);
+        return;
+      }
+      const person = nearestPerson();
+      if (person) talk(person);
       return;
     }
-    if (Math.abs(speed) > 2) {
+    // Let the handoff prompt finish the last few metres of assisted braking.
+    if (ride && Math.abs(speed) > 5) {
       msg("Slow down to stop");
       return;
     }
-    if (job === 1 && !ride) {
+    if (ride) {
+      speed = 0;
+      atStop = 0;
+      skipStop = undefined;
+    }
+    if (job === 1 && (!ride || inCar())) {
       msg("Bring your bike to the passenger");
       return;
     }
-    if (job === 3 && ride) {
+    if ((job === 3 || job >= 5) && ride) {
       dismount();
       return;
     }
@@ -398,6 +1338,7 @@ async function boot() {
       step = 1;
       remaining = jobs[job].time;
       nextHit = clock + 3;
+      sound.say(["order", "ride", "help", "spar", "flasks", "lost"][job]);
       refresh();
       sound.beep();
       msg(
@@ -406,8 +1347,24 @@ async function boot() {
           "Passenger aboard. Ride safely!",
           "Aama is waiting for her medicine.",
           "Punch, then move away before the counter!",
+          "Laxmi · दुई कप चिया! Two stops. Take it easy on the turns.",
+          "Sita · मेरो झोला हरायो! I left my bag by the shrine.",
         ][job],
       );
+      return;
+    }
+    if (job === 5 && step === 1) {
+      step = 2;
+      refresh();
+      sound.say("found");
+      msg("भेटियो! Take it back to Sita.");
+      return;
+    }
+    if (job === 4 && step === 1) {
+      step = 2;
+      refresh();
+      sound.beep();
+      msg("धन्यवाद! The bookseller is further up the street.");
       return;
     }
     if (job === 3) {
@@ -420,14 +1377,15 @@ async function boot() {
     win();
   }
   function switchVehicle() {
-    if (Math.abs(speed) > 2 || (job === 1 && step && !waypoint)) {
+    if (fallen > 0 || Math.abs(speed) > 2 || (job === 1 && step && !waypoint)) {
       msg("Stop without a passenger to change vehicles");
       return;
     }
     let other = inCar() ? bikeRoot : sedan;
     if (!ride) {
       motor =
-        player.distanceTo(other.position) < player.distanceTo(motor.position)
+        groundDistance(player, other.position) <
+        groundDistance(player, motor.position)
           ? other
           : motor;
       dismount();
@@ -440,58 +1398,177 @@ async function boot() {
     motor.position.copy(park);
     motor.rotation.y = dir;
     motor.rotation.z = 0;
+    drive.reset();
+    motor.rotation.x = 0;
     motor = other;
     cam = 0;
     refresh();
     msg(inCar() ? "Hatchback · Drive with WASD" : "Bhattay Dai’s bike");
   }
+  function nearbyGround(origin: V, a: number, r: number) {
+    for (const turn of [
+      0,
+      pi,
+      pi / 3,
+      -pi / 3,
+      (2 * pi) / 3,
+      (-2 * pi) / 3,
+      pi / 2,
+      -pi / 2,
+    ]) {
+      const q = origin
+        .clone()
+        .addScaledVector(new V(Math.cos(a + turn), 0, Math.sin(a + turn)), r);
+      if (
+        contains(boundary, q.x, q.z) &&
+        !world.blocked(q.x, q.z, 0.28) &&
+        !traffic.some(
+          (t) => t.car.visible && groundDistance(t.car.position, q) < 1.7,
+        )
+      )
+        return q;
+    }
+  }
   function dismount() {
+    if (fallen > 0) return;
+    if (hike) {
+      msg("Finish on foot or choose another job");
+      return;
+    }
     if (ride) {
       if (Math.abs(speed) > 2) {
-        msg("Stop the bike first");
+        exiting = !exiting;
+        msg(exiting ? "Braking to get off · F to cancel" : "Staying aboard");
         return;
       }
+      exiting = false;
       if (job === 1 && step && !waypoint) {
         msg("Drop off your passenger first");
         return;
       }
+      const landing = nearbyGround(player, heading + pi, inCar() ? 1.82 : 1.22);
+      if (!landing) {
+        msg("Move to a clear spot to get off");
+        return;
+      }
       speed = 0;
       ride = false;
-      let gap = inCar() ? 1.68 : 1.14;
-      let jump = new V(Math.cos(heading) * gap, 0, Math.sin(heading) * gap);
-      const landing = player.clone().sub(jump);
-      if (world.blocked(landing.x, landing.z)) player.add(jump);
-      else player.copy(landing);
+      foot.reset(heading);
+      tilt = 0;
+      look = 0;
+      sound.step();
+      drive.reset();
+      motor.rotation.x = motor.rotation.z = 0;
+      player.copy(landing);
     } else if (
       Math.min(
-        player.distanceTo(bikeRoot.position),
-        player.distanceTo(sedan.position),
+        groundDistance(player, bikeRoot.position),
+        groundDistance(player, sedan.position),
       ) < 3.6
     ) {
       motor =
-        player.distanceTo(bikeRoot.position) < player.distanceTo(sedan.position)
+        groundDistance(player, bikeRoot.position) <
+        groundDistance(player, sedan.position)
           ? bikeRoot
           : sedan;
       ride = true;
-      player.copy(motor.position);
+      speed = 0;
+      look = tilt = 0;
+      foot.reset(heading);
+      sound.say("rush");
+      player.copy(motor.position).setY(0);
       heading = -motor.rotation.y;
     } else {
-      msg("Move closer to your bike or reset with R");
+      const parking = nearbyGround(player, heading, 2.2);
+      if (!parking) {
+        msg("Move to an open space for your bike");
+        return;
+      }
+      bikeRoot.position.copy(parking);
+      bikeRoot.rotation.set(0, -heading, 0);
+      motor = bikeRoot;
+      drive.reset();
+      dismount();
+      msg("Bike called · F to walk");
       return;
     }
     refresh();
   }
   const held = new Set<string>();
+  // The conversation view renders the same character directly in the street.
+  let speakView: ((t: number) => void) | null = null,
+    lastPose = 0;
+  function portrait(actor: G) {
+    const yaw = Math.atan2(
+      actor.position.x - player.x,
+      actor.position.z - player.z,
+    );
+    actor.rotation.y = yaw;
+    const index = actor.userData.face;
+    const warm = [1, 2, 4, 6, 8, 10].includes(index);
+    const performanceStart = performance.now() / 1000;
+    const face = actor.position.clone().add(new V(0, actor.scale.y * 1.76, 0));
+    const tall = innerWidth < 680;
+    const shot = new T.PerspectiveCamera(
+      tall ? 48 : 39,
+      innerWidth / innerHeight,
+      0.035,
+      230,
+    );
+    shot.position
+      .copy(face)
+      .addScaledVector(new V(Math.sin(yaw), 0, Math.cos(yaw)), -1.18);
+    shot.lookAt(face.add(new V(0, -0.1, 0)));
+    shot.setViewOffset(
+      innerWidth,
+      innerHeight,
+      tall ? 0 : innerWidth * 0.21,
+      tall ? innerHeight * 0.148 : -innerHeight * 0.026,
+      innerWidth,
+      innerHeight,
+    );
+    modal.classList.add("portrait");
+    speakView = (time) => {
+      const loud = sound.speechLevel();
+      const age = time - performanceStart;
+      const emphasis = Math.sin(5 * age) * Math.exp(-age * 0.47);
+      express(
+        actor,
+        time,
+        loud,
+        warm ? 0.58 + 0.26 * loud : index === 5 ? -0.44 : 0.13,
+        emphasis * 0.12,
+      );
+      if (actor.userData.neck) {
+        actor.userData.neck.rotation.x += emphasis * (warm ? 0.086 : -0.094);
+        actor.userData.neck.rotation.z +=
+          (warm ? 1 : -1) * (0.054 + 0.036 * loud);
+      }
+      actor.rotation.y = yaw + 0.047 * Math.sin(time * 1.13);
+      const visible = [walker.g, marker, bikeRoot, sedan].map((g) => g.visible);
+      [walker.g, marker, bikeRoot, sedan].forEach((g) => (g.visible = false));
+      renderer.render(scene, shot);
+      [walker.g, marker, bikeRoot, sedan].forEach(
+        (g, i) => (g.visible = visible[i]),
+      );
+    };
+    speakView(performance.now() / 1000);
+  }
   function resume() {
+    speakView = null;
+    modal.classList.remove("portrait");
     if (modal.open) modal.close();
     paused = false;
     held.clear();
   }
   function panel(title: string, body: string, options: [string, () => void][]) {
+    speakView = null;
+    modal.classList.remove("portrait");
     paused = true;
     held.clear();
     sound.engine(0, false);
-    $("content").innerHTML = "<h2>" + title + "</h2>" + body;
+    $("content").innerHTML = "<h2></h2>" + body;
+    $("content").querySelector("h2")!.textContent = title;
     for (let [label, fn] of options) {
       let b = document.createElement("button");
       b.textContent = label;
@@ -501,77 +1578,32 @@ async function boot() {
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
   }
-  let arrival: (typeof sites)[number] | undefined;
-  let scenic = false,
-    tilt = 0,
-    evening = false;
-  function settle() {
-    const site = arrival;
-    if (!site || site[4] === "campus") {
-      if (world.blocked(player.x, player.z)) {
-        for (let r = 1; r <= 45; r++)
-          for (let j = 0; j < 24; j++) {
-            const x = player.x + r * Math.sin((j * pi) / 12),
-              z = player.z + r * Math.cos((j * pi) / 12);
-            if (
-              !world.blocked(x, z) &&
-              !world.blocked(x + Math.sin(heading), z - Math.cos(heading))
-            ) {
-              player.set(x, 0, z);
-              motor.position.copy(player);
-              return;
-            }
-          }
-      }
-      return;
-    }
-    const [, x, z, r] = site;
-    // Check clearance against the loaded footprints, including the approach to the monument.
-    let score = -1;
-    for (let j = 0; j < 4; j++)
-      for (let i = 0; i < 48; i++) {
-        const a = (i * pi) / 24,
-          dx = Math.sin(a),
-          dz = Math.cos(a),
-          d = r * 1.21 + 7 + j * 4;
-        const px = x + dx * d,
-          pz = z + dz * d;
-        if (world.blocked(px, pz)) continue;
-        let clear = 0;
-        for (let t = -1; t <= 6; t++) {
-          if (
-            [-1, 0, 1].some((u) =>
-              world.blocked(px - dx * t + dz * u, pz - dz * t - dx * u),
-            )
-          )
-            break;
-          clear++;
-        }
-        let rank = clear * 10 - j - Math.min(i, 48 - i) * 0.08;
-        if (rank > score) {
-          score = rank;
-          player.set(px, 0, pz);
-          heading = -a;
-        }
-      }
-    motor.position.copy(player);
-    motor.rotation.y = -heading;
-    locationTime = -1;
-  }
-  function warp(p: V, a: number) {
-    arrival = undefined;
+  function warp(p: V, a: number, walking = false) {
     scenic = false;
-    tilt = 0;
+    arrival = undefined;
     $("toast").textContent = "";
+    speaker = undefined;
+    petUntil = 0;
+    chatUntil = 0;
+    selectedSite = undefined;
     bootArea = true;
     waitingSince = performance.now();
     locationTime = -1;
+    drive.reset();
+    fallen = carHit = 0;
     player.copy(p);
     speed = 0;
+    exiting = false;
+    skipStop = undefined;
+    atStop = 0;
     heading = a;
-    ride = true;
-    look = steer = 0;
+    ride = !walking;
+    foot.reset(a);
+    look = tilt = steer = 0;
     motor.position.copy(p);
+    if (walking)
+      motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
+    motor.position.y = elevation(motor.position.x, motor.position.z);
     motor.rotation.y = -a;
     traffic.forEach((t) => (t.car.userData = {}));
     resume();
@@ -580,13 +1612,30 @@ async function boot() {
   }
   function reset() {
     let { p, link } = map.near(player);
-    warp(p, link.angle + (Math.cos(link.angle - heading) > 0 ? 0 : pi));
+    warp(p, link.angle + (Math.cos(link.angle - heading) > 0 ? 0 : pi), !ride);
   }
   function jobsPanel() {
     panel(
       "Choose a job",
       "<p>Bhattay Dai • Choosing a job restarts it near the pickup. Stop at the gold marker and press E or tap the prompt.</p>",
       [
+        [
+          "Explore on foot",
+          () => {
+            explore();
+            speed = 0;
+            if (ride) dismount();
+          },
+        ],
+        ["Meet locals", directory],
+        [
+          "Free drive",
+          () => {
+            explore();
+            if (!ride) dismount();
+          },
+        ],
+        ["Heritage walks", journal],
         ...jobs.map((j, i): [string, () => void] => [
           j.name + "  ·  Rs. " + j.reward,
           () => {
@@ -601,28 +1650,42 @@ async function boot() {
   function travel() {
     panel(
       "Travel",
-      "<p>Choose a district or landmark. Drag to orbit a landmark and move to return to the street.</p>",
+      "<p>Start a free ride on a mapped road near a landmark.</p>",
       [
-        ...[
-          ...places.slice(15, 25),
-          ...places.slice(0, 15),
-          ...places.slice(25),
-        ].map(([name, x, z]): [string, () => void] => [
+        ...places.map(([name, x, z]): [string, () => void] => [
           name,
           () => {
             select(0);
-            const site = sites.find(([n]) => n === name);
-            if (site) {
-              waypoint = local(-2, -1);
-              warp(new V(x, 0, z + site[3] + 10), 0);
-              arrival = site;
+            const view = sites.find(([n]) => n === name);
+            if (view) {
+              waypoint = roam;
+              const ref = landmarks.find(
+                (o) =>
+                  o.name === name ||
+                  (name === "Boudhanath Stupa" && o.name === "Boudha") ||
+                  (name === "Pashupatinath Temple" &&
+                    o.name === "Pashupatinath"),
+              );
+              const [X, Z] = ref?.approach ?? [x, z + view[3] + 10];
+              warp(new V(X, 0, Z), Math.atan2(x - X, Z - z));
+              arrival = view;
               scenic = true;
               cam = 0;
-              msg("");
+              return;
+            }
+            const site = landmarks.find(
+              (s) =>
+                s.name === name ||
+                (name === "Patan Durbar Square" &&
+                  s.name === "Krishna Mandir") ||
+                (name === "Basantapur" && s.name === "Kasthamandap"),
+            );
+            if (site) {
+              enterSite(site);
               return;
             }
             if (name === "Chabahil") {
-              waypoint = local(-2, -1);
+              waypoint = roam;
               warp(new V(2569, 0, -1757), -1.44);
               msg("Chabahil Stupa · चारुमती विहार");
               return;
@@ -631,7 +1694,7 @@ async function boot() {
               new V(x, 0, z),
               places.findIndex((p) => p[0] === name) < 10,
             );
-            waypoint = local(-2, -1);
+            waypoint = roam;
             warp(p, link.angle);
             msg("Free ride · " + name);
           },
@@ -643,7 +1706,7 @@ async function boot() {
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p>Tap a road to set a destination and end the current job. Gold lines follow mapped streets where connected. The pin marks your destination.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p>Tap a gold diamond to visit a landmark or a road to set a destination. Starting a route ends your job. The dashed border marks the playable area.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -659,7 +1722,38 @@ async function boot() {
     );
     const directory = document.createElement("div");
     directory.id = "directory";
-    const destinations = [15, 16, 17, 18, 19, 20, 21, 3];
+    const search = document.createElement("input");
+    search.placeholder =
+      "Search " + streets.length.toLocaleString("en-US") + " streets";
+    search.type = "search";
+    search.ariaLabel = "Street name";
+    const choices = document.createElement("div");
+    choices.id = "matches";
+    search.oninput = () => {
+      choices.replaceChildren();
+      const q = search.value.toLowerCase().trim();
+      directory.hidden = !!q;
+      if (!q) return;
+      const results = streets
+        .filter(([n]) => n.toLowerCase().includes(q))
+        .slice(0, 6);
+      if (!results.length)
+        choices.textContent = "No matching street in this map.";
+      for (const [name, x, z] of results) {
+        const b = document.createElement("button");
+        b.textContent = name;
+        b.onclick = () => {
+          select(job);
+          waypoint = map.near(new V(x, 0, z)).p;
+          refresh();
+          resume();
+          msg(name);
+        };
+        choices.append(b);
+      }
+    };
+    $("content").append(search, choices);
+    const destinations = [0, 3, 5, 9, 10, 11, 12];
     for (let id of destinations) {
       const [name, x, z] = places[id];
       const b = document.createElement("button");
@@ -681,7 +1775,17 @@ async function boot() {
       directory.append(b);
     }
     $("content").append(directory);
-    const draw = () => map.draw(canvas("city"), player, 0, target(), true);
+    const draw = () =>
+      map.draw(
+        canvas("city"),
+        player,
+        0,
+        target(),
+        true,
+        undefined,
+        waypoint !== roam,
+        hike?.points.slice(hike.index),
+      );
     map.center.set(2500, 0, 1500);
     map.span = 26000;
     draw();
@@ -762,7 +1866,7 @@ async function boot() {
           visit.onclick = () => {
             select(0);
             const { p } = map.near(new V(x, 0, z));
-            waypoint = local(-2, -1);
+            waypoint = roam;
             warp(p, Math.atan2(x - p.x, p.z - z));
             const radius = Math.min(
               90,
@@ -841,8 +1945,28 @@ async function boot() {
           0,
           ((e.clientY - r.top) / r.height - 0.5) * map.span + map.center.z,
         );
+      const near = landmarks
+        .map((s) => ({ s, d: Math.hypot(s.x - pt.x, s.z - pt.z) }))
+        .filter((it) => it.d < map.span * Math.max(0.009, 9 / r.width))
+        .sort((a, b) => a.d - b.d);
+      if (near.length) {
+        panel(
+          "Heritage",
+          "<p>Choose a landmark to start there on foot. Travel ends your current job.</p>",
+          [
+            ...near.map(({ s }): [string, () => void] => [
+              s.name + " · " + s.local,
+              () => enterSite(s),
+            ]),
+            ["Back to map", city],
+          ],
+        );
+        return;
+      }
       select(job);
       waypoint = map.near(pt).p;
+      if (!contains(boundary, waypoint.x, waypoint.z))
+        waypoint = map.near(pt, true).p;
       refresh();
       resume();
       msg("Destination set");
@@ -851,9 +1975,10 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. Drag to look around. Tab opens the map.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
+        ["Meet locals", directory],
         [
           ride
             ? inCar()
@@ -866,15 +1991,25 @@ async function boot() {
           },
         ],
         ["City map", city],
-        ["Choose job", jobsPanel],
-        ["Reset on road", reset],
+        ["Kiran’s garage", paintShop],
         [
-          evening ? "Switch to daylight" : "Switch to dusk",
+          "Explore on foot",
           () => {
-            evening = !evening;
-            resume();
+            explore();
+            speed = 0;
+            if (ride) dismount();
           },
         ],
+        ["Heritage walks", journal],
+        [
+          "Greet a pedestrian",
+          () => {
+            resume();
+            greet();
+          },
+        ],
+        ["Choose job", jobsPanel],
+        ["Reset on road", reset],
         ...(arrival &&
         Math.hypot(player.x - arrival[1], player.z - arrival[2]) <
           (arrival[4] === "campus" ? 260 : 110)
@@ -889,6 +2024,14 @@ async function boot() {
               ] as [string, () => void],
             ]
           : []),
+
+        [
+          "Lighting · " + lighting[period],
+          () => {
+            changeLight();
+            resume();
+          },
+        ],
         [
           "Graphics: " + quality,
           () => {
@@ -910,16 +2053,21 @@ async function boot() {
       paused ? resume() : pause();
       return;
     }
-    if (paused) return;
+    if (paused || fallen > 0) return;
+    if (k === "w" && ride && distance() <= reach() + 0.2) skipStop = target();
     if ("wasdfvce".includes(k)) scenic = false;
     held.add(k);
+    if (k === "j") journal();
+    if (k === "p") directory();
+    if (k === " " && !ride) foot.jump();
+    if (k == "n") greet();
     if (k == "tab") city();
     if (k == "f") dismount();
     if (k == "e") interact();
     if (k == "v") switchVehicle();
     if (k == "r") reset();
+    if (k == "t") changeLight();
     if (k == "c") {
-      tilt = 0;
       cam = (cam + 1) % 3;
       look = 0;
       msg(["Chase camera", "Wide camera", "First person"][cam]);
@@ -933,26 +2081,51 @@ async function boot() {
         sound.toggle();
         refresh();
       }
-      sound.beep(397, 0.32, "square");
-      sound.beep(496, 0.32, "square");
+      sound.horn();
     }
   }
   const key = (k: string) =>
     ({ arrowup: "w", arrowdown: "s", arrowright: "d", arrowleft: "a" })[k] ?? k;
   onkeydown = (e) => {
-    let k = key(e.key.toLowerCase());
+    if (e.target instanceof HTMLInputElement && e.key !== "Escape") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    let k = e.code.startsWith("Key")
+      ? e.code.slice(3).toLowerCase()
+      : key(e.key.toLowerCase());
     if (k === "escape" || (k === "tab" && !paused) || (k === " " && !paused))
       e.preventDefault();
-    if (!e.repeat) press(k);
+    if (!e.repeat) {
+      if (k !== "m") unlock();
+      press(k);
+    }
   };
-  onkeyup = (e) => held.delete(key(e.key.toLowerCase()));
+  onkeyup = (e) =>
+    held.delete(
+      e.code.startsWith("Key")
+        ? e.code.slice(3).toLowerCase()
+        : key(e.key.toLowerCase()),
+    );
   onblur = () => {
     held.clear();
     if (!paused) pause();
   };
+  function unlock() {
+    const was = sound.on;
+    sound.unlock();
+    if (!was && sound.on) refresh();
+  }
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!$("audio").contains(e.target as Node)) unlock();
+    },
+    { capture: true },
+  );
+  $("journal").onclick = journal;
   $("job").onclick = jobsPanel;
   $("radar").onclick = city;
   $("pause").onclick = pause;
+  $("travelMode").onclick = () => press("f");
   $("camera").onclick = () => press("c");
   $("audio").onclick = () => press("m");
   $("action").onclick = interact;
@@ -960,24 +2133,39 @@ async function boot() {
     let k = b.dataset.key!;
     b.onpointerdown = (e) => {
       b.setPointerCapture(e.pointerId);
-      press(k);
+      // On a phone, hold brake to stay stopped. Press again to reverse.
+      const control = k === "s" && ride && speed > 0.1 ? " " : k;
+      press(control);
+      b.onlostpointercapture = () => held.delete(control);
     };
-    b.onlostpointercapture = () => held.delete(k);
   }
-  let drag = false;
+  let drag = false,
+    dragId = -1,
+    lastX = 0,
+    lastY = 0;
   $("game").onpointerdown = (e) => {
     drag = true;
+    dragId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
     $("game").setPointerCapture(e.pointerId);
   };
   $("game").onpointermove = (e) => {
-    if (drag) {
-      look -= e.movementX * 0.006;
-      tilt = T.MathUtils.clamp(tilt + e.movementY * 0.005, -0.65, 1.07);
+    if (drag && e.pointerId === dragId) {
+      const dx = e.clientX - lastX,
+        dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (ride || scenic) look -= dx * 0.006;
+      else heading += dx * 0.006;
+      tilt = T.MathUtils.clamp(tilt - dy * 0.004, -0.49, 0.69);
     }
   };
   $("game").onlostpointercapture = () => (drag = false);
   function tick(dt: number) {
     clock += dt;
+    if (Math.abs(speed) > 0.01 || (!ride && foot.velocity.lengthSq() > 0.01))
+      scenic = false;
     if (clock > msgUntil) $("toast").textContent = "";
     if (step && !waypoint) {
       remaining -= dt;
@@ -989,6 +2177,7 @@ async function boot() {
         nextHit = clock + 2.5;
         if (distance() < 3.8) {
           hp--;
+          sound.react("hurt");
           impact = 0.13;
           sound.beep(65);
           if (!hp) {
@@ -998,108 +2187,214 @@ async function boot() {
         }
       }
     }
-    if (held.has("w") || held.has("s")) scenic = false;
-    const turn = +held.has("d") - +held.has("a"),
-      gas = +held.has("w") - +held.has("s");
-    steer += (turn - steer) * (1 - Math.exp(-dt * 10));
-    let desired = held.has(" ")
-      ? 0
-      : gas * (ride ? (gas > 0 ? (inCar() ? 33 : 32) : 7) : 5);
-    const assist =
-      ride &&
-      !waypoint &&
-      gas >= 0 &&
-      speed >= 0 &&
-      distance() < 31 &&
-      Math.abs(
-        Math.atan2(
-          Math.sin(
-            Math.atan2(target().x - player.x, player.z - target().z) - heading,
+    carHit = Math.max(0, carHit - dt);
+    if (fallen > 0) {
+      fallen = Math.max(0, fallen - dt);
+      const q = player.clone().addScaledVector(slide, dt);
+      if (contains(boundary, q.x, q.z) && !world.blocked(q.x, q.z))
+        player.copy(q);
+      slide.multiplyScalar(Math.exp(-4 * dt));
+      impact = Math.max(0, impact - dt);
+    } else if (!ride) {
+      speed = foot.move(dt, heading, held, player, (x, z) => {
+        if (world.blocked(x, z) || !contains(boundary, x, z)) return true;
+        const contact = (p: V, r: number) =>
+          Math.hypot(x - p.x, z - p.z) < r &&
+          Math.hypot(x - p.x, z - p.z) <
+            Math.hypot(player.x - p.x, player.z - p.z);
+        return (
+          (broken.visible && contact(broken.position, 0.8)) ||
+          contact(bikeRoot.position, 0.75) ||
+          contact(sedan.position, 1.24) ||
+          traffic.some((o) => o.car.visible && contact(o.car.position, 1.33))
+        );
+      });
+    } else {
+      const turn = +held.has("d") - +held.has("a"),
+        gas = +held.has("w") - +held.has("s");
+      steer += (turn - steer) * (1 - Math.exp(-dt * 10));
+      if (skipStop !== target() || distance() > 34) skipStop = undefined;
+      if (!waypoint && gas > 0 && speed < 0.6 && distance() <= reach() + 0.2) {
+        atStop += dt;
+        if (atStop > 1.68) skipStop = target();
+      } else atStop = 0;
+      let desired =
+        held.has(" ") || exiting
+          ? 0
+          : gas * (ride ? (gas > 0 ? (inCar() ? 33 : 32) : 7) : 5);
+      const assist =
+        !exiting &&
+        !skipStop &&
+        ride &&
+        !waypoint &&
+        gas >= 0 &&
+        speed >= 0 &&
+        distance() < 31 &&
+        Math.abs(
+          Math.atan2(
+            Math.sin(
+              Math.atan2(target().x - player.x, player.z - target().z) -
+                heading,
+            ),
+            Math.cos(
+              Math.atan2(target().x - player.x, player.z - target().z) -
+                heading,
+            ),
           ),
-          Math.cos(
-            Math.atan2(target().x - player.x, player.z - target().z) - heading,
+        ) < 1.6;
+      const slope =
+        elevation(player.x + Math.sin(heading), player.z - Math.cos(heading)) -
+        elevation(player.x, player.z);
+      if (Math.abs(slope) > 0.1)
+        desired = Math.min(desired, slope > 0 ? 7 : 12);
+      if (assist)
+        desired = Math.min(
+          desired,
+          Math.max(0, (distance() - (job === 3 ? 2 : 4.8)) * 1.46),
+        );
+      let acc = exiting
+        ? 24
+        : assist && speed > desired
+          ? 26
+          : ride
+            ? held.has(" ")
+              ? 23
+              : gas * speed < 0
+                ? 16
+                : gas
+                  ? 9
+                  : 5
+            : 26;
+      const lastSpeed = speed;
+      speed += T.MathUtils.clamp(desired - speed, -acc * dt, acc * dt);
+      heading += ride
+        ? drive.update(dt, speed, lastSpeed, steer, inCar(), held.has(" "))
+        : steer * dt * 2.7;
+      if (!drag && !scenic) look *= Math.exp(-dt * 4);
+      impact = Math.max(0, impact - dt);
+      let next = player
+        .clone()
+        .addScaledVector(
+          new V(
+            Math.sin(heading - drive.slip),
+            0,
+            -Math.cos(heading - drive.slip),
           ),
-        ),
-      ) < 1.6;
-    if (assist)
-      desired = Math.min(
-        desired,
-        Math.max(0, (distance() - (job === 3 ? 2 : 4.8)) * 1.46),
-      );
-    let acc =
-      assist && speed > desired
-        ? 26
-        : ride
-          ? held.has(" ")
-            ? 23
-            : gas * speed < 0
-              ? 16
-              : gas
-                ? 9
-                : 5
-          : 26;
-    speed += T.MathUtils.clamp(desired - speed, -acc * dt, acc * dt);
-    heading +=
-      steer *
-      dt *
-      (ride ? (inCar() ? 1.24 : 1.6) / (1 + Math.abs(speed) * 0.048) : 2.7) *
-      (ride && speed < -0.2 ? -1 : 1);
-    if (!drag && !scenic) {
-      look *= Math.exp(-dt * 4);
-      if (Math.abs(speed) > 0.4) tilt *= Math.exp(-dt * 4);
+          speed * dt,
+        );
+      let parked = inCar() ? bikeRoot : sedan;
+      let parkedHit =
+        ride &&
+        Math.hypot(parked.position.x - next.x, parked.position.z - next.z) <
+          2.86 &&
+        parked.position.distanceToSquared(next) <
+          parked.position.distanceToSquared(player);
+      let hit =
+        parkedHit ||
+        (broken.visible &&
+          broken.position.distanceTo(next) < 1.5 &&
+          broken.position.distanceTo(next) <
+            broken.position.distanceTo(player)) ||
+        traffic.some(
+          (o) =>
+            o.car.visible &&
+            Math.hypot(o.car.position.x - next.x, o.car.position.z - next.z) <
+              (inCar() ? 3.96 : 2.88) &&
+            o.car.position.distanceTo(next) < o.car.position.distanceTo(player),
+        );
+      if (!contains(boundary, next.x, next.z)) {
+        speed = 0;
+        msg("Valley boundary");
+        reset();
+      } else if (hit || world.blocked(next.x, next.z, inCar() ? 0.96 : 0.39)) {
+        if (Math.abs(speed) > 4) {
+          impact = 0.18;
+          sound.impact();
+        }
+        if (Math.abs(speed) > 8.2) crash();
+        else speed *= -0.18;
+      } else player.copy(next);
+      if (exiting && Math.abs(speed) < 0.5 && fallen <= 0) dismount();
     }
-    impact = Math.max(0, impact - dt);
-    let next = player
-      .clone()
-      .addScaledVector(
-        new V(Math.sin(heading), 0, -Math.cos(heading)),
-        speed * dt,
-      );
-    let parked = inCar() ? bikeRoot : sedan;
-    let parkedHit =
-      ride &&
-      parked.position.distanceTo(next) < 1.72 &&
-      parked.position.distanceTo(next) < parked.position.distanceTo(player);
-    let hit =
-      parkedHit ||
-      traffic.some(
+    for (let o of traffic) {
+      moveCar(o, dt);
+      o.car.position.y = elevation(o.car.position.x, o.car.position.z);
+    }
+    if (!ride) impact = Math.max(0, impact - dt);
+    for (let l of locals) {
+      const dist = groundDistance(l.g.position, player);
+      if (!l.g.visible || l.down > clock) continue;
+      if ((ride || dist > 4.1) && l.greeted < clock)
+        l.phase += dt * (l.placed ? 0.65 : 0.41);
+      if (dist > 9) continue;
+      const vehicleHit = traffic.some(
         (o) =>
           o.car.visible &&
-          o.car.position.distanceTo(next) < 1.66 &&
-          o.car.position.distanceTo(next) < o.car.position.distanceTo(player),
+          o.car.position.distanceTo(l.g.position) < 1.04 &&
+          (o.car.userData.pace ?? 0) > 4,
       );
-    if (!contains(boundary, next.x, next.z)) {
-      speed = 0;
-      msg("Valley boundary");
-      reset();
-    } else if (hit || world.blocked(next.x, next.z)) {
-      if (Math.abs(speed) > 4) {
-        impact = 0.18;
-        sound.beep(79, 0.23, "sawtooth");
+      if (
+        vehicleHit ||
+        (ride && Math.abs(speed) > 4.8 && dist < (inCar() ? 1.23 : 1.02))
+      ) {
+        l.down = clock + 7.5;
+        l.dodge = (l.index % 2 ? 1 : -1) * 1.35;
+        if (!vehicleHit) {
+          impact = 0.18;
+          sound.impact();
+          if (!inCar() && Math.abs(speed) > 8.2) crash();
+          else speed *= 0.34;
+        }
+        continue;
       }
-      speed *= -0.18;
-    } else player.copy(next);
-    for (let o of traffic) moveCar(o, dt);
-    if (waypoint && distance() < 8) interact();
+      if (ride && Math.abs(speed) > 4 && dist < 4 && clock > chatUntil) {
+        speaker = l;
+        chatUntil = clock + 2.8;
+        sound.say("careful");
+        $("speech").textContent = "बिस्तारै दाइ! Slow down, dai!";
+      }
+      l.dodge = T.MathUtils.damp(
+        l.dodge,
+        ride && dist < 3.4
+          ? (l.index % 2 ? 1 : -1) * 1.25
+          : !ride && dist < 1.12
+            ? Math.sign(l.profile.x) * (0.96 - dist) * 0.68
+            : 0,
+        5,
+        dt,
+      );
+      if (ride && dist < 1.6 && speed > 1)
+        speed = Math.max(0.5, speed - 36 * dt);
+    }
+    animals.update(
+      clock,
+      player,
+      ride,
+      (x, z) => world.blocked(x, z),
+      pavement,
+    );
+    if (hike) hikeProgress();
+    else if (waypoint && waypoint !== roam && distance() < 8) interact();
   }
-  function walk(a: ReturnType<typeof human>, phase: number, m: number) {
-    const stride = Math.sin(phase) * m;
-    a.torso.rotation.y = stride * 0.26;
-    a.torso.rotation.x = -m * 0.13;
-    a.torso.position.y = 0.92 + Math.cos(phase * 2) * m * 0.048;
-    a.limbs.forEach((limb, i) => {
-      const leg = i % 2 === 1,
-        side = i < 2 ? 1 : -1;
-      const swing = Math.max(0, -Math.cos(phase) * side);
-      limb.rotation.x = leg
-        ? -side * stride + 0.31 * swing * m
-        : side * stride * 0.82 - 0.15;
-      a.joints[i].rotation.x = leg
-        ? -0.075 - 1.26 * swing * m
-        : 0.24 + m * (0.65 - side * stride * 0.35);
-    });
-  }
+  let lastDial = -1,
+    nextMap = 0;
   function render() {
+    const level = pavement(player);
+    const baseHeight = level + (ride ? 0 : foot.height);
+    visitor.g.rotation.y = Math.atan2(
+      visitor.g.position.x - player.x,
+      visitor.g.position.z - player.z,
+    );
+    carrying.visible =
+      !waypoint && job === 5 && step === 2 && !ride && cam !== 2;
+    for (let animate of animateMarket) animate(clock, player);
+    bag.visible =
+      !!step &&
+      !waypoint &&
+      (job === 0 || job === 4) &&
+      ride &&
+      !inCar() &&
+      cam !== 2;
     walker.g.visible = !ride && cam !== 2;
     rider.visible = ride && !inCar() && cam !== 2;
     sedan.visible = !ride || !inCar() || cam !== 2;
@@ -1107,61 +2402,226 @@ async function boot() {
       ride && !inCar() && job === 1 && step === 1 && !waypoint;
     if (ride) {
       motor.position.copy(player);
+      motor.position.y = level;
+      if (!inCar()) {
+        bikeModel.userData.stop.color.set(
+          held.has(" ") || held.has("s") ? 0xff5442 : 0xb60e14,
+        );
+        bikeModel.userData.wheels[0].rotation.y =
+          pi / 2 - (steer * 0.28) / (1 + speed * 0.026);
+        for (const wheel of bikeModel.userData.wheels)
+          wheel.rotation.z = -drive.travel / 0.344;
+        rider.rotation.x = drive.pitch * 0.65;
+        rider.position.y =
+          Math.sin(drive.travel * 2.8) *
+          0.009 *
+          Math.min(1, Math.abs(speed) * 0.1);
+      }
+      motor.rotation.order = "YXZ";
+      motor.rotation.x =
+        drive.pitch * 0.35 +
+        Math.atan(
+          (elevation(
+            player.x + Math.sin(heading),
+            player.z - Math.cos(heading),
+          ) -
+            elevation(
+              player.x - Math.sin(heading),
+              player.z + Math.cos(heading),
+            )) *
+            0.5,
+        );
       motor.rotation.y = -heading;
+      const fall = Math.max(
+        0,
+        Math.min(1, (2.2 - fallen) * 3.4, fallen * 1.52),
+      );
       motor.rotation.z =
-        (inCar() ? 0.12 : 1) * -steer * Math.min(0.29, Math.abs(speed) * 0.016);
+        drive.lean +
+        fall * crashSide * 1.29 +
+        Math.sin(17 * carHit) * carHit * 0.19;
+      motor.position.y += fall * 0.248;
+      rider.visible = rider.visible && !fall;
+      passenger.visible = passenger.visible && !fall;
+      shade.visible = !fall;
+      if (fall) {
+        walker.g.visible = true;
+        walker.g.position
+          .copy(player)
+          .addScaledVector(
+            new V(Math.cos(heading), 0, Math.sin(heading)),
+            crashSide * 0.49 * fall,
+          );
+        walker.g.position.y = level + fall * 0.24 + 0.34 * Math.sin(pi * fall);
+        walker.g.rotation.order = "YXZ";
+        walker.g.rotation.set(-0.25 * fall, -heading, -crashSide * 1.43 * fall);
+        gait(walker, 1.3, 0.7, 0, 0.54);
+      } else {
+        walker.g.rotation.z = walker.g.rotation.x = 0;
+      }
     } else {
       walker.g.position.copy(player);
-      walker.g.rotation.y = -heading;
-      walk(walker, clock * 10, Math.min(0.64, Math.abs(speed) * 0.18));
-      if (punch > clock) walker.limbs[0].rotation.x = 1.56;
+      walker.g.rotation.set(0, -foot.facing, 0);
+      if (tools.visible && step === 2) {
+        tools.position
+          .copy(player)
+          .add(
+            new V(
+              0.37 * Math.cos(foot.facing),
+              baseHeight + 0.33,
+              0.37 * Math.sin(foot.facing),
+            ),
+          );
+        tools.rotation.y = -foot.facing + pi / 2;
+      }
+      walker.g.position.y = baseHeight + stride(walker, foot, clock);
+      express(walker.g, clock, 0, 0.1, Math.sin(heading - foot.facing) * 0.36);
+      if (speed > 0.6) petUntil = 0;
+      if (petUntil > clock) {
+        const lean = Math.sin((pi * (petUntil - clock)) / 1.5);
+        walker.g.position.y -= lean * 0.115;
+        walker.torso.rotation.x -= lean * 0.85;
+
+        walker.limbs[2].rotation.x +=
+          lean * (1.06 + 0.11 * Math.sin(clock * 17));
+        walker.limbs[1].rotation.x += 0.47 * lean;
+        walker.limbs[3].rotation.x += 0.47 * lean;
+        walker.joints[1].rotation.x -= lean;
+        walker.joints[3].rotation.x -= lean;
+      }
+      if (tools.visible && step === 2) walker.limbs[2].rotation.x = 0.08;
+      if (carrying.visible) {
+        walker.limbs[2].rotation.x = 0.08;
+        carrying.position
+          .copy(player)
+          .add(
+            new V(
+              0.42 * Math.cos(foot.facing),
+              baseHeight + 0.32,
+              0.42 * Math.sin(foot.facing),
+            ),
+          );
+        carrying.rotation.y = -foot.facing + pi / 2;
+      }
+      if (!waypoint && job === 3 && step) {
+        const jab =
+          Math.sin(pi * Math.min(1, Math.max(0, (punch - clock) / 0.53))) ** 3;
+        walker.torso.rotation.y -= 0.48 * jab;
+        walker.limbs[0].rotation.x = 0.52 + 1.07 * jab;
+        walker.joints[0].rotation.x = 1.8 * (1 - jab);
+        walker.limbs[2].rotation.x = 0.48;
+        walker.joints[2].rotation.x = 1.81;
+      }
     }
+    const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
-      if (player.distanceTo(l.origin) < 124) {
+      if (!waypoint && l.index === missionRole()) {
+        l.g.visible = false;
+        continue;
+      }
+      if (inMarket) {
         l.home.copy(l.origin);
         l.angle = angle;
         l.placed = true;
-      } else if (l.home.distanceTo(player) > 155) {
-        let a = l.i * 2.4,
-          r = 48 + ((l.i * 13) % 56);
+      } else if (l.placed || l.home.distanceTo(player) > 155) {
+        let a = l.index * 2.4,
+          r = 48 + ((l.index * 13) % 56);
         let { p, link } = map.near(
           player.clone().add(new V(Math.sin(a) * r, 0, Math.cos(a) * r)),
         );
         l.angle = link.angle;
         l.home = p.addScaledVector(
           new V(Math.cos(l.angle), 0, Math.sin(l.angle)),
-          (link.w / 2 + 0.54) * (l.i % 2 ? -1 : 1),
+          (link.w / 2 + 0.54) * (l.index % 2 ? -1 : 1),
         );
         l.placed = false;
       }
-      l.g.visible = l.home.distanceTo(player) < 125;
+      l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
       if (!l.g.visible) continue;
-      let move = Math.sin(clock * 0.41 + l.i) * 3;
+      l.detail(l.home.distanceTo(player) > (low ? 13 : 22));
+      const phase = l.phase;
+      const range = l.placed ? 1.05 : 3;
+      const move = Math.sin(phase) * range;
       l.g.position.copy(l.home);
+
       l.g.position.z += move * Math.cos(l.angle);
       l.g.position.x -= move * Math.sin(l.angle);
-      l.g.position.y = l.placed ? 0.14 : 0.02;
-      l.g.rotation.y = -l.angle + (Math.cos(clock * 0.41 + l.i) > 0 ? pi : 0);
+      l.g.position.x += Math.cos(l.angle) * l.dodge;
+      l.g.position.z += Math.sin(l.angle) * l.dodge;
+      l.g.position.y = l.placed
+        ? 0.14
+        : elevation(l.g.position.x, l.g.position.z) + 0.02;
+      l.g.rotation.y = -l.angle + (Math.cos(phase) > 0 ? pi : 0);
       if (!l.placed && world.blocked(l.g.position.x, l.g.position.z))
         l.g.visible = false;
-      walk(l, clock * 5 + l.i, 0.38);
+      const facing = !ride && groundDistance(l.g.position, player) < 4.1;
+      if (facing)
+        l.g.rotation.y = Math.atan2(
+          l.g.position.x - player.x,
+          l.g.position.z - player.z,
+        );
+      express(
+        l.g,
+        clock,
+        speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
+        facing ? 0.48 : 0.1,
+      );
+      const pace = facing
+        ? 0
+        : Math.abs(Math.cos(phase)) * (l.placed ? 0.54 : 0.84);
+      l.g.position.y += gait(l, move * 4, pace, 0);
+      l.torso.rotation.y = Math.cos(move * 4) * 0.1 * pace;
+      l.g.rotation.order = "YXZ";
+      const fall = Math.max(
+        0,
+        Math.min(1, (clock + 7.5 - l.down) * 3.2, (l.down - clock) * 1.55),
+      );
+      l.g.rotation.z = fall * (l.index % 2 ? 1.47 : -1.47);
+      l.g.position.y += 0.23 * fall;
+      if (fall) {
+        l.limbs[0].rotation.x = 1.4;
+        l.limbs[2].rotation.x = 0.7;
+      }
+      if (clock < l.greeted && fall === 0) {
+        l.g.rotation.y = Math.atan2(
+          l.g.position.x - player.x,
+          l.g.position.z - player.z,
+        );
+        l.limbs[0].rotation.x = 2.48 + 0.25 * Math.sin(clock * 8);
+      }
     }
-    npc.g.lookAt(player);
-    npc.g.rotation.y += pi;
+    npc.g.rotation.y = Math.atan2(
+      npc.g.position.x - player.x,
+      npc.g.position.z - player.z,
+    );
+    express(npc.g, clock);
+    express(visitor.g, clock);
     if (job === 3 && step) {
-      npc.limbs[0].rotation.x = nextHit - clock < 0.51 ? 1.4 : 0.6;
+      const hit = 1 - T.MathUtils.smoothstep(nextHit - clock, 0, 0.51);
+      npc.limbs[0].rotation.x = 0.6 + 0.98 * hit;
+      npc.joints[0].rotation.x = 1.76 * (1 - hit);
+      npc.limbs[2].rotation.x = 0.54;
+      npc.joints[2].rotation.x = 1.8;
       npc.g.rotation.x = punch > clock ? 0.34 : 0;
     } else {
-      npc.limbs[0].rotation.x = 0;
+      npc.limbs[0].rotation.x = npc.limbs[2].rotation.x = 0;
+      npc.joints[0].rotation.x = npc.joints[2].rotation.x = 0.15;
       npc.g.rotation.x = 0;
     }
+    const petView =
+      petUntil > clock && !ride && cam !== 2
+        ? Math.sin((pi * (petUntil - clock)) / 1.5)
+        : 0;
     const a =
-        heading + look + (ride && cam !== 2 ? motor.rotation.z * 0.31 : 0),
+        heading +
+        look +
+        petAngle * petView +
+        (ride && cam !== 2 ? -drive.yaw * 0.105 : 0),
       d =
         cam === 2
           ? -0.32
-          : (cam ? 9.7 : ride && inCar() ? 7 : 5.85) *
-            (ride ? 1 : 0.82) *
+          : (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
+            (ride ? 1 : 0.82 - petView * 0.32) *
             (camera.aspect < 1 ? 1.25 : 1);
     let back = new V(-Math.sin(a), 0, Math.cos(a)),
       range = d;
@@ -1171,8 +2631,24 @@ async function boot() {
         break;
       }
     camera.position.copy(player).addScaledVector(back, range);
+    const fov =
+      (camera.aspect < 1 ? 71 : 58) +
+      (selectedSite && !ride && cam === 0 ? 10 : 0) +
+      Math.min(Math.abs(speed) * 0.27, 9);
+    if (Math.abs(camera.fov - fov) > 0.05) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     camera.position.y =
-      (cam === 2 ? 1.78 : cam ? 4.8 : ride && inCar() ? 3.21 : 2.87) +
+      (cam === 2
+        ? 1.78
+        : cam
+          ? 4.8
+          : ride && inCar()
+            ? 3.21
+            : ride
+              ? 2.46
+              : 2.87 - petView * 1.18) +
       impact * Math.sin(clock * 70);
     camera.lookAt(
       player
@@ -1183,7 +2659,8 @@ async function boot() {
             ? 1.29
             : cam
               ? 0.58
-              : 0.88 +
+              : 0.88 -
+                petView * 2.13 +
                 0.92 *
                   Math.max(
                     0,
@@ -1195,11 +2672,13 @@ async function boot() {
                   ),
         ),
     );
-    if (ride && !inCar() && cam !== 2)
-      camera.rotateZ(-motor.rotation.z * 0.116);
-    const rise = elevation(player.x, player.z);
-    camera.position.y += rise;
+    camera.position.y += baseHeight;
+    camera.position.y = Math.max(
+      camera.position.y,
+      elevation(camera.position.x, camera.position.z) + 1.1,
+    );
     camera.rotateX(tilt);
+    if (ride && !inCar() && cam !== 2) camera.rotateZ(-drive.lean * 0.09);
     if (scenic && arrival) {
       const [, x, z, r, type] = arrival;
       const h =
@@ -1227,25 +2706,33 @@ async function boot() {
       );
       camera.lookAt(x, base + h * 0.36, z);
     }
-    sky(player, evening);
-    const moving = [
-      walker.g,
-      bikeRoot,
-      sedan,
-      npc.g,
-      marker,
-      ...locals.map((o) => o.g),
-      ...traffic.map((o) => o.car),
-    ];
-    for (const { position: p } of moving) p.y += elevation(p.x, p.z);
+    sky(player, heading, period, ride);
     renderer.render(scene, camera);
-    for (const { position: p } of moving) p.y -= elevation(p.x, p.z);
-    sound.engine(Math.abs(speed), ride);
+    $("speech").hidden = true;
+    if (speaker && chatUntil > clock && speaker.g.visible) {
+      const pos = speaker.g.position
+        .clone()
+        .add(new V(0, 2.35, 0))
+        .project(camera);
+      if (pos.z < 1 && pos.z > 0 && Math.abs(pos.x) < 1) {
+        $("speech").hidden = false;
+        $("speech").style.left =
+          T.MathUtils.clamp(50 + pos.x * 50, 24, 76) + "%";
+        $("speech").style.top =
+          T.MathUtils.clamp(50 - pos.y * 50, 32, 74) + "%";
+      } else {
+        $("speech").hidden = false;
+        $("speech").style.left = "50%";
+        $("speech").style.top = "32%";
+      }
+    }
+    sound.engine(Math.abs(speed), ride, inCar(), held.has(" "));
+    if (!ride) $("energy").style.width = foot.energy + "%";
     let j = jobs[job],
       dist = distance();
     let projected = target()
       .clone()
-      .setY(1.3 + elevation(target().x, target().z))
+      .setY(pavement(target()) + 1.3)
       .project(camera);
     let off = projected.z > 1 || Math.abs(projected.x) > 0.92;
     $("pin").style.left =
@@ -1258,46 +2745,106 @@ async function boot() {
         : 50 + projected.x * 50) + "%";
     $("pin").style.top =
       (off ? 57 : Math.min(70, Math.max(39, 50 - projected.y * 50))) + "%";
-    $("pin").hidden = scenic || dist < 7;
+    $("pin").hidden = waypoint === roam || dist < (hike ? 3 : reach());
     $("distance").textContent =
       dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1) + " km";
-    $("task").textContent = scenic
-      ? "Move to explore · Drag to orbit"
-      : waypoint
-        ? "Reach the marker"
-        : job === 3 && step
-          ? "Hits " +
-            hits +
-            "/3 · HP " +
-            hp +
-            " · " +
-            Math.ceil(remaining) +
-            "s"
-          : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    $("task").textContent = hike
+      ? hike.name + " · " + hike.index + "/" + (hike.points.length - 1)
+      : waypoint === roam
+        ? ride
+          ? "Explore Kathmandu"
+          : "Explore on foot · J for heritage"
+        : waypoint
+          ? "Reach the marker"
+          : job === 3 && step
+            ? "Hits " +
+              hits +
+              "/3 · HP " +
+              hp +
+              " · " +
+              Math.ceil(remaining) +
+              "s"
+            : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    const mode = ride
+      ? exiting
+        ? "Braking…"
+        : "Walk"
+      : hike
+        ? "Hiking"
+        : groundDistance(player, bikeRoot.position) < 3.6
+          ? "Ride bike"
+          : groundDistance(player, sedan.position) < 3.6
+            ? "Drive car"
+            : "Call bike";
+    if ($("modeName").textContent !== mode) $("modeName").textContent = mode;
+    const dog = availableDog(),
+      person = nearestPerson();
     $("action").textContent = scenic
       ? ""
-      : !waypoint && dist < (job === 3 ? 3.7 : 7)
-        ? "E · " + (job === 3 && ride ? "Get off" : j.actions[step])
-        : locals.some((n) => n.g.visible && n.g.position.distanceTo(player) < 4)
-          ? "E · Talk"
-          : "";
+      : fallenPerson()
+        ? "E · Help up"
+        : !waypoint && dist < reach()
+          ? "E · " +
+            ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
+          : !ride && besideWheels(player)
+            ? "E · Turn prayer wheels"
+            : dog
+              ? "E · " + dog.name
+              : !ride && nearbySite()
+                ? "E · Inspect landmark"
+                : (nearVendor() ?? -1) >= 0
+                  ? "E · Order food"
+                  : person
+                    ? "E · " + person.profile.name
+                    : "";
     let v = Math.round(Math.abs(speed) * 3.6);
     $("speed").hidden = scenic || !ride;
-    if (scenic && arrival) $("title").textContent = arrival[0];
-    else if (waypoint) $("title").textContent = "Free Ride";
+    if (arrival && waypoint === roam) {
+      $("title").textContent = scenic ? arrival[0] : "Free Ride";
+      if (scenic) $("task").textContent = "Move to explore · Drag to orbit";
+    }
     $("value").textContent = String(v);
     $("gear").textContent =
       v < 1 ? "N" : speed < 0 ? "R" : String(Math.ceil(v / 22));
-    speedometer(canvas("dial"), v);
-    map.draw(
-      canvas("mini"),
-      player,
-      a,
-      target(),
-      false,
-      ride ? undefined : motor.position,
-    );
+    if (ride && lastDial !== v) {
+      speedometer(canvas("dial"), v);
+      lastDial = v;
+    }
+    if (clock >= nextMap || locationTime < 0) {
+      nextMap = clock + (low ? 0.1 : 0.05);
+      map.draw(
+        canvas("mini"),
+        player,
+        a,
+        target(),
+        false,
+        ride ? undefined : motor.position,
+        waypoint !== roam,
+        hike?.points.slice(hike.index),
+      );
+    }
     if (clock > locationTime) {
+      const line = map.routes.line;
+      let turnText = "";
+      for (let i = 1; i < line.length; i++) {
+        const prev = line[i - 2] ?? player,
+          node = line[i - 1],
+          after = line[i];
+        const d = player.distanceTo(node);
+        if (d > 140) break;
+        if (d < 5 || node.distanceTo(after) < 2) continue;
+        const yaw =
+          Math.atan2(after.x - node.x, node.z - after.z) -
+          Math.atan2(node.x - prev.x, prev.z - node.z);
+        const diff = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+        if (Math.abs(diff) > 0.52 && Math.abs(diff) < 2.8) {
+          turnText =
+            (diff > 0 ? "↱ Right" : "↰ Left") + " in " + Math.round(d) + " m";
+          break;
+        }
+      }
+      $("cue").textContent = dist > 15 ? turnText : "";
+
       locationTime = clock + 0.6;
       let { p } = map.near(player, true);
       $("roadName").textContent =
@@ -1322,10 +2869,25 @@ async function boot() {
     requestAnimationFrame(frame);
     let dt = Math.min(0.12, (t - last) / 1000);
     last = t;
-    if (paused) return;
-    if (!low && frames > 5 && frames < 95) {
+    if (paused) {
+      if (speakView && !manual && t - lastPose > 65) {
+        lastPose = t;
+        speakView(t / 1000);
+      }
+      return;
+    }
+    if (low && frames > 60 && frames < 210 && ecoRatio === 1) {
+      if (dt > 0.043) slow++;
+      if (slow > 56) {
+        ecoRatio = 0.78;
+        resize();
+        slow = 0;
+      }
+    }
+    if (!low && frames > 30 && frames < 200) {
       if (dt > 0.04) slow++;
-      if (slow > 22) {
+      if (slow > 60) {
+        slow = 0;
         low = true;
         quality = "Eco";
         resize();
@@ -1342,7 +2904,63 @@ async function boot() {
       performance.now() - waitingSince < 7000
     )
       return;
-    if (bootArea) settle();
+    if (
+      bootArea &&
+      arrival &&
+      arrival[4] !== "campus" &&
+      arrival[4] !== "stupa" &&
+      arrival[4] !== "boudha"
+    ) {
+      const site = arrival;
+      const [, x, z, r] = site;
+      // Check clearance against the loaded footprints, including the approach to the monument.
+      let score = -1;
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 48; i++) {
+          const a = (i * pi) / 24,
+            dx = Math.sin(a),
+            dz = Math.cos(a),
+            d = r * 1.21 + 7 + j * 4;
+          const px = x + dx * d,
+            pz = z + dz * d;
+          if (world.blocked(px, pz)) continue;
+          let clear = 0;
+          for (let t = -1; t <= 6; t++) {
+            if (
+              [-1, 0, 1].some((u) =>
+                world.blocked(px - dx * t + dz * u, pz - dz * t - dx * u),
+              )
+            )
+              break;
+            clear++;
+          }
+          let rank = clear * 10 - j - Math.min(i, 48 - i) * 0.08;
+          if (rank > score) {
+            score = rank;
+            player.set(px, 0, pz);
+            heading = -a;
+          }
+        }
+      motor.position.copy(player);
+      motor.rotation.y = -heading;
+      locationTime = -1;
+
+      foot.reset(heading);
+    }
+    if (bootArea && !loading) {
+      // A fast travel point can overlap a building in a newly streamed tile.
+      for (const origin of ride ? [player] : [player, motor.position]) {
+        if (!world.blocked(origin.x, origin.z)) continue;
+        for (let radius = 0.75; radius <= 24; radius += 0.75) {
+          const free = nearbyGround(origin, heading, radius);
+          if (free && (origin === player || free.distanceTo(player) > 1.8)) {
+            origin.copy(free);
+            origin.y = origin === player ? 0 : pavement(origin);
+            break;
+          }
+        }
+      }
+    }
     bootArea = false;
     if (!manual) debt += dt;
     while (debt >= 1 / 60 && !paused) {
@@ -1364,7 +2982,16 @@ async function boot() {
         ready: !bootArea,
         blocked: world.blocked(player.x, player.z),
         ride,
+        energy: foot.energy,
+        height: foot.height,
+        level: pavement(player),
+        visited: visited.size,
+        fallen,
+        hike: hike?.index,
         car: inCar(),
+        period,
+        heading,
+        lean: drive.lean,
         money,
         hp,
         paused,

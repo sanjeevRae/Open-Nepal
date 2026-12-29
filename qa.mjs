@@ -26,6 +26,11 @@ try {
   await page.waitForFunction(() => window.inspectGame?.().tiles >= 9);
   await run(1);
   console.log("Spawn", (await state()).dist);
+  await key("n");
+  await run(1);
+  assert(await page.locator("#speech").isVisible());
+  await key("t");
+  assert.equal((await state()).period, 1);
   await key("v");
   assert((await state()).car);
   await go(35);
@@ -67,6 +72,24 @@ try {
   assert.equal((await state()).money, 1250);
   await page.getByText("Free ride", { exact: true }).tap();
   await page.locator("#radar").tap();
+  await page.getByRole("searchbox").fill("Durbar Marg");
+  await page
+    .locator("#matches")
+    .getByText("Durbar Marg", { exact: true })
+    .tap();
+  assert.equal(await page.locator("#title").textContent(), "Free Ride");
+  assert((await state()).dist > 1000);
+  await page.locator("#job").tap();
+  await page.getByText("Chiya Round  ·  Rs. 420").tap();
+  for (const [i, n] of [190, 430, 430].entries()) {
+    await go(n);
+    console.log("Chiya", i, (await state()).dist, (await state()).speed);
+    await key("e");
+    if (i < 2) assert.equal((await state()).step, i + 1);
+  }
+  assert.equal((await state()).money, 1670);
+  await page.getByText("Free ride", { exact: true }).tap();
+  await page.locator("#radar").tap();
   await page.locator("#city").tap();
   await key("r");
   const client = await page.context().newCDPSession(page),
@@ -82,6 +105,18 @@ try {
   });
   assert((await state()).speed > 2);
   console.log("Touch", (await state()).dist);
+  const beforeTurn = await state();
+  await go(19, "d");
+  const afterTurn = await state();
+  assert(afterTurn.heading > beforeTurn.heading);
+  assert(afterTurn.lean < -0.01);
+  await go(60, "Space");
+  assert.equal((await state()).speed, 0);
+  await run(100);
+  const stopped = (await state()).heading;
+  await go(30, "d");
+  assert(Math.abs((await state()).heading - stopped) < 0.001);
+  console.log("Bike leaned into a turn and stayed still after braking");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

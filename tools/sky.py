@@ -33,4 +33,4 @@ for i in range(4):
   for a in range(max(0,(prev-yy).max())):
    x=np.where(yy+a<prev)[0];img[yy[x]+a,x]=col[row,x]
   prev=np.minimum(prev,yy)
-Image.fromarray(img.clip(0,255).astype('uint8')).save('public/sky.webp',quality=91)
+Image.fromarray(img.clip(0,255).astype('uint8')).save('sky-alternate.webp',quality=91)

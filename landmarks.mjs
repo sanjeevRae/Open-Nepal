@@ -9,6 +9,7 @@ try {
     viewport: { width: 1100, height: 640 },
   });
   const errors = [];
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (e) => {
     console.log(e);
     errors.push(e.message);
@@ -27,11 +28,10 @@ try {
     await page.screenshot({ path: "qa-output/" + name + ".jpg", quality: 92 });
   };
   await snap("market");
-  await page.keyboard.press("Escape");
-  await page.getByText("Switch to dusk").click();
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
   await snap("dusk");
-  await page.keyboard.press("Escape");
-  await page.getByText("Switch to daylight").click();
+  await page.keyboard.press("t");
   for (const name of [
     "Boudhanath Stupa",
     "Nyatapola Temple",

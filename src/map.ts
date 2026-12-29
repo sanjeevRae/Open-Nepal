@@ -1,4 +1,5 @@
 import { facilities, medical } from "./campus";
+import { destinations } from "./heritage";
 import { Routes } from "./route";
 import { V, pi } from "./art";
 import { places, Path } from "./world";
@@ -13,21 +14,32 @@ export type Link = {
 };
 export class MapView {
   links: Link[] = [];
-  cells = new Map<number, Link[]>();
+  routes: Routes;
   ring: Link[] = [];
+  main: Link[] = [];
+  cells = new Map<number, Link[]>();
   center = new V(2500, 0, 1500);
   span = 26000;
-
-  routes: Routes;
   atlas = document.createElement("canvas");
-  constructor(paths: Path[]) {
+  constructor(paths: Path[], boundary: number[]) {
     const c = this.atlas.getContext("2d")!;
     const n = (this.atlas.width = this.atlas.height = 3072);
-    c.fillStyle = "#262322";
+    c.fillStyle = "#101922";
     c.fillRect(0, 0, n, n);
     c.translate(n / 2, n / 2);
     c.scale(n / 26000, n / 26000);
     c.translate(-2500, -1500);
+    c.beginPath();
+    for (let i = 0; i < boundary.length; i += 2)
+      c.lineTo(boundary[i], boundary[i + 1]);
+    c.closePath();
+    c.fillStyle = "#252927";
+    c.fill();
+    c.strokeStyle = "#859992";
+    c.lineWidth = 10;
+    c.setLineDash([45, 30]);
+    c.stroke();
+    c.setLineDash([]);
     c.lineCap = "round";
     c.lineJoin = "round";
     for (let [w, ...a] of paths.sort((a, b) =>
@@ -78,8 +90,9 @@ export class MapView {
           this.cells.get(id)!.push(l);
         }
     }
+    this.main = this.links.filter((l) => l.w >= 7);
   }
-  near(p: V, ring = false) {
+  near(p: V, ring = false, major = false) {
     let best = Infinity,
       t = 0,
       link = this.links[0];
@@ -93,8 +106,14 @@ export class MapView {
           if (cell) nearby.push(...cell);
         }
     }
-    for (let l of ring ? this.ring : nearby.length ? nearby : this.links) {
-      if (ring && l.w !== 16) continue;
+    const candidates = major ? nearby.filter((l) => l.w >= 7) : nearby;
+    for (let l of ring
+      ? this.ring
+      : candidates.length
+        ? candidates
+        : major
+          ? this.main
+          : this.links) {
       let dx = l.X - l.x,
         dz = l.Z - l.z,
         u = Math.max(
@@ -124,6 +143,8 @@ export class MapView {
     target: V,
     big = false,
     bike?: V,
+    guided = true,
+    trail?: V[],
   ) {
     const n = big ? 880 : 440;
     if (el.width !== n) el.width = el.height = n;
@@ -184,7 +205,9 @@ export class MapView {
         c.fillRect(x * s - 3, z * s - 3, 6, 6);
       }
     }
-    const path = this.routes.route(p, target, (t) => this.near(t));
+    const path =
+      trail ??
+      (guided ? this.routes.route(p, target, (t) => this.near(t)) : []);
     c.beginPath();
     c.moveTo(p.x * s, p.z * s);
     for (let node of path) c.lineTo(node.x * s, node.z * s);
@@ -197,7 +220,7 @@ export class MapView {
     c.strokeStyle = "#ffb739";
     c.stroke();
     if (big) {
-      c.font = "600 24px Barlow";
+      c.font = "600 21px Barlow";
       c.lineWidth = 6;
       c.strokeStyle = "#202632";
       c.fillStyle = "#fff";
@@ -220,6 +243,23 @@ export class MapView {
         c.strokeText(name, x * s, z * s - 14);
         c.fillText(name, x * s, z * s - 14);
       }
+    }
+    c.fillStyle = "#ffcb63";
+    c.strokeStyle = "#191514";
+    c.lineWidth = 3;
+    const size = big ? 7 : 13;
+    for (const site of destinations) {
+      const x = site.x * s,
+        y = site.z * s;
+      if (!big && Math.hypot(x - p.x * s, y - p.z * s) > 230) continue;
+      c.beginPath();
+      c.moveTo(x, y - size);
+      c.lineTo(x + size, y);
+      c.lineTo(x, y + size);
+      c.lineTo(x - size, y);
+      c.closePath();
+      c.stroke();
+      c.fill();
     }
     c.translate(p.x * s, p.z * s);
     function point(x: number, y: number, r: number, col: string) {
@@ -246,7 +286,7 @@ export class MapView {
       c.restore();
     }
     if (bike) point((bike.x - p.x) * s, (bike.z - p.z) * s, 13, "#ee4343");
-    point(dx * k, dz * k, 17, "#ffbf2c");
+    if (guided) point(dx * k, dz * k, 17, "#ffbf2c");
     c.rotate(dir);
     c.beginPath();
     c.moveTo(0, -30);

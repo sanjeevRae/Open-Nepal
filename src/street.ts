@@ -1,4 +1,5 @@
-import { texture, lime, goldLeaf, paving, stone } from "./material";
+import { newari, hillHouse, triplePagoda } from "./nepali";
+import { homes, facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
   painted,
@@ -38,6 +39,7 @@ const signs = [
   "मोबाइल पसल",
   "KTM  MOTORS",
   "चिया चौतारी",
+  "नेपाली हस्तकला",
 ];
 export const startX = -3658,
   startZ = -1175,
@@ -58,17 +60,17 @@ const foliage = new T.MeshLambertMaterial({
   alphaTest: 0.48,
   map: painted(512, 512, (c) => {
     let rnd = random(114);
-    for (let k = 0; k < 440; k++) {
+    for (let k = 0; k < 155; k++) {
       let theta = rnd() * pi * 2,
-        r = Math.sqrt(rnd()) * 218,
+        r = Math.sqrt(rnd()) * 213,
         x = 256 + Math.sin(theta) * r,
         y = 256 + Math.cos(theta) * r;
       let shade = 0.64 + ((512 - y) / 512) * 0.44 + rnd() * 0.32;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 54; i++) {
         let a = rnd() * pi * 2,
-          t = Math.sqrt(rnd()) * 37,
+          t = Math.sqrt(rnd()) * 42,
           l = shade * (0.6 + rnd() * 0.76);
-        c.fillStyle = "rgb(" + l * 53 + "," + l * 87 + "," + l * 25 + ")";
+        c.fillStyle = "rgb(" + l * 64 + "," + l * 94 + "," + l * 37 + ")";
         c.beginPath();
         c.ellipse(
           x + Math.cos(a) * t,
@@ -88,7 +90,7 @@ export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
   let t = group(g, x, 0, z);
   t.scale.setScalar(0.65 + r() * 0.51);
   cyl(t, "#594233", 0, 2.41, 0, 0.207, 4.87, 0.62, 7);
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 8; i++) {
     let a = i * 2.4,
       h = 4.25 + r() * 2.98,
       d = (7.9 - h) * 0.78,
@@ -132,7 +134,7 @@ const brickwork = new T.MeshLambertMaterial({
     }
   }),
 });
-function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
+export function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
   let n = Math.floor(new V(...a).distanceTo(new V(...b)) / size);
   function point(i: number) {
     let p = new V(...a).lerp(new V(...b), i / n);
@@ -152,7 +154,7 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
       p.z,
       size * 0.9,
       size * 1.2,
-      0.009,
+      0.016,
     );
     m.rotation.order = "YXZ";
     m.rotation.y = Math.atan2(l.z - r.z, r.x - l.x);
@@ -160,14 +162,11 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
     m.rotation.z = Math.atan2(r.y - l.y, size);
   }
 }
-export function stupa(g: T.Object3D, white = false) {
+export function stupa(g: T.Object3D, streams = 8) {
   let t = group(g);
   for (let i = 0; i < 4; i++)
     cyl(t, lime, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
-  const dome = new T.Mesh(
-    new T.SphereGeometry(1, 48, 24),
-    white ? lime : goldLeaf,
-  );
+  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), goldLeaf);
   dome.position.set(0, 2.66, 0);
   dome.scale.set(6.5, 6, 6.5);
   t.add(dome);
@@ -231,16 +230,478 @@ export function stupa(g: T.Object3D, white = false) {
   }
   cyl(t, gold, 0, 18.5, 0, 1.53, 0.66, 0.2, 24);
   cyl(t, gold, 0, 19.42, 0, 0.31, 2, 0);
-  for (let i = 0; i < 8; i++)
+  for (let i = 0; i < streams; i++)
     flags(
       t,
       [0, 17, 0],
-      [Math.cos((i * pi) / 4) * 12, 2, Math.sin((i * pi) / 4) * 12],
+      [
+        Math.cos((i * pi * 2) / streams) * (streams > 8 ? 17 : 12),
+        2,
+        Math.sin((i * pi * 2) / streams) * (streams > 8 ? 17 : 12),
+      ],
       0.37,
     );
   return t;
 }
-export function pagoda(g: T.Object3D, tiers = 3, gilded = false) {
+export function pagoda(g: T.Object3D) {
+  for (let i = 0; i < 4; i++)
+    box(g, "#b67452", 0, i * 0.4 + 0.2, 0, 12 - i, 0.42, 12 - i);
+  for (let i = 0; i < 3; i++) {
+    let y = 1.6 + i * 4.25,
+      w = 7 - i * 1.67;
+    box(g, brick, 0, y + 1.63, 0, w, 3.3, w);
+    for (let k = 0; k < 4; k++) {
+      let face = group(g, 0, y, 0, (k * pi) / 2);
+      for (let j = -2; j <= 2; j++) {
+        box(face, dark, (j * w) / 4, 1.52, w * 0.52, 0.24, 3.14, 0.32);
+        rod(
+          face,
+          dark,
+          [(j * w) / 4, 2, w * 0.5],
+          [(j * w) / 4, 3.4, w * 0.5 + 1.58],
+          0.122,
+        );
+      }
+      box(face, dark, 0, 1.4, w * 0.5, w * 0.37, 2.8, 0.15);
+      box(face, gold, 0, 2.78, w * 0.5, w * 0.39, 0.142, 0.22);
+    }
+    for (let k = 0; k < 4; k++) {
+      let roof = cyl(
+        g,
+        k == 0 ? "#d88c34" : k == 1 ? "#4a2221" : "#74322a",
+        0,
+        y + 3.1 + k * 0.46,
+        0,
+        (w + 4.4 - k * 1.62) * 0.707,
+        0.53,
+        0.84,
+        4,
+      );
+      roof.rotation.y = pi / 4;
+    }
+    for (let a of [-1, 1])
+      for (let b of [-1, 1])
+        rod(
+          g,
+          gold,
+          [a * w * 0.5, y + 3.28, b * w * 0.5],
+          [a * (w * 0.5 + 2.29), y + 3.57, b * (w * 0.5 + 2.29)],
+          0.11,
+          0.42,
+        );
+  }
+  cyl(g, gold, 0, 16, 0, 0.48, 3, 0.04);
+  ball(g, gold, 0, 16, 0, 1, 0.8, 1);
+}
+export const storefront = new T.MeshLambertMaterial({
+  map: facadeMap,
+  emissiveMap: facadeMap,
+  emissive: 0x696058,
+});
+const altFront = new T.MeshLambertMaterial({
+  map: homes,
+  emissiveMap: homes,
+  emissive: 0x595148,
+});
+const faces = Array.from({ length: 16 }, (_, i) => {
+  const b = new T.PlaneGeometry();
+  const uv = b.getAttribute("uv");
+  for (let j = 0; j < 4; j++)
+    uv.setXY(
+      j,
+      ((i % 4) + 0.013 + 0.974 * uv.getX(j)) / 4,
+      (3 - Math.floor(i / 4) + 0.013 + 0.974 * uv.getY(j)) / 4,
+    );
+  return b;
+});
+function frontage(
+  g: G,
+  i: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+) {
+  const m = new T.Mesh(faces[i % 16], i >= 16 ? altFront : storefront);
+  m.position.set(x, y, z);
+  m.scale.set(w, h, 1);
+  g.add(m);
+}
+export function district() {
+  const lamps: number[] = [];
+  const root = new G();
+  root.position.copy(local(0, 0));
+  root.rotation.y = -angle;
+  const r = random(787),
+    boards = signs.map(
+      (s, i) =>
+        new T.MeshBasicMaterial({
+          map: painted(768, 128, (c) => {
+            c.fillStyle = ["#bf2427", "#115588", "#d44226", "#188164"][i % 4];
+            c.fillRect(0, 0, 768, 128);
+            c.strokeStyle = ivory;
+            c.lineWidth = 6;
+            c.strokeRect(5, 6, 758, 116);
+            c.fillStyle = "#fff6d3";
+            c.font =
+              i == 1 || i == 4 || i == 6
+                ? "800 82px Barlow"
+                : "700 78px Noto Sans Devanagari";
+            c.textAlign = "center";
+            c.fillText(s, 384, 96, 720);
+          }),
+        }),
+    );
+  const plaster = colors.map(
+    (color) => new T.MeshLambertMaterial({ color, map: lime.map }),
+  );
+  for (let side of [-1, 1]) {
+    let edge = group(root, side * 8, 0, 0);
+    box(edge, paving, side * 2.1, 0.015, -80, 4.3, 0.242, 240);
+    for (let k = -18; k < 96; k++)
+      box(edge, k % 2 ? "#302e30" : ivory, 0, 0.076, -2 * k, 0.3, 0.222, 2);
+    for (let i = -2; i < 16; i++) {
+      let z = -i * 11.6 - 2;
+      if ((side == 1 && i >= 1 && i <= 4) || (side == -1 && i >= 4 && i <= 6))
+        continue;
+      lamps.push(side * 10.78, 2.24, z);
+      const wall = group(root, side * 12, 0, z, (-side * pi) / 2),
+        stories = 2 + Math.floor(r() * 3),
+        col = colors[Math.floor(r() * 8)];
+      // Two hand-placed examples in the market keep the shopfront interaction lane clear.
+      if (side === -1 && (i === 2 || i === 10)) {
+        const shop = group(wall, 0, 0, -3.68);
+        shop.scale.set(1.72, 1.4, 1.6);
+        newari(shop);
+        frontage(shop, i === 2 ? 17 : 6, 0, 1.42, 2.36, 5.42, 1.96);
+        panel(shop, boards[i === 2 ? 8 : 2], 0, 2.65, 2.64, 4.62, 0.59);
+        continue;
+      }
+      if (side === 1 && i === 7) {
+        const home = group(wall, 0, 0, -4.2);
+        home.scale.set(1.7, 1.43, 1.68);
+        hillHouse(home);
+        continue;
+      }
+      box(
+        wall,
+        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
+        0,
+        stories * 1.62,
+        -5.9,
+        11.5,
+        stories * 3.24,
+        11.8,
+      );
+      box(wall, "#413a3b", 0, 1.44, 0, 10.98, 2.74, 0.16);
+      for (let j = -1; j <= 1; j++) {
+        const id =
+          (i + j + side) % 3 === 0
+            ? 16 + ((i * 7 + j + 25) % 8)
+            : (i * 3 + 32 + j + side + 2) % 8;
+        frontage(wall, id, j * 3.61, 1.453, 0.105, 3.57, 2.67);
+        box(wall, "#41271d", j * 3.61 - 1.8, 1.4, 0.19, 0.147, 2.67, 0.26);
+        box(wall, "#665143", j * 3.61, 0.17, 0.24, 3.58, 0.16, 0.52);
+        if (id == 2 || id == 0) {
+          for (let d of [-1, 1]) {
+            box(
+              wall,
+              "#76452d",
+              j * 3.61 + d * 1.32,
+              0.454,
+              0.95,
+              0.46,
+              0.61,
+              0.44,
+            );
+            cyl(
+              wall,
+              "#cca760",
+              j * 3.61 + d * 1.32,
+              0.845,
+              0.95,
+              0.192,
+              0.2,
+              1,
+            );
+          }
+        }
+      }
+      if (i % 2 === 0) {
+        let stall = group(wall, 3.2, 0, 1.06);
+        box(stall, "#633920", 0, 0.564, 0, 2.4, 0.875, 0.874);
+        for (let u = -2; u <= 2; u++) {
+          box(stall, "#ae743d", u * 0.458, 1.02, 0, 0.431, 0.191, 0.813);
+          for (let v = 0; v < 8; v++)
+            ball(
+              stall,
+              ["#b22317", "#ed9e24", "#7e953c", "#cd5e13", "#a9b146"][u + 2],
+              u * 0.458 + 0.17 * (v % 2) - 0.085,
+              1.139,
+              (v % 4) * 0.182 - 0.29 + (v > 3 ? 0.06 : 0),
+              0.173,
+              0.18,
+              0.186,
+              true,
+            );
+        }
+      }
+      let idx = ((i + 8) * 3 + (side == 1 ? 2 : 0)) % 8;
+      if (i % 3 === 1) {
+        const blade = group(wall, 4.53, 5.19, 1.48, (side * pi) / 2);
+        box(blade, metal, 0, 0, 0, 2.95, 1.22, 0.16);
+        for (let dir of [-1, 1])
+          panel(
+            blade,
+            boards[(idx + 2) % 8],
+            0,
+            0,
+            dir * 0.09,
+            2.93,
+            1.153,
+            dir < 0 ? pi : 0,
+          );
+      }
+      panel(wall, boards[idx], 0, 3.05, 0.35, 9.05, 1.39);
+      for (let j = 0; j < 18; j++)
+        box(
+          wall,
+          j % 2 ? ivory : idx % 2 ? "#194483" : "#bb2a29",
+          -4.67 + j * 0.55,
+          2.34,
+          0.8,
+          0.557,
+          0.09,
+          1.38,
+        ).rotation.x = 0.29;
+      for (let f = 1; f < stories; f++) {
+        let y = f * 3.24;
+        for (let side of [-1, 1]) {
+          let edge = group(wall, side * 5.76, y, -6, (side * pi) / 2);
+          for (let x of [-3.9, 0, 3.9]) {
+            box(edge, dark, x, 1.67, 0.012, 1.914, 1.89, 0.092);
+            box(edge, "#304358", x, 1.67, 0.064, 1.69, 1.76, 0.028);
+            box(edge, ivory, x, 2.69, 0.07, 2.2, 0.094, 0.481);
+            box(edge, dark, x, 1.67, 0.112, 0.065, 1.87, 0.035);
+          }
+        }
+        if ((i + side + f) % 3 === 0) {
+          // A split AC unit with a metal fan grille and a rainwater downpipe.
+          box(wall, "#c9c4ae", -4.63, y + 1.04, 0.33, 1.06, 0.76, 0.52);
+          cyl(
+            wall,
+            "#494441",
+            -4.78,
+            y + 1.04,
+            0.602,
+            0.289,
+            0.039,
+            1,
+            14,
+          ).rotation.x = pi / 2;
+          for (let slat = -3; slat <= 3; slat++)
+            box(
+              wall,
+              "#a89f91",
+              -4.78,
+              y + 1.04 + slat * 0.069,
+              0.63,
+              0.577,
+              0.021,
+              0.012,
+            );
+        }
+        cyl(wall, metal, 5.01, y + 1.62, 0.146, 0.061, 3.24, 1, 7);
+        for (let j = -1; j <= 1; j++) {
+          let x = j * 3.34;
+          frontage(
+            wall,
+            (i % 3 === 0 ? 8 : 12) + ((j + f + 3) % 4),
+            x,
+            y + 1.74,
+            0.02,
+            3.35,
+            3,
+          );
+          if ((i + f + j) % 3 === 0) {
+            box(wall, "#73462a", x, y + 0.56, 0.842, 0.96, 0.496, 0.31);
+            for (let v = -2; v <= 2; v++)
+              ball(
+                wall,
+                v % 2 ? "#51702e" : "#394e25",
+                x + v * 0.18,
+                y + 0.94,
+                0.814,
+                0.38,
+                0.42,
+                0.376,
+                true,
+              );
+          }
+          box(wall, ivory, x, y + 2.92, 0.175, 2.67, 0.119, 0.56);
+        }
+        box(wall, ivory, 0, y + 0.2, 0.49, 11.49, 0.22, 1.55);
+        for (let j = 0; j <= 30; j++)
+          box(wall, metal, -5.36 + j * 0.357, y + 0.8, 1.198, 0.04, 1, 0.045);
+        for (let j of [0.55, 1.25])
+          box(wall, metal, 0, y + j, 1.196, 10.99, 0.067, 0.072);
+      }
+      box(wall, ivory, 0, stories * 3.24, 0, 11.56, 0.29, 1.6);
+      box(
+        wall,
+        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
+        0,
+        stories * 3.24 + 0.456,
+        -0.22,
+        11.4,
+        0.82,
+        0.38,
+      );
+      cyl(wall, "#242932", 2, stories * 3.24 + 1, -1.3, 0.94, 2.01);
+    }
+    for (let i = -1; i < 8; i++) {
+      let z = -i * 27 - 7;
+      if (!(side == 1 && i == 1)) tree(root, side * 9.9, z + 2, r);
+      let x = side * 8.65;
+      cyl(root, "#77726c", x, 4.7, z, 0.126, 9.6, 0.62);
+      for (let y of [7.9, 8.7, 9.2]) {
+        box(root, metal, x, y, z, 1.66, 0.1, 0.1);
+        for (let k of [-0.6, 0.6]) {
+          let last = [x + k, y, z];
+          for (let j = 1; j <= 6; j++) {
+            let next = [
+              x + k,
+              y - Math.sin((j * pi) / 6) * (0.69 + k * 0.38),
+              z - j * 4.5,
+            ];
+            rod(root, "#241e22", last, next, 0.026, 1, 4);
+            last = next;
+          }
+        }
+      }
+      rod(root, metal, [x, 6.45, z], [side * 6, 7.25, z], 0.075);
+      lamps.push(side * 6, 7.12, z);
+      box(root, metal, side * 6, 7.25, z, 1.16, 0.16, 0.395);
+    }
+  }
+  for (let z of [-13, -60, -135])
+    flags(root, [-12, 9.7, z], [12, 8.4, z - 5], 0.69);
+  // Nepali double pennant on a roadside pole
+  cyl(root, metal, 9.8, 4.9, -19, 0.052, 9.8);
+  let flag = new T.MeshBasicMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    alphaTest: 0.35,
+    map: painted(256, 320, (c) => {
+      c.beginPath();
+      c.moveTo(5, 5);
+      c.lineTo(229, 132);
+      c.lineTo(102, 132);
+      c.lineTo(231, 301);
+      c.lineTo(5, 301);
+      c.closePath();
+      c.fillStyle = "#dc1636";
+      c.strokeStyle = "#193a86";
+      c.lineWidth = 10;
+      c.fill();
+      c.stroke();
+      c.fillStyle = "white";
+      c.beginPath();
+      c.arc(62, 84, 25, 0, pi);
+      c.fill();
+      c.beginPath();
+      for (let i = 0; i < 24; i++) {
+        let a = (i * pi) / 12,
+          r = i % 2 ? 22 : 34;
+        c.lineTo(65 + Math.sin(a) * r, 218 + Math.cos(a) * r);
+      }
+      c.fill();
+    }),
+  });
+  panel(root, flag, 10.82, 8.45, -19, 2.18, 2.86);
+  let temple = group(root, -16, 0, -59, pi / 2);
+  triplePagoda(temple);
+  let shrine = group(root, 20, 0, -34);
+  stupa(shrine).scale.setScalar(0.81);
+  bake(root);
+  const bulbs = new T.BufferGeometry();
+  bulbs.setAttribute("position", new T.Float32BufferAttribute(lamps, 3));
+  const glow = new T.PointsMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    size: 3,
+    map: painted(128, 128, (c) => {
+      const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grad.addColorStop(0, "#ffffef");
+      grad.addColorStop(0.08, "#ffdb9edd");
+      grad.addColorStop(0.36, "#ffa33f40");
+      grad.addColorStop(1, "#ff813000");
+      c.fillStyle = grad;
+      c.fillRect(0, 0, 128, 128);
+    }),
+  });
+  root.add(new T.Points(bulbs, glow));
+  return { root, glow };
+}
+
+export function courtyard(parent: T.Scene) {
+  // Centroid of the named OSM Chabahil Stupa polygon.
+  const root = group(parent, 2551.44, 0, -1758.98);
+  const plaza = cyl(root, stone, 0, -0.07, 0, 19, 0.188, 1, 48);
+  plaza.receiveShadow = true;
+  stupa(root).scale.setScalar(0.86);
+  for (let i = 0; i < 8; i++) {
+    const a = group(root, 0, 0, 0, (pi * (i + 0.5)) / 4);
+    box(a, stone, 0, 0.26, 10.5, 1.72, 0.52, 1.69);
+    box(a, lime, 0, 0.66, 10.5, 1.412, 0.321, 1.393);
+    if (i % 2 === 0) {
+      ball(a, lime, 0, 0.906, 10.5, 1.402, 1.28, 1.42);
+      box(a, gold, 0, 1.574, 10.5, 0.45, 0.38, 0.45);
+      cyl(a, gold, 0, 2.21, 10.5, 0.384, 1.07, 0.02);
+    } else {
+      // Cast bronze figures in arched niches
+      box(a, "#642825", 0, 1.42, 10.234, 1.424, 1.382, 0.212);
+      cyl(a, "#642825", 0, 2.09, 10.234, 0.71, 0.221, 1, 24).rotation.x =
+        pi / 2;
+      let body = group(a, 0, 0.94, 10.64);
+      ball(body, "#c88428", 0, 0.41, 0, 0.612, 0.883, 0.436);
+      ball(body, gold, 0, 1, 0.025, 0.426, 0.511, 0.427);
+      ball(body, "#302421", 0, 1.187, 0, 0.44, 0.28, 0.42);
+      ball(body, gold, 0, 1.326, 0, 0.225, 0.189, 0.234);
+      for (let s of [-1, 1]) {
+        rod(
+          body,
+          "#c4833b",
+          [s * 0.249, 0.665, 0.03],
+          [s * 0.406, 0.29, 0.038],
+          0.117,
+        );
+        rod(
+          body,
+          gold,
+          [s * 0.406, 0.29, 0.038],
+          [s * 0.042, 0.25, 0.28],
+          0.096,
+          0.77,
+        );
+        ball(body, "#cc852a", s * 0.235, 0.085, 0.08, 0.71, 0.304, 0.483);
+      }
+    }
+  }
+  for (let j of [-1, 1]) {
+    let cart = group(root, 6, 0, j * 10, 0.3);
+    box(cart, "#822a25", 0, 0.58, 0, 1.7, 0.965, 0.78);
+    box(cart, "#412a1d", 0, 1.09, 0, 1.92, 0.11, 0.92);
+    cyl(cart, dark, 0, 1.95, 0, 0.037, 1.83);
+    cyl(cart, "#a32d23", 0, 2.74, 0, 1.48, 0.46, 0.15, 12);
+    for (let k = -3; k <= 3; k++)
+      cyl(cart, gold, k * 0.233, 1.216, 0.153, 0.066, 0.17, 1.55);
+  }
+  return bake(root);
+}
+export function tieredTemple(g: T.Object3D, tiers = 3, gilded = false) {
   for (let i = 0; i < 4; i++)
     box(g, "#b67452", 0, i * 0.4 + 0.2, 0, 12 - i, 0.42, 12 - i);
   for (let i = 0; i < tiers; i++) {
@@ -313,310 +774,4 @@ export function pagoda(g: T.Object3D, tiers = 3, gilded = false) {
   }
   cyl(g, gold, 0, 3.25 + tiers * 4.25, 0, 0.48, 3, 0.04);
   ball(g, gold, 0, 3.25 + tiers * 4.25, 0, 1, 0.8, 1);
-}
-export function district() {
-  const root = new G();
-  root.position.copy(local(0, 0));
-  root.rotation.y = -angle;
-  const r = random(787),
-    boards = signs.map(
-      (s, i) =>
-        new T.MeshBasicMaterial({
-          map: painted(768, 128, (c) => {
-            c.fillStyle = ["#bf2427", "#115588", "#d44226", "#188164"][i % 4];
-            c.fillRect(0, 0, 768, 128);
-            c.strokeStyle = ivory;
-            c.lineWidth = 6;
-            c.strokeRect(5, 6, 758, 116);
-            c.fillStyle = "#fff6d3";
-            c.font =
-              i == 1 || i == 4 || i == 6
-                ? "800 82px Barlow"
-                : "700 78px Noto Sans Devanagari";
-            c.textAlign = "center";
-            c.fillText(s, 384, 96, 720);
-          }),
-        }),
-    );
-  const plaster = colors.map(
-    (color) => new T.MeshLambertMaterial({ color, map: lime.map }),
-  );
-  const upper = [0, 1, 2, 3].map((i) => {
-    const t = texture("faces", 0.494, 0.494);
-    t.offset.set(0.003 + (i % 2) * 0.5, 0.003 + Math.floor(i / 2) * 0.5);
-    return new T.MeshLambertMaterial({ map: t });
-  });
-  for (let side of [-1, 1]) {
-    let edge = group(root, side * 8, 0, 0);
-    box(edge, paving, side * 2.1, 0.015, -80, 4.3, 0.242, 240);
-    for (let k = -18; k < 96; k++)
-      box(edge, k % 2 ? "#302e30" : ivory, 0, 0.076, -2 * k, 0.3, 0.222, 2);
-    for (let i = -2; i < 16; i++) {
-      let z = -i * 11.6 - 2;
-      if ((side == 1 && i >= 1 && i <= 4) || (side == -1 && i >= 4 && i <= 6))
-        continue;
-      const wall = group(root, side * 12, 0, z, (-side * pi) / 2),
-        stories = 2 + Math.floor(r() * 3),
-        col = colors[Math.floor(r() * 8)];
-      box(
-        wall,
-        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
-        0,
-        stories * 1.62,
-        -5.9,
-        11.5,
-        stories * 3.24,
-        11.8,
-      );
-      box(wall, "#413a3b", 0, 1.44, 0, 10.98, 2.74, 0.16);
-      for (let j = -4; j <= 4; j += 2) {
-        if ((j + 10 * i) % 6 !== 0) {
-          box(wall, "#202830", j, 1.4, 0.137, 1.986, 2.45, 0.18);
-          for (let a of [-1, 1])
-            box(wall, "#3d5256", j + a * 0.46, 1.4, 0.25, 0.863, 2.13, 0.06);
-          for (let a = 0; a < 4; a++) {
-            box(
-              wall,
-              "#634b39",
-              j,
-              0.45 + a * 0.396,
-              0.31,
-              1.874,
-              0.048,
-              0.194,
-            );
-            for (let n = 0; n < 6; n++)
-              box(
-                wall,
-                colors[(n + a) % 8],
-                j - 0.761 + n * 0.293,
-                0.607 + a * 0.396,
-                0.32,
-                0.177,
-                0.236,
-                0.136,
-              );
-          }
-          continue;
-        }
-
-        box(wall, "#807364", j, 1.35, 0.14, 1.91, 2.42, 0.11);
-        for (let y = 0.4; y < 2.4; y += 0.17)
-          box(wall, "#504e48", j, y, 0.201, 1.9, 0.028, 0.03);
-      }
-      if (i % 2 === 0) {
-        let stall = group(wall, 3.2, 0, 1.06);
-        box(stall, "#633920", 0, 0.564, 0, 2.4, 0.875, 0.874);
-        for (let u = -2; u <= 2; u++) {
-          box(stall, "#ae743d", u * 0.458, 1.02, 0, 0.431, 0.191, 0.813);
-          for (let v = 0; v < 8; v++)
-            ball(
-              stall,
-              ["#b22317", "#ed9e24", "#7e953c", "#cd5e13", "#a9b146"][u + 2],
-              u * 0.458 + 0.17 * (v % 2) - 0.085,
-              1.139,
-              (v % 4) * 0.182 - 0.29 + (v > 3 ? 0.06 : 0),
-              0.173,
-              0.18,
-              0.186,
-              true,
-            );
-        }
-      }
-      let idx = ((i + 8) * 3 + (side == 1 ? 2 : 0)) % 8;
-      if (i % 3 === 1) {
-        const blade = group(wall, 4.53, 5.19, 1.48, (side * pi) / 2);
-        box(blade, metal, 0, 0, 0, 2.95, 1.22, 0.16);
-        for (let dir of [-1, 1])
-          panel(
-            blade,
-            boards[(idx + 2) % 8],
-            0,
-            0,
-            dir * 0.09,
-            2.93,
-            1.153,
-            dir < 0 ? pi : 0,
-          );
-      }
-      panel(wall, boards[idx], 0, 3.05, 0.35, 9.05, 1.39);
-      for (let j = 0; j < 18; j++)
-        box(
-          wall,
-          j % 2 && i % 3 === 0 ? "#dfc295" : idx % 2 ? "#273f51" : "#883729",
-          -4.67 + j * 0.55,
-          2.34,
-          0.8,
-          0.557,
-          0.09,
-          1.38,
-        ).rotation.x = 0.29;
-      for (let f = 1; f < stories; f++) {
-        let y = f * 3.24;
-        for (let side of [-1, 1]) {
-          let edge = group(wall, side * 5.76, y, -6, (side * pi) / 2);
-          for (let x of [-3.9, 0, 3.9]) {
-            box(edge, dark, x, 1.67, 0.012, 1.914, 1.89, 0.092);
-            box(edge, "#304358", x, 1.67, 0.064, 1.69, 1.76, 0.028);
-            box(edge, ivory, x, 2.69, 0.07, 2.2, 0.094, 0.481);
-            box(edge, dark, x, 1.67, 0.112, 0.065, 1.87, 0.035);
-          }
-        }
-        if (f % 2 === 1) {
-          let front = panel(
-            wall,
-            upper[(i + 8 + (side === 1 ? 1 : 0)) % 4],
-            0,
-            y + (f + 1 === stories ? 1.62 : 3.24),
-            0.04,
-            11.51,
-            f + 1 === stories ? 3.24 : 6.48,
-          );
-          if (f + 1 === stories) {
-            front.geometry = front.geometry.clone();
-            const uv = front.geometry.attributes.uv;
-            for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * 0.5);
-          }
-        }
-        if ((i + f) % 3 === 0) continue;
-        box(wall, ivory, 0, y + 0.2, 0.49, 11.49, 0.22, 1.55);
-        for (let j = 0; j <= 30; j++)
-          box(wall, metal, -5.36 + j * 0.357, y + 0.8, 1.198, 0.04, 1, 0.045);
-        for (let j of [0.55, 1.25])
-          box(wall, metal, 0, y + j, 1.196, 10.99, 0.067, 0.072);
-      }
-      box(wall, ivory, 0, stories * 3.24, 0, 11.56, 0.29, 1.6);
-      box(
-        wall,
-        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
-        0,
-        stories * 3.24 + 0.456,
-        -0.22,
-        11.4,
-        0.82,
-        0.38,
-      );
-      cyl(wall, "#242932", 2, stories * 3.24 + 1, -1.3, 0.94, 2.01);
-    }
-    for (let i = -1; i < 8; i++) {
-      let z = -i * 27 - 7;
-      if (!(side == 1 && i == 1)) tree(root, side * 9.9, z + 2, r);
-      let x = side * 8.65;
-      cyl(root, "#77726c", x, 4.7, z, 0.126, 9.6, 0.62);
-      for (let y of [7.9, 8.7, 9.2]) {
-        box(root, metal, x, y, z, 1.66, 0.1, 0.1);
-        for (let k of [-0.6, 0.6]) {
-          let last = [x + k, y, z];
-          for (let j = 1; j <= 6; j++) {
-            let next = [
-              x + k,
-              y - Math.sin((j * pi) / 6) * (0.69 + k * 0.38),
-              z - j * 4.5,
-            ];
-            rod(root, "#241e22", last, next, 0.026, 1, 4);
-            last = next;
-          }
-        }
-      }
-      rod(root, metal, [x, 6.45, z], [side * 6, 7.25, z], 0.075);
-      box(root, metal, side * 6, 7.25, z, 1.16, 0.16, 0.395);
-      box(root, "!#ffe4aa", side * 6, 7.15, z, 1.06, 0.052, 0.34);
-    }
-  }
-  for (let z of [-13, -60, -135])
-    flags(root, [-12, 9.7, z], [12, 8.4, z - 5], 0.47);
-  // Nepali double pennant on a roadside pole
-  cyl(root, metal, 9.8, 4.9, -19, 0.052, 9.8);
-  let flag = new T.MeshBasicMaterial({
-    side: T.DoubleSide,
-    transparent: true,
-    alphaTest: 0.35,
-    map: painted(256, 320, (c) => {
-      c.beginPath();
-      c.moveTo(5, 5);
-      c.lineTo(229, 132);
-      c.lineTo(102, 132);
-      c.lineTo(231, 301);
-      c.lineTo(5, 301);
-      c.closePath();
-      c.fillStyle = "#dc1636";
-      c.strokeStyle = "#193a86";
-      c.lineWidth = 10;
-      c.fill();
-      c.stroke();
-      c.fillStyle = "white";
-      c.beginPath();
-      c.arc(62, 84, 25, 0, pi);
-      c.fill();
-      c.beginPath();
-      for (let i = 0; i < 24; i++) {
-        let a = (i * pi) / 12,
-          r = i % 2 ? 22 : 34;
-        c.lineTo(65 + Math.sin(a) * r, 218 + Math.cos(a) * r);
-      }
-      c.fill();
-    }),
-  });
-  panel(root, flag, 10.82, 8.45, -19, 2.18, 2.86);
-  let temple = group(root, -16, 0, -59);
-  pagoda(temple);
-  let shrine = group(root, 20, 0, -34);
-  stupa(shrine).scale.setScalar(0.81);
-  return bake(root);
-}
-
-export function courtyard(parent: T.Scene) {
-  // Centroid of the named OSM Chabahil Stupa polygon.
-  const root = group(parent, 2551.44, 0, -1758.98);
-  const plaza = cyl(root, stone, 0, -0.07, 0, 19, 0.188, 1, 48);
-  plaza.receiveShadow = true;
-  stupa(root).scale.setScalar(0.86);
-  for (let i = 0; i < 8; i++) {
-    const a = group(root, 0, 0, 0, (pi * (i + 0.5)) / 4);
-    box(a, stone, 0, 0.26, 10.5, 1.72, 0.52, 1.69);
-    box(a, lime, 0, 0.66, 10.5, 1.412, 0.321, 1.393);
-    if (i % 2 === 0) {
-      ball(a, lime, 0, 0.906, 10.5, 1.402, 1.28, 1.42);
-      box(a, gold, 0, 1.574, 10.5, 0.45, 0.38, 0.45);
-      cyl(a, gold, 0, 2.21, 10.5, 0.384, 1.07, 0.02);
-    } else {
-      // Cast bronze figures in arched niches
-      box(a, "#642825", 0, 1.42, 10.234, 1.424, 1.382, 0.212);
-      cyl(a, "#642825", 0, 2.09, 10.234, 0.71, 0.221, 1, 24).rotation.x =
-        pi / 2;
-      let body = group(a, 0, 0.94, 10.64);
-      ball(body, "#c88428", 0, 0.41, 0, 0.612, 0.883, 0.436);
-      ball(body, gold, 0, 1, 0.025, 0.426, 0.511, 0.427);
-      ball(body, "#302421", 0, 1.187, 0, 0.44, 0.28, 0.42);
-      ball(body, gold, 0, 1.326, 0, 0.225, 0.189, 0.234);
-      for (let s of [-1, 1]) {
-        rod(
-          body,
-          "#c4833b",
-          [s * 0.249, 0.665, 0.03],
-          [s * 0.406, 0.29, 0.038],
-          0.117,
-        );
-        rod(
-          body,
-          gold,
-          [s * 0.406, 0.29, 0.038],
-          [s * 0.042, 0.25, 0.28],
-          0.096,
-          0.77,
-        );
-        ball(body, "#cc852a", s * 0.235, 0.085, 0.08, 0.71, 0.304, 0.483);
-      }
-    }
-  }
-  for (let j of [-1, 1]) {
-    let cart = group(root, 6, 0, j * 10, 0.3);
-    box(cart, "#822a25", 0, 0.58, 0, 1.7, 0.965, 0.78);
-    box(cart, "#412a1d", 0, 1.09, 0, 1.92, 0.11, 0.92);
-    cyl(cart, dark, 0, 1.95, 0, 0.037, 1.83);
-    cyl(cart, "#a32d23", 0, 2.74, 0, 1.48, 0.46, 0.15, 12);
-    for (let k = -3; k <= 3; k++)
-      cyl(cart, gold, k * 0.233, 1.216, 0.153, 0.066, 0.17, 1.55);
-  }
-  return bake(root);
 }

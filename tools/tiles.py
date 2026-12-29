@@ -12,7 +12,16 @@ roads=load('roads')
 def ring(n,r):return r=='NH39' or (r=='H16' and n=='Ring Road')
 belt=s.union_all([s.LineString(c) for t,n,r,c in roads if ring(n,r)]).buffer(180)
 area=s.Polygon(belt.exterior).buffer(90).simplify(5)
+# Add the mapped approach from Chabahil and the Boudha precinct.
+corridor=s.union_all([s.LineString(c) for t,n,r,c in roads if n in
+    ('Boudha Main Road','Chabhil-Baudha-Jorpati Sadak','Chabhil-Baudha-Jorpati Road') and 2300<c[0][0]<4600])
+area=s.Polygon(area.union(corridor.buffer(235)).union(s.Point(4142,-2376).buffer(392)).exterior).simplify(3)
+# Include the neighbourhoods on the outer carriageway, Pashupati and the Bagmati ghats.
+area=area.buffer(445).union(s.Point(2830,-1160).buffer(455)).simplify(4)
+print('Coverage km2',round(area.area/1e6,2),'bounds',area.bounds)
 s.prepare(area)
+tags=load('tags')
+meta=collections.defaultdict(dict)
 def inside(x,z):return s.contains_xy(area,x,z)
 tiles=collections.defaultdict(lambda:[[],[],[],[]])
 def key(x,z):return f'{int(x//240)}_{int(z//240)}'
@@ -44,7 +53,10 @@ for kind in ['parks','buildings']:
   p=s.Polygon(c).simplify(.65)
   if p.area<9 or not p.is_valid:continue
   x,z=p.centroid.coords[0]
+  if kind=='buildings' and tuple(c[0]) in tags:
+   meta[key(x,z)][len(tiles[key(x,z)][1])]=tags[tuple(c[0])]
   tiles[key(x,z)][1 if kind=='buildings' else 3].append(flat(list(p.exterior.coords)[:-1]))
-for k,v in tiles.items():save(k,v)
+for k,v in tiles.items():save(k,v+[meta[k]] if k in meta else v)
+print(sum(map(len,meta.values())),"tagged buildings in game")
 save('index',[list(tiles),overview,flat(area.exterior.coords)])
 print(len(tiles),'tiles',len(overview),'paths', [sum(len(v[i]) for v in tiles.values()) for i in range(4)])

@@ -1,27 +1,55 @@
 # Open Nepal
 
-A single-player Three.js / TypeScript driving prototype. Play as Bhattay Dai, collect a momo order, deliver it while it is hot, then take a passenger or carry medicine. Earn rupees, try a sparring challenge or set a custom destination. Job selection resets your position near the pickup. Only cash persists locally.
+[Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
+
+Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+
+## Street encounters
+
+Press **P** or choose **Meet locals** from the job or pause menu. Selecting a name ends your job and takes you to the market on foot. Press **E** or tap the name beside you to talk. Each resident has a different spoken introduction and return greeting. Ask the follow-up question for another spoken response in Nepali with English context. You can also walk up to residents during play.
+
+| Resident | What you can do |
+| --- | --- |
+| Aarav | Start the forest ascent at Swayambhu |
+| Maya | Buy momos or pick up a delivery |
+| Dawa | Hear the valley legend and go to the 365 steps |
+| Sita | Choose a topi color or help find her satchel |
+| Kiran | Recover a broken motorcycle |
+| Nima | Take two postcards at Boudha |
+| Prakash | Find the garage and change your bike finish after the rescue |
+| Aama | Recover stamina or start a medicine run |
+| Bibek | Give him a ride |
+| Laxmi | Order tea or deliver flasks |
+| Pemba | Practice sparring and dodge his counter |
+
+Find Moti and Kali around the market and Seti near Boudha. You can pet them or ask one to follow you on foot. Dogs head home if you ride away or leave them behind. Pigeons scatter as you approach and return to the ground.
+
+## Jobs and rewards
+
+- **Roadside Rescue** pays Rs. 600. Walk to Kiran, listen to his description of the breakdown, choose tools at the workshop and help him check the bike. Completing it unlocks five bike finishes under Pause → Kiran’s garage.
+- **Boudha Postcards** pays Rs. 550. Meet Nima and walk to the two gold markers. Press E or tap the prompt to preview a postcard. Retake it or keep it, then bring both back to Nima. The photos come from your current viewpoint with automatic framing. Tap the two photos on the completion screen to save them before closing. Photos stay in this browser and are not uploaded.
+- Ask pedestrians for a local quiz. Each of three topics pays Rs. 75 on the first correct answer. On foot, approach a fallen pedestrian to check on them and help them up.
 
 ## Run
 
 Use Node 22.12+ or 24. Run `npm ci` and `npm run dev`. Use `npm run build` for strict type checking and a static release in dist. Run `npm run preview` to serve it locally. Requires WebGL 2 and DecompressionStream. No game server, API keys or player requests to map services. Serve via HTTP, with .bin as ordinary binary files and no extra gzip header for the internal compression.
 
-- WASD / arrows to drive, reverse or walk. Space brakes. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups.
-- F exits or enters the nearest parked vehicle. V changes between a bike and a hatchback when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
-- Tab opens the map. Pick a destination, travel to a district or choose a job. Escape pauses. Sound starts disabled. The pause menu has a quality switch.
-- On touch screens hold the steering and throttle arrows, use the down arrow to brake and reverse, tap the bike to get on/off and tap the prompt to interact. Change vehicles in Pause. Landscape recommended.
+- WASD / arrows to drive, reverse or walk. Space brakes when driving. On foot, drag to turn the camera, hold Shift to sprint and press Space to jump. Buy tea or momos at the market carts to replenish stamina. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups. Press N near a pedestrian to greet them or E when their name appears.
+- F or the Walk button brakes and gets you off. On foot, F boards a nearby vehicle or calls your bike. Hold the accelerator through a pickup or press it again to keep driving. V changes between a bike and a hatchback when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
+- J opens 19 heritage stops. Gold diamonds on the city map open nearby stops. Tab opens the map. Search 1,703 street names, pick a destination, travel to a district or choose a job. Setting a destination ends the active job. Press T to cycle through late afternoon, midday and twilight. Escape pauses. Audio unlocks on first input unless muted. The pause menu has a quality switch.
+- On touch screens hold the steering and throttle arrows, hold the down arrow to brake and press it again from a stop to reverse, tap the bike to get on/off and tap the prompt to interact. Use Pause to change vehicles, adjust lighting or greet a pedestrian. On foot, push the stick to its edge to run and tap the up arrow to jump. The temple icon opens Heritage. Landscape recommended.
 
 ## Kathmandu Valley edition
 
-Press Tab or tap the minimap. Travel to district opens the landmark list. Drag to orbit on arrival and move to return to street level. The pause panel offers dusk lighting and a return to the landmark camera while nearby. The search box and quick links set routes, ending the current job. Select School, College, University, Hospital or Clinic to see nearby results. Choose Route to drive there or Visit to travel to a nearby road. Blue map shapes indicate education and green shapes indicate health facilities in the District and Local views. Valley, District and Local change map scale. The separate Google Maps, Street View and Earth links open the current projected location externally. Coverage and positional accuracy vary.
+Press Tab or tap the minimap. Travel to district opens the landmark list. Drag to orbit on arrival and move to return to street level. Press T to change the lighting. The search box and quick links set routes, ending the current job. Select School, College, University, Hospital or Clinic to see nearby results. Choose Route to drive there or Visit to travel to a nearby road. Blue map shapes indicate education and green shapes indicate health facilities in the District and Local views. Valley, District and Local change map scale. The separate Google Maps, Street View and Earth links open the current projected location externally. Coverage and positional accuracy vary.
 
 ### Geography and art
 
-The 26 km square is centred 2.5 km east and 1.5 km south of 85.32 E, 27.70 N. It includes Kathmandu, Patan, Kirtipur and Bhaktapur. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The distributed adapted database is in public/map. Source hashes, terrain, material and license details are in public/licenses/map.txt. The three Asphalt 02 maps from Poly Haven are CC0. The four facade patterns in faces.webp are original AI-generated tile artwork. Meshes and site reconstructions are original approximations.
+The 26 km square is centred 2.5 km east and 1.5 km south of 85.32 E, 27.70 N. It includes Kathmandu, Patan, Kirtipur and Bhaktapur. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The distributed adapted database is in public/map. Source hashes, terrain, material and license details are in public/licenses/map.txt. The three Asphalt 02 maps from Poly Haven are CC0. The four facade patterns in valley-fronts.webp are original AI-generated tile artwork. Meshes and site reconstructions are original approximations.
 
 The database includes 445,393 building footprints, 18,752 tagged heights or levels, 439,832 road and path segments, 15,554 watercourse segments and 3,293 open-space or water polygons. The renderer makes substitutions at the fictional starting market and at selected heritage sites. Search includes 2,256 named places plus 3,602 named education and health records, including duplicates. Geographic coverage is bounded, omits relation-only shapes and depends on the completeness of OSM tags. Sites outside the window, interiors, full conservation detail, exact sculptures and faithful replicas of individual facades are beyond this build. Many structures use repeated textures and estimated heights. Statues use representative designs. The road graph ignores one-way restrictions and grade separation. Some roads may overlap structures or waterways. This game is unsuitable for navigation.
 
-Distinct landmark geometry includes Nyatapola's five plinths and paired guardians, Boudhanath's stepped base, Swayambhunath's nearby shikhara towers, the gilded Pashupatinath roof and Krishna Mandir's stone arcades. Architectural reading included [Nyatapola](https://en.wikipedia.org/wiki/Nyatapola_Temple), [Pashupatinath](https://en.wikipedia.org/wiki/Pashupatinath_Temple), [Swayambhunath](https://en.wikipedia.org/wiki/Swayambhunath), [Patan Durbar Square](https://en.wikipedia.org/wiki/Patan_Durbar_Square) and [Boudhanath](https://en.wikipedia.org/wiki/Boudhanath). No third-party game assets or Google geometry are used.
+Nyatapola, Changu Narayan and other valley locations complement the heritage walks. No Google geometry or imagery is bundled.
 
 ### Rebuilding data
 
@@ -32,10 +60,50 @@ python tools/valley.py /tmp/nepal.pbf /tmp/valley
 python tools/points.py /tmp/nepal.pbf
 python tools/pack.py /tmp/valley
 python tools/relief.py /tmp/dem.gz
+mkdir -p /tmp/core-city
+git archive 08a7bf1 public/map | tar -x -C /tmp/core-city
+cp /tmp/core-city/public/map/streets.bin public/map/
+python tools/merge_tags.py /tmp/core-city/public/map
 ```
 
-The old extract.py and tiles.py scripts target the previous format. Do not run them against the bundled map. Each .bin is gzip-compressed JSON. The index holds occupied tile IDs, simplified paths with shared vertices preserved and the boundary. Files keyed by floor(tile index / 4) contain up to sixteen 240 m tiles. Each tile stores roads, buildings, rivers, open areas and a parallel building height array in decimetres (zero for unknown). Line records prepend width and area records prepend a water flag except for buildings. Coordinates are interleaved X/Z half-metres east and south. places.bin uses metres. campuses.bin contains 8,185 OSM amenity or building records including 7,038 outlines. Record fields are category, name, centre X and Z in metres and outline coordinates in half-metres. These include individual structures within a campus. Roadside signs and arrival points are estimated. relief.f32 is a 676 × 676 little-endian floating-point elevation grid with 40 m spacing. The game applies 48% vertical scale during preparation and levels the starting market. No remote lookup is needed to play.
+Keep the legacy site models in src/sites.json. For reproducibility, use a fresh temporary directory and clear old tile bundles before repacking. The imported street names and building tags use the older city data described below.
 
-### Verification
+### Core city data and credits
 
-Run npm test, node institutions.mjs and node landmarks.mjs with npm run dev on 5173. Run node map-test.mjs and node smoke.mjs with npm run preview on 4173 after building. Each uses Playwright with local Chromium (override CHROME). Screenshots go to qa-output. The scenarios check keyboard and touch, switching vehicles, jobs, retry, sparring, seven landmark arrivals, walking, dusk lighting, the map and portrait layout. Software WebGL can be slow. The tests do not cover every street, district, phone or browser.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The adapted database is in public/map and src/sites.json. See tools/sources for osmnepaldata GitHub repository numbers, archive names and SHA256 hashes. The Kathmandu and Lalitpur archives are dated September 2023. They are historical, incomplete extracts. This is a game, not navigation software.
+
+To regenerate the older city data, use a separate checkout at 08a7bf1 and a fresh private cache. Its tile format differs from the valley bundles. Install Python packages ijson, shapely (2.x), numpy and Pillow. Run the following in order.
+
+```sh
+python tools/extract.py ../osm-cache
+python tools/tags.py ../osm-cache
+python tools/tiles.py ../osm-cache
+python tools/names.py ../osm-cache
+python tools/heritage.py ../osm-cache
+```
+
+Only load pickle caches you generated yourself. The storefronts, residential facades, faces, clothing and Himalayan sky use original AI-generated textures. The 65 local Nepali speech clips use phonetic input and Kokoro-82M (Apache 2.0, styles hm_psi, hm_omega, hf_alpha and hf_beta). The speech is synthetic and pronunciation is approximate. The dialogue text provides context beyond the spoken lines. Face animation uses speech volume. Web Audio synthesizes effects at runtime. The optional `python tools/sky.py` writes a procedural alternative to sky-alternate.webp. Use `python tools/materials.py` for plaster, stone, asphalt and wetness maps. Run `python tools/wear.py` to regenerate the road wear texture. Rebuilding map data is optional.
+
+The avatar uses a skinned garment mesh and three MakeHuman head shapes with texture variants. The walking solver adjusts knees, feet and arm swing with stride and speed. See public/licenses/people.txt for the CC0 assets. With SciPy and NumPy installed, run `python tools/figure.py ../rig` on that directory of four source files. The resulting people.bin is included. For the 40 cast and reaction clips, tools/voices.py takes a directory containing a Kokoro-82M ONNX model (model.onnx), kokoro_onnx/config.json and package/voices with the four style files (.bin). It requires NumPy, ONNX Runtime and FFmpeg.
+
+Each map .bin is gzip-compressed JSON. index.bin contains tile keys, an overview of connected road and river segments and the buffered boundary. streets.bin contains each name and a representative point on its longest extracted segment, expressed in metres. A tile contains road segments, house polygons, river segments and park polygons. Paths use interleaved integer X/Z pairs in half metres east and south of 85.32 E, 27.70 N. Lines start with an estimated width in metres. Shared road vertices survive simplification. The fifth field is an array of heights in decimetres aligned with the building polygons. Each bundle contains up to 4 × 4 tiles of 240 m each. The 10,327 tiles are keyed by grid coordinates. The separate tags.bin maps tile keys and building indices to packed attributes. Bits 0–4 encode levels, 5–6 use and 7–8 roof shape. Projected bounding boxes matched 14,266 of 14,919 legacy records one-to-one. The remaining 653 are preserved in the source history. Styles and unrecorded heights are estimated.
+
+The supplied `3d_nepali_buildings_showcase_generator.html` provided the Newari shop house, hill home, tiled roofs, lattice windows and three-tier pagoda designs. Their adapted geometry in `src/nepali.ts` uses the existing renderer, primitive cache and mesh batches. Look left along the opening market road for the wooden shop house and pagoda. Selected nearly rectangular lots near the heritage areas also use these designs. Boudha combines the three terraces, dome, eyes, 13 spire tiers, valances and rotating wheels from the supplied `photorealistic_3d_boudhanath_stupa.html` with the game's walkway and flags. The dome, hammered gold and harmika canvases are baked into local WebP textures. Walk up to the wall and press E or tap the prompt to turn a set of wheels. All 588 wheels share one instanced mesh.
+
+The starting market and roadside shrine are fictional. Road widths, people, traffic, building finishes and most heights are illustrative. The 80 fitted models in src/sites.json use oriented footprint rectangles. The stupa courtyards, stairs, trails and 36 m hill profile are custom approximations. The central district stays level for the original walks and jobs. Filtered elevation blends in between 4.35 and 5.35 km from the map origin along either axis. Fonts, icons, Three.js and map notices are in public/licenses.
+
+## Design and release plan
+
+1. The current release supports open exploration, local jobs, voiced conversations, heritage walks, district travel and recovery. Bike crashes separate the rider and bike. Pedestrians can dodge, fall and get back up. Fixed 60 Hz movement uses a single-track steering model with grip limits, bike lean, brake pitch, footprint tests and simplified vehicle contacts. Traffic slows when a player blocks its lane. Gold pins mark goals. The map and minimap use a shortest-path tree where streets connect. Routing ignores one-way rules, grades and obstacles. A custom courtyard replaces the generic extrusion at the Chabahil Stupa footprint. Choose the map, Travel to district, then Chabahil. Timers and sparring health trigger retry. Job choice allows replay.
+2. Check NH39 gaps, divided carriageways, bridge elevations, service lanes, hydrology and junction topology against a new OSM export. Check heights against local survey data. Add map matching and left-driving route guidance. Verify a continuous circuit in both directions.
+3. Collect licensed street and architectural references with local review. Replace generic facades, synthetic skyline, placeholder landmark approximations and repeated body shapes with surveyed meshes, PBR materials, LODs, animation clips and custom signage. Prioritize Swayambhu, Patan, Kalanki and Koteshwor. Add statues and accurate shrine grounds. Bake lighting and optimize texture atlases.
+4. Add swept collisions, suspension, grade-aware braking, lane following, pedestrian crossings and interactive interiors. Expand stories, localized dialogue, progression and opt-in Nepali voice recordings. Current ambient actors have simple paths and no autonomous decision-making.
+5. Test physical Android and iOS devices and integrated GPUs. Target sustained 30 fps mobile and 60 fps desktop, monitor memory during long drives, move mesh compilation to workers and tune tile budgets. Add offline caching, accessibility options, controller support and saved positions. Recheck map and asset notices each release.
+
+## Verification
+
+See [valley checks](VERIFICATION.md) for the map and landmark tests. Run `node districts.mjs`, `npm test`, `node explore.mjs`, `node residents.mjs` and `node stories.mjs` with the dev server on 5173 and `node smoke.mjs` with the preview server on 4173. All use Playwright and a local Chromium executable (override CHROME). The district check tests passing a pickup, dismounting at speed, walking, recalling a bike and walking away from seven heritage arrivals. The npm test uses deterministic dev-only stepping with keyboard and touch input for the vehicle switch, dismount, delivery, reward, pause, timeout, retry, sparring, greetings, lighting, street search and two-stop tea delivery checks. The exploration check covers the satchel, a tea purchase, speech requests, jumping, stair climb, Boudha stamp persistence, the prayer wall and a bike crash. The residents check visits all 11 people with keyboard and touch controls, checks greeting requests and repeat dialogue, changes the topi and interacts with Moti. The stories check plays both new jobs, tries an incorrect kit, retakes a photo and verifies paint persistence and quiz payouts. Run `node release-check.mjs [URL]` to test driving, dialogue, touch walking and photography with real-time controls. The smoke check uses the production clock, visits Koteshwor, Chabahil and Boudha, then emulates a Pixel 5 in portrait and landscape. It verifies keyboard acceleration, touch acceleration and braking, dismount, jump input and a lighting change. Screenshots go to qa-output. Chromium software WebGL checks do not predict phone frame rates. Pathao and medicine jobs, other browsers, all intersections and a full loop still need playtesting.
+
+## Static hosting
+
+The public source branch is main. Publish only the contents of dist to gh-pages at its root with .nojekyll, using GitHub Pages branch deployment. Verify the HTTPS entry, index.bin and a tile plus the browser smoke test before announcing a release. No billing service is required.

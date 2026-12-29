@@ -15,7 +15,7 @@ try {
   p.on("response", (r) => {
     if (!r.ok()) errors.push(r.url());
   });
-  await p.goto("http://localhost:4173/");
+  await p.goto(process.argv[2] || "http://localhost:4173/");
   await p.locator("#loading").waitFor({ state: "hidden" });
   await p.locator("#radar").tap();
   const urls = await p

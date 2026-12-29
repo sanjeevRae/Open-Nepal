@@ -11,9 +11,17 @@ export function elevation(x: number, z: number) {
   const i = Math.floor(a) + 676 * Math.floor(b),
     u = a % 1,
     v = b % 1;
+  // Keep the hand-authored walks, plazas and missions on their original grade.
+  const blend = T.MathUtils.smoothstep(
+    Math.max(Math.abs(x), Math.abs(z)),
+    4350,
+    5350,
+  );
+  if (!blend || !grid) return 0;
   return (
-    (grid[i] * (1 - u) + grid[i + 1] * u) * (1 - v) +
-    (grid[i + 676] * (1 - u) + grid[i + 677] * u) * v
+    blend *
+    ((grid[i] * (1 - u) + grid[i + 1] * u) * (1 - v) +
+      (grid[i + 676] * (1 - u) + grid[i + 677] * u) * v)
   );
 }
 export function contour(mesh: T.Mesh) {
