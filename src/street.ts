@@ -473,6 +473,33 @@ export function district() {
             box(edge, dark, x, 1.67, 0.112, 0.065, 1.87, 0.035);
           }
         }
+        if ((i + side + f) % 3 === 0) {
+          // A split AC unit with a metal fan grille and a rainwater downpipe.
+          box(wall, "#c9c4ae", -4.63, y + 1.04, 0.33, 1.06, 0.76, 0.52);
+          cyl(
+            wall,
+            "#494441",
+            -4.78,
+            y + 1.04,
+            0.602,
+            0.289,
+            0.039,
+            1,
+            14,
+          ).rotation.x = pi / 2;
+          for (let slat = -3; slat <= 3; slat++)
+            box(
+              wall,
+              "#a89f91",
+              -4.78,
+              y + 1.04 + slat * 0.069,
+              0.63,
+              0.577,
+              0.021,
+              0.012,
+            );
+        }
+        cyl(wall, metal, 5.01, y + 1.62, 0.146, 0.061, 3.24, 1, 7);
         for (let j = -1; j <= 1; j++) {
           let x = j * 3.34;
           frontage(

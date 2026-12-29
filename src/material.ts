@@ -16,21 +16,55 @@ export const lime = new T.MeshLambertMaterial({ map: texture("lime", 4, 1) });
 export const goldLeaf = new T.MeshLambertMaterial({
   map: texture("gilt", 3, 1),
 });
+const wear = texture("wear");
+wear.colorSpace = T.NoColorSpace;
+export const paintLines = new T.MeshLambertMaterial({
+  map: wear,
+  vertexColors: true,
+  side: T.DoubleSide,
+});
+paintLines.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `
+  float chip = texture2D(map, vMapUv*2.5).r;
+  diffuseColor.rgb=mix(vec3(.083,.078,.07),diffuseColor.rgb,smoothstep(.35,.78,chip));
+ `,
+  );
+};
 export const road = new T.MeshPhongMaterial({
   map: texture("asphalt", 0.6),
+  vertexColors: true,
   specularMap: texture("wet", 0.42),
-  shininess: 32,
+  shininess: 21,
   specular: 0xffd391,
   side: T.DoubleSide,
 });
 road.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    "#include <opaque_fragment>",
-    `
+  shader.uniforms.wear = { value: wear };
+  shader.fragmentShader =
+    "uniform sampler2D wear;\n" +
+    shader.fragmentShader
+      .replace("#include <color_fragment>", "")
+      .replace(
+        "#include <map_fragment>",
+        `
+ #include <map_fragment>
+ float grime=texture2D(wear,vMapUv*.9).r;
+ float edge=smoothstep(.72,1.,abs(vColor.r));
+ float rut=abs(fract((vColor.r+.0001)*vColor.g)-.5);
+ float track=1.-smoothstep(.065,.16,abs(rut-.212));
+ diffuseColor.rgb*=clamp(.45+.85*grime,.36,1.3)*(1.-.19*track);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.245,.19,.138)*grime,edge*.56);
+ `,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `
  float skyPower = pow(1.0 - abs(dot(normal,normalize(vViewPosition))), 3.0);
- outgoingLight = mix(outgoingLight,vec3(.55,.53,.49),specularStrength * skyPower*.6);
+ outgoingLight = mix(outgoingLight,vec3(.55,.53,.49),specularStrength * skyPower*.35);
  #include <opaque_fragment>`,
-  );
+      );
 };
 
 // U stores the facade variant in bands of 256 and the repeat count within each band.
@@ -44,8 +78,9 @@ export const facades = new T.MeshLambertMaterial({
 });
 facades.onBeforeCompile = (shader) => {
   shader.uniforms.newHomes = { value: homes };
+  shader.uniforms.wear = { value: wear };
   shader.fragmentShader =
-    "uniform sampler2D newHomes;\n" +
+    "uniform sampler2D newHomes, wear;\n" +
     shader.fragmentShader.replace(
       "#include <map_fragment>",
       `
@@ -62,7 +97,12 @@ facades.onBeforeCompile = (shader) => {
   vec2 st = (tile + .018 + .964*fract(q))*.25;
   vec4 wall= useNew?textureGrad(newHomes,st,dFdx(vMapUv)*.241,dFdy(vMapUv)*.241):textureGrad(map,st,dFdx(vMapUv)*.241,dFdy(vMapUv)*.241);
   float ao = smoothstep(0.,.40,q.y)*.43+.57;
-  diffuseColor*=wall*vec4(vec3(ao),1.);
+  vec2 grainUV=vec2(q.x*.41,q.y*.088);
+  float stain=texture2D(wear,grainUV).r;
+  float shadow=1.-.22*smoothstep(.73,1.,fract(q.y));
+  float tint=fract(sin(style*19.+column*12.)*442.3);
+  vec3 finish=mix(vec3(.93,.96,1.05),vec3(1.09,.99,.89),tint);
+  diffuseColor*=wall*vec4(ao*shadow*(.77+.33*stain)*finish,1.);
 `,
     );
 };

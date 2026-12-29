@@ -2,7 +2,15 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu and Lalitpur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has six replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, audio preference and lighting persist in this browser.
+Explore Kathmandu and Lalitpur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, quiz wins, audio preference and lighting persist in this browser.
+
+## Street encounters
+
+Open the job list from the flag or the active job. You can also start a job by talking to a nearby pedestrian.
+
+- **Roadside Rescue** pays Rs. 600. Walk to Kiran, listen to his description of the breakdown, choose tools at the workshop and help him check the bike. Completing it unlocks five bike finishes under Pause → Kiran’s garage.
+- **Boudha Postcards** pays Rs. 550. Meet Nima and walk to the two gold markers. Press E or tap the prompt to preview a postcard. Retake it or keep it, then bring both back to Nima. The photos come from your current viewpoint with automatic framing. Tap the two photos on the completion screen to save them before closing. Photos stay in this browser and are not uploaded.
+- Ask pedestrians for a local quiz. Each of three topics pays Rs. 75 on the first correct answer. On foot, approach a fallen pedestrian to check on them and help them up.
 
 ## Run
 
@@ -27,7 +35,7 @@ python tools/names.py ../osm-cache
 python tools/heritage.py ../osm-cache
 ```
 
- Only load pickle caches you generated yourself. The storefronts, residential facades, faces, clothing and Himalayan sky use original AI-generated textures. The 17 local Nepali speech clips use phonetic input and Kokoro-82M (Apache 2.0, styles hm_psi, hm_omega and hf_alpha). Pronunciation is approximate. Web Audio synthesizes effects at runtime. The optional `python tools/sky.py` writes a procedural alternative to sky-alternate.webp. Use `python tools/materials.py` for plaster, stone, asphalt and wetness maps. Rebuilding map data is optional.
+ Only load pickle caches you generated yourself. The storefronts, residential facades, faces, clothing and Himalayan sky use original AI-generated textures. The 25 local Nepali speech clips use phonetic input and Kokoro-82M (Apache 2.0, styles hm_psi, hm_omega and hf_alpha). Pronunciation is approximate. Web Audio synthesizes effects at runtime. The optional `python tools/sky.py` writes a procedural alternative to sky-alternate.webp. Use `python tools/materials.py` for plaster, stone, asphalt and wetness maps. Run `python tools/wear.py` to regenerate the road wear texture. Rebuilding map data is optional.
 
 Each .bin is gzip-compressed JSON. index.bin contains tile keys, an overview of connected road and river segments and the buffered boundary. streets.bin contains each name and a representative point on its longest extracted segment, expressed in metres. A tile contains road segments, house polygons, river segments and park polygons. Paths use interleaved integer X/Z pairs in half metres east and south of 85.32 E, 27.70 N. Lines start with an estimated width in metres. Shared road vertices survive simplification. The optional fifth field maps building indices to packed tags. Bits 0–4 encode levels, 5–6 use and 7–8 roof shape. Of 154,241 exterior footprints in 967 tiles, 13,493 include at least one such attribute. A stable procedural style fills gaps. NH39 / H16 define the buffered perimeter, with an extension along the approach to Boudha. The game streams 240 m tiles and batches meshes at runtime.
 
@@ -45,7 +53,7 @@ The starting market and roadside shrine are fictional. Road widths, people, traf
 
 ## Verification
 
-Run `npm test` and `node explore.mjs` with the dev server on 5173 and `node smoke.mjs` with the preview server on 4173. All use Playwright and a local Chromium executable (override CHROME). The first uses deterministic dev-only stepping with keyboard and touch input for the vehicle switch, dismount, delivery, reward, pause, timeout, retry, sparring, greetings, lighting, street search and two-stop tea delivery checks. The exploration check covers the satchel, a tea purchase, speech requests, jumping, stair climb, Boudha stamp persistence, the prayer wall and a bike crash. The smoke check uses the production clock, visits Koteshwor, Chabahil and Boudha, then emulates a Pixel 5 in portrait and landscape. It verifies keyboard acceleration, touch acceleration and braking, dismount, jump input and a lighting change. Screenshots go to qa-output. Chromium software WebGL checks do not predict phone frame rates. Pathao and medicine jobs, other browsers, all intersections and a full loop still need playtesting.
+Run `npm test`, `node explore.mjs` and `node stories.mjs` with the dev server on 5173 and `node smoke.mjs` with the preview server on 4173. All use Playwright and a local Chromium executable (override CHROME). The first uses deterministic dev-only stepping with keyboard and touch input for the vehicle switch, dismount, delivery, reward, pause, timeout, retry, sparring, greetings, lighting, street search and two-stop tea delivery checks. The exploration check covers the satchel, a tea purchase, speech requests, jumping, stair climb, Boudha stamp persistence, the prayer wall and a bike crash. The stories check plays both new jobs, tries an incorrect kit, retakes a photo and verifies paint persistence and quiz payouts. Run `node release-check.mjs [URL]` to test driving, dialogue, touch walking and photography with real-time controls. The smoke check uses the production clock, visits Koteshwor, Chabahil and Boudha, then emulates a Pixel 5 in portrait and landscape. It verifies keyboard acceleration, touch acceleration and braking, dismount, jump input and a lighting change. Screenshots go to qa-output. Chromium software WebGL checks do not predict phone frame rates. Pathao and medicine jobs, other browsers, all intersections and a full loop still need playtesting.
 
 ## Static hosting
 

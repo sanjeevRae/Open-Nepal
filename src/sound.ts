@@ -141,3 +141,7 @@ export function bell() {
 export function horn() {
   for (const f of [376, 467]) beep(f, 0.49, "sawtooth", 0.109);
 }
+export function shutter() {
+  burst(1550, 0.087, 0.31);
+  setTimeout(() => burst(620, 0.095, 0.27), 85);
+}

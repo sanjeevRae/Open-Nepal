@@ -1,3 +1,12 @@
+import {
+  applyFinish,
+  stories,
+  rescue,
+  postcards,
+  postcard,
+  quiz,
+  roadside,
+} from "./stories";
 import { Foot } from "./foot";
 import {
   besideWheels,
@@ -36,6 +45,7 @@ import {
   G,
   pi,
   bike,
+  finishes,
   hatch,
   human,
   vehicle,
@@ -142,7 +152,9 @@ async function boot() {
   sedan.rotation.y = -angle;
   let motor = bikeRoot;
   const inCar = () => motor === sedan;
+  applyFinish();
   const bikeModel = bike();
+  const { broken, tools } = roadside(scene);
   motor.add(bikeModel, rider, passenger);
   scene.add(walker.g);
   const bag = cargo(bikeRoot);
@@ -324,6 +336,7 @@ async function boot() {
         "#8b7647",
       ][i % 7],
       i,
+      i < 7,
     );
     scene.add(npc.g);
     let home = local((i % 2 ? 1 : -1) * (8.9 + rng() * 1.3), -10 - i * 6.2);
@@ -416,6 +429,7 @@ async function boot() {
       reward: 350,
       time: 135,
     },
+    ...stories,
   ];
   let money = Number(localStorage.getItem("rs") ?? 500),
     job = 0,
@@ -476,7 +490,7 @@ async function boot() {
   }
   const target = () =>
     waypoint === roam ? player : (waypoint ?? jobs[job].points[step]);
-  const reach = () => (job === 3 ? 3.7 : job === 5 ? 3 : 7);
+  const reach = () => (job === 3 ? 3.7 : job >= 5 ? 3 : 7);
   function nearbySite() {
     return landmarks.find(
       (s) =>
@@ -621,14 +635,24 @@ async function boot() {
     $("roadKeys").querySelector("span")!.textContent = ride
       ? "Get off"
       : "Ride";
-    npc.g.visible = !waypoint && job !== 5;
-    visitor.g.visible = !waypoint && job === 5;
+    npc.g.visible = !waypoint && job !== 5 && job !== postcards;
+    broken.visible = !waypoint && job === rescue;
+    tools.visible = broken.visible;
+    visitor.g.visible = !waypoint && (job === 5 || job === postcards);
     visitor.g.position.copy(local(-9.6, -15)).setY(0.145);
+    if (job === postcards) visitor.g.position.set(4143.1, 0, -2330.1);
     parcel.visible = job === 5 && step === 1 && !waypoint;
     parcel.position.copy(local(9.6, -38)).setY(0.143);
     passenger.visible = job === 1 && step === 1 && !waypoint;
     npc.g.position.copy(target());
     npc.g.position.x -= 0.86;
+    if (job === rescue) {
+      npc.g.position
+        .copy(local(step === 1 ? -8.7 : -8.24, step === 1 ? -72 : -53.2))
+        .setY(0.14);
+      tools.position.copy(local(-7.58, -71.8));
+      tools.rotation.y = -angle;
+    }
     marker.position.copy(target());
     marker.position.y = pavement(target()) + (hike ? 0.3 : 0.063);
     marker.visible = waypoint !== roam;
@@ -657,6 +681,16 @@ async function boot() {
   function restart() {
     const j = job;
     select(j);
+    if (j === rescue) {
+      warp(local(-6.6, -47), angle, true);
+      return;
+    }
+    if (j === postcards) {
+      prints.length = 0;
+      warp(new V(4141.6, 0, -2328.1), 0, true);
+      tilt = 0.19;
+      return;
+    }
     if (j === 5) {
       warp(local(-9, -9), angle, true);
       return;
@@ -720,7 +754,285 @@ async function boot() {
       "चिया खानुस्! Join us for tea.",
     ][near.i % 3];
   }
+  function beginStory(id: number) {
+    select(id);
+    restart();
+  }
+  function paintShop() {
+    if (localStorage.getItem("rescueComplete") !== "yes") {
+      panel(
+        "Kiran’s garage",
+        "<p>Help Kiran with the breakdown by the pagoda to unlock five free bike finishes. Starting this job ends the current one.</p>",
+        [
+          ["Start Roadside Rescue", () => beginStory(rescue)],
+          ["Back", resume],
+        ],
+      );
+      return;
+    }
+    sound.say("paint");
+    panel(
+      "Kiran’s garage",
+      "<p>Pick a finish for your tank, rims and helmet. Kiran has covered the paint bill.</p>",
+      [
+        ...finishes.map(([name]): [string, () => void] => [
+          name,
+          () => {
+            applyFinish(name);
+            resume();
+            sound.beep();
+            msg(name + " · Paint saved");
+          },
+        ]),
+        ["Back", resume],
+      ],
+    );
+    const buttons = $("content").querySelectorAll("button");
+    finishes.forEach(([name, color], i) => {
+      buttons[i].style.borderLeft = "1.4rem solid " + color;
+      if (name === localStorage.getItem("bikePaint"))
+        buttons[i].textContent += "  ✓";
+    });
+  }
+  function trivia(person: (typeof locals)[number]) {
+    const id = person.i % quiz.length,
+      q = quiz[id];
+    const key = "quiz-" + id;
+    const paid = localStorage.getItem(key) === "yes";
+    sound.say("question");
+    panel(
+      "Street quiz",
+      "<p>" +
+        q.question +
+        "</p><p>" +
+        (paid
+          ? "Already solved · Practice round"
+          : "First correct answer earns Rs. 75") +
+        "</p>",
+      [
+        ...q.answers.map((a, i): [string, () => void] => [
+          a,
+          () => {
+            const correct = i === q.answer;
+            if (correct && !paid) {
+              money += 75;
+              localStorage.setItem(key, "yes");
+              localStorage.setItem("rs", String(money));
+              refresh();
+            }
+            if (correct) sound.say("correct");
+            else sound.beep(119);
+            panel(
+              correct ? (paid ? "Correct" : "Correct · + Rs. 75") : "Try again",
+              "<p>" +
+                (correct ? q.detail : "Think it over, dai. I’ll be here.") +
+                "</p>",
+              correct
+                ? [["Thanks", resume]]
+                : [
+                    ["Try again", () => trivia(person)],
+                    ["Leave", resume],
+                  ],
+            );
+          },
+        ]),
+        ["Leave", resume],
+      ],
+    );
+    portrait(person.g);
+  }
+  const prints: string[] = [];
+  function capturePhoto() {
+    const close = step === 1;
+    const photo = postcard(renderer, scene, player, close, [
+      walker.g,
+      visitor.g,
+      marker,
+      bikeRoot,
+      sedan,
+    ]);
+    panel(
+      close ? "Prayer wheels" : "The great stupa",
+      "<p>बौद्धनाथ · Kathmandu</p>",
+      [
+        [
+          "Keep photo",
+          () => {
+            prints[step - 1] = photo;
+            advanceStory(
+              close
+                ? "Walk east to photograph the dome"
+                : "Take both photos back to Nima",
+            );
+          },
+        ],
+        ["Retake", resume],
+      ],
+    );
+    const img = document.createElement("img");
+    img.alt = close ? "Boudha prayer wheels" : "Boudhanath Stupa";
+    img.src = photo;
+    img.className = "postcard";
+    $("content").querySelector("h2")!.after(img);
+  }
+  function advanceStory(text: string) {
+    step++;
+    refresh();
+    resume();
+    sound.beep();
+    msg(text);
+  }
+  function repair() {
+    sound.beep(380, 0.23, "triangle");
+    panel(
+      "Kiran · Roadside Rescue",
+      "<p>The chain is back in place. What should we check before the test ride?</p>",
+      [
+        [
+          "Check chain slack and wheel alignment",
+          () => {
+            localStorage.setItem("rescueComplete", "yes");
+            finishStory();
+          },
+        ],
+        [
+          "Tighten the chain until it cannot move",
+          () => {
+            resume();
+            msg("Too tight! The chain needs a little slack.");
+          },
+        ],
+        ["Take another look", resume],
+      ],
+    );
+  }
+  function finishStory() {
+    const photoJob = job === postcards;
+    const earned = jobs[job].reward;
+    money += earned;
+    localStorage.setItem("rs", String(money));
+    sound.say(photoJob ? "ramro" : "ready");
+    explore();
+    panel(
+      "Job complete · Rs. " + earned,
+      photoJob
+        ? "<p>Nima · राम्रो आयो! I’ll send these to my family. Tap either postcard to save a copy.</p>"
+        : "<p>Kiran · धन्यवाद! We’re back on the road. I owe you a fresh paint job. Visit my garage any time from Pause.</p>",
+      [
+        photoJob ? ["Choose job", jobsPanel] : ["Choose bike paint", paintShop],
+        ["Keep exploring", resume],
+      ],
+    );
+    if (photoJob) {
+      const row = document.createElement("div");
+      row.className = "prints";
+      for (const [i, url] of prints.entries()) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = i ? "Boudha-dome.jpg" : "Boudha-wheels.jpg";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = i ? "Save dome" : "Save wheels";
+        link.append(img);
+        row.append(link);
+      }
+      $("content").querySelector("p")!.after(row);
+    }
+  }
+  function storyAction() {
+    if (step === 0) {
+      const photoJob = job === postcards;
+      sound.say(photoJob ? "camera" : "broken");
+      panel(
+        photoJob ? "Nima · Boudha" : "Kiran · Swayambhu",
+        photoJob
+          ? "<p>दुईटा फोटो खिचिदिनु न! My grandparents miss this place. Can you take a close-up of the wheels and a wide photo of the stupa? Follow the two gold markers on foot.</p>"
+          : "<p>मेरो बाइक बिग्रियो! My chain slipped off the sprocket and the rear axle nut is loose. Please get a kit from the mechanic up the road.</p>",
+        [
+          [
+            photoJob ? "Take the assignment" : "I’ll get the tools",
+            () => {
+              remaining = jobs[job].time;
+              advanceStory(jobs[job].steps[1]);
+            },
+          ],
+          ["Maybe later", resume],
+        ],
+      );
+      portrait(photoJob ? visitor.g : npc.g);
+    } else if (job === postcards) {
+      if (step < 3) capturePhoto();
+      else finishStory();
+    } else if (step === 1) {
+      panel(
+        "Prakash · Bike workshop",
+        "<p>What broke down, dai? Pick a kit for Kiran.</p>",
+        [
+          [
+            "Patch kit and tyre pump",
+            () => {
+              resume();
+              msg("Both tyres are fine. Check the chain.");
+            },
+          ],
+          [
+            "Axle wrench and chain tools",
+            () => {
+              sound.say("thanks");
+              advanceStory("Return the tools to Kiran");
+            },
+          ],
+          [
+            "Battery and jumper leads",
+            () => {
+              resume();
+              msg("The engine starts. Check the chain.");
+            },
+          ],
+          ["Leave", resume],
+        ],
+      );
+      portrait(npc.g);
+    } else repair();
+  }
+  function fallenPerson() {
+    return !ride
+      ? locals.find(
+          (l) =>
+            l.down > clock &&
+            l.g.visible &&
+            l.g.position.distanceTo(player) < 3.6,
+        )
+      : undefined;
+  }
   function interact() {
+    const fallen = fallenPerson();
+    if (fallen) {
+      held.clear();
+      sound.say("helpup");
+      panel(
+        "Are you all right?",
+        "<p>ठीक छु दाइ। I’m okay, thanks for stopping. Take it slowly through the market.</p>",
+        [
+          [
+            "Help them up",
+            () => {
+              fallen.down = clock + 0.58;
+              fallen.greeted = clock + 4;
+              fallen.dodge = 0;
+              resume();
+              sound.say("thanks");
+            },
+          ],
+        ],
+      );
+      return;
+    }
+    if (!waypoint && job >= rescue && distance() < reach()) {
+      if (ride) dismount();
+      else storyAction();
+      return;
+    }
     if (!ride && besideWheels(player)) {
       turnWheels(player);
       sound.bell();
@@ -747,9 +1059,18 @@ async function boot() {
         vendor(cart);
         return;
       }
-      let person = locals.find(
-        (a) => a.g.visible && a.g.position.distanceTo(player) < 4,
-      );
+      const person = locals
+        .filter(
+          (a) =>
+            a.g.visible &&
+            a.down <= clock &&
+            a.g.position.distanceTo(player) < 4,
+        )
+        .sort(
+          (a, b) =>
+            a.g.position.distanceToSquared(player) -
+            b.g.position.distanceToSquared(player),
+        )[0];
       if (person) {
         person.greeted = clock + 4;
         sound.say(["hello", "where", "tea"][person.i % 3]);
@@ -769,6 +1090,16 @@ async function boot() {
                 resume();
                 greet();
               },
+            ],
+            [
+              "Street quiz · " + ["Rivers", "Patan", "Boudha"][person.i % 3],
+              () => trivia(person),
+            ],
+            [
+              person.i % 2
+                ? "Help Nima take postcards"
+                : "Help Kiran fix his bike",
+              () => beginStory(person.i % 2 ? postcards : rescue),
             ],
             [
               "Help Sita find her satchel",
@@ -825,7 +1156,7 @@ async function boot() {
       msg("Bring your bike to the passenger");
       return;
     }
-    if ((job === 3 || job === 5) && ride) {
+    if ((job === 3 || job >= 5) && ride) {
       dismount();
       return;
     }
@@ -967,7 +1298,7 @@ async function boot() {
     );
     shot.position
       .copy(face)
-      .addScaledVector(new V(Math.sin(yaw), 0, Math.cos(yaw)), -1.06);
+      .addScaledVector(new V(Math.sin(yaw), 0, Math.cos(yaw)), -1.18);
     shot.lookAt(face.add(new V(0, -0.1, 0)));
     const tall = innerWidth < 680;
     shot.setViewOffset(
@@ -979,7 +1310,12 @@ async function boot() {
       innerHeight,
     );
     modal.classList.add("portrait");
+    const visible = [walker.g, marker, bikeRoot, sedan].map((g) => g.visible);
+    [walker.g, marker, bikeRoot, sedan].forEach((g) => (g.visible = false));
     renderer.render(scene, shot);
+    [walker.g, marker, bikeRoot, sedan].forEach(
+      (g, i) => (g.visible = visible[i]),
+    );
   }
   function resume() {
     modal.classList.remove("portrait");
@@ -1209,6 +1545,7 @@ async function boot() {
           },
         ],
         ["City map", city],
+        ["Kiran’s garage", paintShop],
         [
           "Explore on foot",
           () => {
@@ -1380,6 +1717,7 @@ async function boot() {
           Math.hypot(x - p.x, z - p.z) <
             Math.hypot(player.x - p.x, player.z - p.z);
         return (
+          (broken.visible && contact(broken.position, 0.8)) ||
           contact(bikeRoot.position, 0.75) ||
           contact(sedan.position, 1.24) ||
           traffic.some((o) => o.car.visible && contact(o.car.position, 1.33))
@@ -1458,6 +1796,10 @@ async function boot() {
           parked.position.distanceToSquared(player);
       let hit =
         parkedHit ||
+        (broken.visible &&
+          broken.position.distanceTo(next) < 1.5 &&
+          broken.position.distanceTo(next) <
+            broken.position.distanceTo(player)) ||
         traffic.some(
           (o) =>
             o.car.visible &&
@@ -1496,7 +1838,7 @@ async function boot() {
         vehicleHit ||
         (ride && Math.abs(speed) > 4.8 && dist < (inCar() ? 1.23 : 1.02))
       ) {
-        l.down = clock + 2.6;
+        l.down = clock + 7.5;
         l.dodge = (l.i % 2 ? 1 : -1) * 1.35;
         if (!vehicleHit) {
           impact = 0.18;
@@ -1616,6 +1958,18 @@ async function boot() {
     } else {
       walker.g.position.copy(player);
       walker.g.rotation.set(0, -foot.facing, 0);
+      if (tools.visible && step === 2) {
+        tools.position
+          .copy(player)
+          .add(
+            new V(
+              0.37 * Math.cos(foot.facing),
+              baseHeight + 0.33,
+              0.37 * Math.sin(foot.facing),
+            ),
+          );
+        tools.rotation.y = -foot.facing + pi / 2;
+      }
       const amount = Math.min(1, speed * 0.38),
         stride = Math.sin(foot.phase);
       walker.g.position.y = baseHeight + amount * Math.abs(stride) * 0.042;
@@ -1638,6 +1992,7 @@ async function boot() {
         walker.limbs[1].rotation.x = 0.91;
         walker.limbs[3].rotation.x = 0.11;
       }
+      if (tools.visible && step === 2) walker.limbs[2].rotation.x = 0.08;
       if (carrying.visible) {
         walker.limbs[2].rotation.x = 0.08;
         carrying.position
@@ -1676,6 +2031,7 @@ async function boot() {
       const phase = clock * 0.41 + l.i;
       let move = Math.sin(phase) * 3;
       l.g.position.copy(l.home);
+      if (l.down > clock) move = Math.sin((l.down - 7.5) * 0.41 + l.i) * 3;
       l.g.position.z += move * Math.cos(l.angle);
       l.g.position.x -= move * Math.sin(l.angle);
       l.g.position.x += Math.cos(l.angle) * l.dodge;
@@ -1689,10 +2045,19 @@ async function boot() {
       const stride = Math.abs(Math.cos(phase));
       l.g.position.y += 0.028 * stride * Math.abs(Math.sin(move * 4));
       walk(l, move * 4, 0.41 * stride);
+      l.torso.rotation.y = Math.cos(move * 4) * 0.068 * stride;
+      l.joints.forEach((joint, i) => {
+        joint.rotation.x =
+          i % 2 === 0
+            ? 0.26 + 0.08 * Math.sin(move * 4)
+            : -0.54 *
+              stride *
+              Math.max(0, (i === 1 ? 1 : -1) * Math.cos(move * 4));
+      });
       l.g.rotation.order = "YXZ";
       const fall = Math.max(
         0,
-        Math.min(1, (clock + 2.6 - l.down) * 3.2, (l.down - clock) * 1.55),
+        Math.min(1, (clock + 7.5 - l.down) * 3.2, (l.down - clock) * 1.55),
       );
       l.g.rotation.z = fall * (l.i % 2 ? 1.47 : -1.47);
       l.g.position.y += 0.23 * fall;
@@ -1700,7 +2065,7 @@ async function boot() {
         l.limbs[0].rotation.x = 1.4;
         l.limbs[2].rotation.x = 0.7;
       }
-      if (clock < l.greeted) {
+      if (clock < l.greeted && fall === 0) {
         l.g.rotation.y = Math.atan2(
           l.g.position.x - player.x,
           l.g.position.z - player.z,
@@ -1721,7 +2086,7 @@ async function boot() {
       d =
         cam === 2
           ? -0.32
-          : (cam ? 9.7 : ride && inCar() ? 7 : 5.85) *
+          : (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
             (ride ? 1 : 0.82) *
             (camera.aspect < 1 ? 1.25 : 1);
     let back = new V(-Math.sin(a), 0, Math.cos(a)),
@@ -1739,7 +2104,15 @@ async function boot() {
       camera.updateProjectionMatrix();
     }
     camera.position.y =
-      (cam === 2 ? 1.78 : cam ? 4.8 : ride && inCar() ? 3.21 : 2.87) +
+      (cam === 2
+        ? 1.78
+        : cam
+          ? 4.8
+          : ride && inCar()
+            ? 3.21
+            : ride
+              ? 2.46
+              : 2.87) +
       impact * Math.sin(clock * 70);
     camera.lookAt(
       player
@@ -1828,10 +2201,11 @@ async function boot() {
               Math.ceil(remaining) +
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
-    $("action").textContent =
-      !waypoint && dist < reach()
+    $("action").textContent = fallenPerson()
+      ? "E · Help up"
+      : !waypoint && dist < reach()
         ? "E · " +
-          ((job === 3 || job === 5) && ride ? "Get off" : j.actions[step])
+          ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
         : !ride && besideWheels(player)
           ? "E · Turn prayer wheels"
           : !ride && nearbySite()

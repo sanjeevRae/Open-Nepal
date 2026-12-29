@@ -9,7 +9,7 @@ import {
 } from "./heritage";
 import * as T from "three";
 import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
-import { road, texture, facades } from "./material";
+import { road, texture, facades, paintLines } from "./material";
 import {
   courtyard,
   along,
@@ -95,6 +95,7 @@ function tile(
   let mesh = new G(),
     top = new Faces(),
     front = new Faces(),
+    markings = new Faces(),
     asphalt = new Faces(),
     lanes = new Faces(),
     props = new G(),
@@ -140,7 +141,7 @@ function tile(
       width: number,
       y: number,
       col: string,
-      f = top,
+      f = markings,
       start = -0.3,
       end = len + 0.3,
     ) =>
@@ -166,6 +167,15 @@ function tile(
       -w * 0.12,
       len + w * 0.12,
     );
+    if (w >= 5) {
+      // Interpolated lateral position and lane count for dust and twin wheel tracks.
+      let offset = asphalt.c.length - 12;
+      for (const side of [-1, 1, 1, -1]) {
+        asphalt.c[offset] = side;
+        asphalt.c[offset + 1] = w >= 12 ? 2 : w >= 7 ? 1 : 0.5;
+        offset += 3;
+      }
+    }
     if (!full) continue;
     if (w >= 8 && len > 18) {
       for (const side of [-1, 1]) {
@@ -183,8 +193,8 @@ function tile(
         )
       ) {
         for (let u = -w / 2 + 0.92; u < w / 2 - 0.4; u += 0.92)
-          strip(u, 0.45, 0.032, "#eadfc8", top, 8, 10.6);
-        strip(0, w - 1.5, 0.033, "#e4dbc6", top, 11.7, 11.96);
+          strip(u, 0.45, 0.032, "#eadfc8", markings, 8, 10.6);
+        strip(0, w - 1.5, 0.033, "#e4dbc6", markings, 11.7, 11.96);
       }
     }
     if (w >= 7) {
@@ -197,7 +207,7 @@ function tile(
               0.145,
               0.026,
               "#fff4d9",
-              top,
+              markings,
               i,
               Math.min(i + 3.18, len),
             );
@@ -210,7 +220,8 @@ function tile(
         tree(props, p[0], p[2], r);
     }
   }
-  let traditional = 0;
+  let traditional = 0,
+    tanks = 0;
   for (let [j, arr] of [parks, houses].entries())
     for (let [index, poly] of arr.entries()) {
       let a = poly.map((v) => v / 2),
@@ -361,6 +372,24 @@ function tile(
         idx,
       );
       if (!j) continue;
+      if (
+        full &&
+        tanks < 9 &&
+        !pitched &&
+        stories >= 2 &&
+        style % 6 === 0 &&
+        contains(a, x, z)
+      ) {
+        tanks++;
+        // Roof service rooms, black water tanks, pipe and reinforcing ribs.
+        const rw = Math.min(1.9, (bb.max.x - bb.min.x) * 0.36);
+        box(props, "#b29781", x, h + 0.22, z, rw, 0.46, rw);
+        cyl(props, "#24252a", x, h + 1.08, z, rw * 0.418, 1.31, 1, 10);
+        for (const dh of [0.64, 1.18, 1.61])
+          cyl(props, "#383b40", x, h + dh, z, rw * 0.433, 0.065, 1, 10);
+        cyl(props, "#1b1a1e", x, h + 1.802, z, rw * 0.246, 0.13, 1, 10);
+        cyl(props, "#767879", x + rw * 0.46, h + 1, z, 0.044, 2, 1, 6);
+      }
       if (full && pitched && pts.length <= 7 && contains(a, x, z)) {
         const peak = [x, h + Math.min(3.3, (bb.max.x - bb.min.x) * 0.25), z];
         for (let k = 0; k < pts.length; k++) {
@@ -409,6 +438,13 @@ function tile(
               color,
             );
           band(0, len, h - 0.18, h, 0.025, 0.025, "#6e584a");
+          if (stories > 1 && len > 6 && style % 3 === 1) {
+            band(0.07, 0.19, 0, h, 0.12, 0.12, "#736456");
+            for (let y = 3.08; y < h; y += 3.08) {
+              band(0, len, y - 0.13, y, 0.09, 0.19, "#978675");
+              band(0, len, y, y + 0.06, 0.19, 0.14, "#d7c6b2");
+            }
+          }
           if (!home && (style + i) % 4 < 3) {
             const color = ["#9d4338", "#386559", "#39546a"][(u0 + i) % 3];
             band(0.23, len - 0.23, 2.97, 2.5, 0, 0.87, color);
@@ -437,6 +473,7 @@ function tile(
       }
     }
   asphalt.build(mesh, road);
+  markings.build(mesh, paintLines);
   lanes.build(mesh, cobbles);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
@@ -468,7 +505,7 @@ export function environment(scene: T.Scene) {
   scene.background = new T.Color("#a9d8f6");
   scene.fog = new T.FogExp2("#efdac2", 0.0064);
   let sky = new T.Mesh(
-    new T.CylinderGeometry(660, 660, 560, 96, 1, true),
+    new T.SphereGeometry(720, 96, 48, Math.PI / 2),
     new T.MeshBasicMaterial({
       map: new T.TextureLoader().load(
         "./sky.webp",
@@ -479,6 +516,13 @@ export function environment(scene: T.Scene) {
       depthWrite: false,
     }),
   );
+  // Project the original cylindrical panorama onto a complete sky. High camera
+  // angles, particularly the dome photo, used to expose the cylinder's open rim.
+  const skyUV = sky.geometry.getAttribute("uv");
+  for (let i = 0; i < skyUV.count; i++) {
+    const pitch = (skyUV.getY(i) - 0.5) * pi;
+    skyUV.setY(i, T.MathUtils.clamp((660 * Math.tan(pitch) + 60) / 560, 0, 1));
+  }
   const sunDir = { value: new V() },
     dusk = { value: 0 },
     warmth = { value: 0 };
@@ -505,6 +549,7 @@ export function environment(scene: T.Scene) {
         "#include <opaque_fragment>",
         `
       vec3 eye=normalize(vSunDir);
+      outgoingLight=mix(outgoingLight,vec3(.073,.215,.49),smoothstep(.43,.68,eye.y));
       float disc=max(0.,dot(eye,normalize(sunDir)));
       float haze=pow(disc,4.);
       vec3 gold=vec3(1.,.55,.23);
@@ -536,12 +581,12 @@ export function environment(scene: T.Scene) {
   scene.add(sun, sun.target, ambient, headlight, headlight.target);
   const periods = [
     {
-      dir: [19, 24, -76],
+      dir: [37, 34, -69],
       sun: "#ffdbab",
       power: 3.25,
       hemi: "#deeaff",
       bounce: "#e8c1a2",
-      fill: 1.49,
+      fill: 1.61,
       fog: "#f3d6b4",
     },
     {
@@ -597,7 +642,7 @@ export function environment(scene: T.Scene) {
       ambient.groundColor.set(t.bounce);
       ambient.intensity = t.fill;
       scene.fog!.color.set(t.fog);
-      road.specular.set(mode === 2 ? 0x584267 : 0xebbe8b);
+      road.specular.set(mode === 2 ? 0x584267 : 0xb79a7e);
     }
     headlight.position.set(
       p.x + Math.sin(heading),
@@ -610,7 +655,7 @@ export function environment(scene: T.Scene) {
       p.z - Math.cos(heading) * 10,
     );
     headlight.intensity = mounted ? (mode === 2 ? 132 : 12) : 0;
-    sky.position.set(p.x, 220, p.z);
+    sky.position.set(p.x, elevation(p.x, p.z), p.z);
     field.position.set(
       Math.floor(p.x / 60) * 60,
       -0.09,
