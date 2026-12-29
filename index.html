@@ -65,24 +65,41 @@
         <canvas id="dial" width="400" height="400"></canvas
         ><strong id="value">0</strong><small>KM/H</small><b id="gear">N</b>
       </div>
+      <button id="journal" title="Heritage walks (J)">
+        <i data-lucide="landmark"></i> <span>Heritage</span>
+      </button>
+      <div id="stamina"><span id="energy"></span></div>
       <div id="keys">
-        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
-        <kbd>Space</kbd> Brake <kbd>F</kbd> <span id="ride">Get off</span
-        ><kbd>V</kbd> Vehicle
+        <div id="footKeys" hidden>
+          <kbd>WASD</kbd> Walk <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump
+          <kbd>F</kbd> Ride <kbd>E</kbd> Interact
+        </div>
+        <div id="roadKeys">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
+          <kbd>Space</kbd> Brake <kbd>F</kbd> <span id="ride">Get off</span
+          ><kbd>V</kbd> Vehicle
+        </div>
       </div>
       <div id="speech" hidden></div>
       <div id="cue"></div>
       <div id="toast"></div>
       <button id="action"></button>
       <div id="touch">
-        <div>
+        <button id="stick" aria-label="Walk or sprint"><span></span></button>
+        <div id="turn">
           <button data-key="a"><i data-lucide="chevron-left"></i></button
           ><button data-key="d"><i data-lucide="chevron-right"></i></button>
         </div>
         <div>
-          <button data-key="f"><i data-lucide="bike"></i></button
-          ><button data-key="s"><i data-lucide="chevrons-down"></i></button
-          ><button data-key="w"><i data-lucide="chevrons-up"></i></button>
+          <button data-key="f" aria-label="Enter or exit vehicle">
+            <i data-lucide="bike"></i></button
+          ><button data-key=" " aria-label="Jump" id="jump">
+            <i data-lucide="arrow-up"></i></button
+          ><button data-key="s" aria-label="Brake or reverse">
+            <i data-lucide="chevrons-down"></i></button
+          ><button data-key="w" aria-label="Accelerate">
+            <i data-lucide="chevrons-up"></i>
+          </button>
         </div>
       </div>
     </div>

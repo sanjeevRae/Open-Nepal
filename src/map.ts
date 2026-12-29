@@ -13,6 +13,8 @@ export type Link = {
 export class MapView {
   links: Link[] = [];
   routes: Routes;
+  ring: Link[] = [];
+  main: Link[] = [];
   atlas = document.createElement("canvas");
   constructor(paths: Path[]) {
     const c = this.atlas.getContext("2d")!;
@@ -54,13 +56,14 @@ export class MapView {
       c.stroke();
     }
     this.routes = new Routes(this.links);
+    this.ring = this.links.filter((l) => l.w === 16);
+    this.main = this.links.filter((l) => l.w >= 7);
   }
-  near(p: V, ring = false) {
+  near(p: V, ring = false, major = false) {
     let best = Infinity,
       t = 0,
       link = this.links[0];
-    for (let l of this.links) {
-      if (ring && l.w !== 16) continue;
+    for (let l of ring ? this.ring : major ? this.main : this.links) {
       let dx = l.X - l.x,
         dz = l.Z - l.z,
         u = Math.max(
@@ -90,6 +93,8 @@ export class MapView {
     target: V,
     big = false,
     bike?: V,
+    guided = true,
+    trail?: V[],
   ) {
     const n = big ? 880 : 440;
     if (el.width !== n) el.width = el.height = n;
@@ -101,7 +106,9 @@ export class MapView {
     c.rotate(-dir);
     if (!big) c.translate(-p.x * s, -p.z * s);
     c.drawImage(this.atlas, -5500 * s, -5500 * s, 11000 * s, 11000 * s);
-    const path = this.routes.route(p, target, (t) => this.near(t));
+    const path =
+      trail ??
+      (guided ? this.routes.route(p, target, (t) => this.near(t)) : []);
     c.beginPath();
     c.moveTo(p.x * s, p.z * s);
     for (let node of path) c.lineTo(node.x * s, node.z * s);
@@ -153,7 +160,7 @@ export class MapView {
       c.restore();
     }
     if (bike) point((bike.x - p.x) * s, (bike.z - p.z) * s, 13, "#ee4343");
-    point(dx * k, dz * k, 17, "#ffbf2c");
+    if (guided) point(dx * k, dz * k, 17, "#ffbf2c");
     c.rotate(dir);
     c.beginPath();
     c.moveTo(0, -30);

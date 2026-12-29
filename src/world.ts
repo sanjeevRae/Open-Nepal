@@ -1,3 +1,11 @@
+import {
+  boudhaDistance,
+  heritage,
+  monumentHit,
+  specialBuilding,
+  elevation,
+  radius,
+} from "./heritage";
 import * as T from "three";
 import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
 import { road, texture, facades } from "./material";
@@ -21,6 +29,11 @@ export async function data(k: string) {
 const base = new T.MeshLambertMaterial({
   vertexColors: true,
   side: T.DoubleSide,
+});
+const cobbles = new T.MeshLambertMaterial({
+  map: texture("stone", 1.38),
+  side: T.DoubleSide,
+  vertexColors: true,
 });
 class Faces {
   p: number[] = [];
@@ -73,7 +86,7 @@ export function contains(a: number[], x: number, z: number) {
 type Block = { a: number[]; x: number; z: number; X: number; Z: number };
 function tile(
   k: string,
-  [roads, houses, rivers, parks]: Path[][],
+  [roads, houses, rivers, parks, attributes]: Path[][],
   full: boolean,
 ) {
   const [ii, jj] = k.split("_").map(Number),
@@ -82,12 +95,18 @@ function tile(
     top = new Faces(),
     front = new Faces(),
     asphalt = new Faces(),
+    lanes = new Faces(),
     props = new G(),
     blocks: Block[] = [];
   // The same OSM junction can be described by several road segments.
   // Keep roadside trees off the paved strips, including neighbouring lanes.
   function avoidTree(px: number, pz: number) {
-    if (Math.hypot(px - 2551.44, pz + 1758.98) < 19) return true;
+    if (
+      boudhaDistance(px, pz) < 52 ||
+      elevation(px, pz) > 0 ||
+      Math.hypot(px - 2551.44, pz + 1758.98) < 19
+    )
+      return true;
     return roads.some(([w, a, b, c, d]) => {
       const dx = c - a,
         dz = d - b,
@@ -137,8 +156,36 @@ function tile(
       strip(0, w, -0.025, "#528995", top, -3, len + 3);
       continue;
     }
-    strip(0, w, 0.002, "white", asphalt, -w * 0.12, len + w * 0.12);
+    strip(
+      0,
+      w,
+      0.002,
+      "white",
+      w < 5 ? lanes : asphalt,
+      -w * 0.12,
+      len + w * 0.12,
+    );
     if (!full) continue;
+    if (w >= 8 && len > 18) {
+      for (const side of [-1, 1]) {
+        strip(side * (w / 2 - 0.21), 0.27, 0.012, "#665f58");
+        strip(side * (w / 2 + 1), 1.94, -0.027, "#d9ccbf", lanes);
+      }
+      // Crosswalks just before selected major intersections
+      if (
+        len > 27 &&
+        roads.some(
+          ([v, m, n, o, q]) =>
+            v >= 7 &&
+            ((a === m && b === n) || (a === o && b === q)) &&
+            Math.abs(ux * (q - n) - uz * (o - m)) > 8,
+        )
+      ) {
+        for (let u = -w / 2 + 0.92; u < w / 2 - 0.4; u += 0.92)
+          strip(u, 0.45, 0.032, "#eadfc8", top, 8, 10.6);
+        strip(0, w - 1.5, 0.033, "#e4dbc6", top, 11.7, 11.96);
+      }
+    }
     if (w >= 7) {
       for (let s of [-1, 1]) {
         strip(s * (w / 2 - 0.48), 0.134, 0.024, "#f3ecce");
@@ -163,7 +210,7 @@ function tile(
     }
   }
   for (let [j, arr] of [parks, houses].entries())
-    for (let poly of arr) {
+    for (let [index, poly] of arr.entries()) {
       let a = poly.map((v) => v / 2),
         pts: T.Vector2[] = [];
       for (let i = 0; i < a.length; i += 2)
@@ -171,6 +218,13 @@ function tile(
       let bb = new T.Box2().setFromPoints(pts),
         x = (bb.min.x + bb.max.x) / 2,
         z = (bb.min.y + bb.max.y) / 2;
+      if (
+        j &&
+        (boudhaDistance(x, z) < 48 ||
+          specialBuilding(x, z) ||
+          radius(x, z) < 115)
+      )
+        continue;
       if (j && Math.hypot(x - 2551.44, z + 1758.98) < 9) continue;
       if (!j && full) {
         for (let i = 0; i < 6; i++) {
@@ -179,7 +233,19 @@ function tile(
           if (!avoidTree(px, pz) && contains(a, px, pz)) tree(props, px, pz, r);
         }
       }
-      const stories = j ? 2 + Math.floor(r() * 3.35) : 0,
+      // Stable design per building, with OSM floor, use and roof tags when present.
+      const tag = j ? Number(attributes?.[index] ?? 0) : 0;
+      const style = Math.abs(
+        Math.imul(Math.round(x * 11), 73856093) ^
+          Math.imul(Math.round(z * 7), 19349663),
+      );
+      const use = (tag >> 5) & 3;
+      const home = use ? use === 1 : style % 5 < 3;
+      const pitched =
+        tag >> 7 === 1 || (!(tag >> 7) && home && style % 5 === 0);
+      const stories = j
+          ? tag & 31 || 1 + (style % 4) + Number(style % 7 === 0)
+          : 0,
         h = j ? stories * 3.08 : -0.055;
       const col = [
         "#ee9b72",
@@ -190,8 +256,8 @@ function tile(
         "#eeba87",
         "#c5b3a6",
         "#f5eded",
-      ][Math.floor(r() * 8)];
-      const u0 = (Math.abs(Math.round(x * 11 + z * 7)) % 19) * 256 + 1;
+      ][style % 8];
+      const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
       top.add(
@@ -201,11 +267,67 @@ function tile(
         idx,
       );
       if (!j) continue;
+      if (full && pitched && pts.length <= 7 && contains(a, x, z)) {
+        const peak = [x, h + Math.min(3.3, (bb.max.x - bb.min.x) * 0.25), z];
+        for (let k = 0; k < pts.length; k++) {
+          const start = pts[k],
+            end = pts[(k + 1) % pts.length];
+          top.add(
+            [[start.x, h, start.y], [end.x, h, end.y], peak],
+            ["#784739", "#86402b", "#5a5952"][style % 3],
+            [],
+            [0, 1, 2],
+          );
+        }
+      }
       blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
+      const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
       for (let i = 0; i < pts.length; i++) {
         let p = pts[i],
           u = pts[(i + 1) % pts.length],
           n = Math.max(1, Math.round(p.distanceTo(u) / 3.7));
+        const len = p.distanceTo(u);
+        if (full && len > 4.5) {
+          // Slabs, projecting fabric shades and railings follow the actual wall.
+          const dx = (u.x - p.x) / len,
+            dz = (u.y - p.y) / len;
+          const pt = (t: number, y: number, offset: number) => [
+            p.x + t * dx - sign * dz * offset,
+            y,
+            p.y + t * dz + sign * dx * offset,
+          ];
+          const band = (
+            from: number,
+            to: number,
+            y: number,
+            y2: number,
+            offset: number,
+            end: number,
+            color: string,
+          ) =>
+            top.add(
+              [
+                pt(from, y, offset),
+                pt(to, y, offset),
+                pt(to, y2, end),
+                pt(from, y2, end),
+              ],
+              color,
+            );
+          band(0, len, h - 0.18, h, 0.025, 0.025, "#6e584a");
+          if (!home && (style + i) % 4 < 3) {
+            const color = ["#9d4338", "#386559", "#39546a"][(u0 + i) % 3];
+            band(0.23, len - 0.23, 2.97, 2.5, 0, 0.87, color);
+            band(0.23, len - 0.23, 2.5, 2.32, 0.87, 0.87, color);
+          }
+          if ((style + i) % 5 === 0 && len < 17) {
+            band(0.5, len - 0.5, 3.18, 3.18, 0, 0.84, "#b3a092");
+            band(0.5, len - 0.5, 3.18, 3.02, 0.84, 0.84, "#725849");
+            band(0.5, len - 0.5, 4, 4.06, 0.83, 0.83, "#362b28");
+            for (let k = 0.5; k < len - 0.45; k += 0.74)
+              band(k, k + 0.047, 3.14, 4, 0.83, 0.83, "#3a3132");
+          }
+        }
         front.add(
           [
             [p.x, -0.2, p.y],
@@ -214,13 +336,14 @@ function tile(
             [p.x, h, p.y],
           ],
           full
-            ? new T.Color(col).lerp(new T.Color("#ffffff"), 0.65).getStyle()
+            ? new T.Color(col).lerp(new T.Color("#ffffff"), 0.43).getStyle()
             : col,
           [u0, 0, u0 + n, 0, u0 + n, stories, u0, stories],
         );
       }
     }
   asphalt.build(mesh, road);
+  lanes.build(mesh, cobbles);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
   if (props.children.length) mesh.add(bake(props));
@@ -238,10 +361,14 @@ export const places: [string, number, number][] = [
   ["Balkhu", -2380, 1790],
   ["Kalanki", -3804, 340],
   ["Thamel", -850, -1600],
-  ["Patan Durbar Square", 480, 3020],
-  ["Dharahara", -780, 0],
+  ["Patan Durbar Square", 490, 2923],
+  ["Dharahara", -771, -60],
   ["Ratna Park", -500, -720],
   ["Baneshwor", 1950, 1240],
+  ["Boudha", 4142, -2376],
+  ["Basantapur", -1401, -443],
+  ["Swayambhunath", -2919, -1654],
+  ["Northern Ashok Stupa", 747, 2533],
 ];
 export function environment(scene: T.Scene) {
   scene.background = new T.Color("#a9d8f6");
@@ -360,20 +487,7 @@ export function environment(scene: T.Scene) {
   let shrine = courtyard(scene);
   const { root: start, glow } = district();
   scene.add(start);
-  let hill = group(scene, -2918, 0, -1650);
-  ball(hill, "#55793b", 0, -16, 0, 295, 187, 295);
-  stupa(group(hill, 0, 76, 0)).scale.setScalar(2.26);
-  bake(hill);
-  let square = group(scene, 477, 0, 3024);
-  for (let x of [-28, 0, 28]) pagoda(group(square, x, 0, 0));
-  bake(square);
-  let tower = group(scene, -798, 0, -67);
-  cyl(tower, "#fff6de", 0, 32, 0, 7, 64, 0.62, 32);
-  for (let i = 1; i <= 12; i++)
-    cyl(tower, "#c6b59a", 0, i * 5.3, 0, 7.25 - i * 0.201, 0.4, 1, 32);
-  cyl(tower, "white", 0, 65, 0, 6, 3);
-  cyl(tower, "#ffb325", 0, 70, 0, 5, 8, 0.04);
-  bake(tower);
+  const sites = heritage(scene);
   return (p: V, heading: number, mode: number, mounted: boolean) => {
     if (active !== mode) {
       glow.opacity = [0.32, 0.03, 1][mode];
@@ -409,10 +523,9 @@ export function environment(scene: T.Scene) {
       Math.floor(p.z / 60) * 60,
     );
     sun.target.position.copy(p);
-    sun.position.copy(sunDir.value).add(p);
-    hill.visible = hill.position.distanceTo(p) < 510;
-    tower.visible = tower.position.distanceTo(p) < 395;
-    square.visible = square.position.distanceTo(p) < 395;
+    sun.target.position.y = elevation(p.x, p.z);
+    sun.position.copy(sunDir.value).add(sun.target.position);
+    sites(p);
     shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
   };
@@ -485,19 +598,37 @@ export class World {
       break;
     }
   }
-  blocked(x: number, z: number) {
+  blocked(x: number, z: number, clearance = 0) {
     let q = along(x, z);
-    if (q.z < 27 && q.z > -181 && Math.abs(q.x) > 11.8 && Math.abs(q.x) < 23.5)
-      return true;
+    // The approach to the market has a cart, pole and tree line on the pavement.
+    const side = Math.abs(q.x);
+    if (side > 7 && side < 12 && q.z > -199 && q.z < 25) {
+      const i = Math.round((-q.z - 7) / 27);
+      const dz = q.z + i * 27 + 7;
+      if (
+        Math.hypot(side - 8.65, dz) < 0.14 + clearance ||
+        (!(q.x > 0 && i === 1) &&
+          Math.hypot(side - 9.9, dz - 2) < 0.26 + clearance) ||
+        (Math.abs(q.x + 9.57) < 0.49 + clearance &&
+          Math.min(Math.abs(q.z + 33), Math.abs(q.z + 86)) < 1.16 + clearance)
+      )
+        return true;
+    }
     if (
-      Math.hypot(x + 798, z + 67) < 7 ||
-      (Math.abs(z - 3024) < 5 &&
-        Math.abs(x - 477) < 33 &&
-        Math.abs(x - 477 - Math.round((x - 477) / 28) * 28) < 5)
-    )
+      q.z < 27 &&
+      q.z > -181 &&
+      Math.abs(q.x) > 11.8 &&
+      Math.abs(q.x) < 23.5
+    ) {
+      if (q.x > 0 && q.z < -8 && q.z > -54)
+        return Math.hypot(q.x - 20, q.z + 34) < 7.5;
+      if (q.x < 0 && q.z < -43 && q.z > -76)
+        return Math.abs(q.x + 16) < 5 && Math.abs(q.z + 59) < 5;
       return true;
+    }
+    if (monumentHit(x, z)) return true;
     if (Math.hypot(x - 2551.44, z + 1758.98) < 8.1) return true;
-    if (Math.hypot(x + 2918, z + 1650) < 142) return true;
+
     for (let { blocks, full } of this.loaded.values())
       if (full)
         for (let b of blocks)

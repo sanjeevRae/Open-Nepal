@@ -1,4 +1,4 @@
-import { facadeMap, lime, goldLeaf, paving, stone } from "./material";
+import { homes, facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
   painted,
@@ -119,7 +119,7 @@ const brickwork = new T.MeshLambertMaterial({
     }
   }),
 });
-function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
+export function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
   let n = Math.floor(new V(...a).distanceTo(new V(...b)) / size);
   function point(i: number) {
     let p = new V(...a).lerp(new V(...b), i / n);
@@ -147,7 +147,7 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
     m.rotation.z = Math.atan2(r.y - l.y, size);
   }
 }
-export function stupa(g: T.Object3D) {
+export function stupa(g: T.Object3D, streams = 8) {
   let t = group(g);
   for (let i = 0; i < 4; i++)
     cyl(t, lime, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
@@ -215,11 +215,15 @@ export function stupa(g: T.Object3D) {
   }
   cyl(t, gold, 0, 18.5, 0, 1.53, 0.66, 0.2, 24);
   cyl(t, gold, 0, 19.42, 0, 0.31, 2, 0);
-  for (let i = 0; i < 8; i++)
+  for (let i = 0; i < streams; i++)
     flags(
       t,
       [0, 17, 0],
-      [Math.cos((i * pi) / 4) * 12, 2, Math.sin((i * pi) / 4) * 12],
+      [
+        Math.cos((i * pi * 2) / streams) * (streams > 8 ? 17 : 12),
+        2,
+        Math.sin((i * pi * 2) / streams) * (streams > 8 ? 17 : 12),
+      ],
       0.37,
     );
   return t;
@@ -279,6 +283,11 @@ export const storefront = new T.MeshLambertMaterial({
   emissiveMap: facadeMap,
   emissive: 0x696058,
 });
+const altFront = new T.MeshLambertMaterial({
+  map: homes,
+  emissiveMap: homes,
+  emissive: 0x595148,
+});
 const faces = Array.from({ length: 16 }, (_, i) => {
   const b = new T.PlaneGeometry();
   const uv = b.getAttribute("uv");
@@ -299,7 +308,7 @@ function frontage(
   w: number,
   h: number,
 ) {
-  const m = new T.Mesh(faces[i], storefront);
+  const m = new T.Mesh(faces[i % 16], i >= 16 ? altFront : storefront);
   m.position.set(x, y, z);
   m.scale.set(w, h, 1);
   g.add(m);
@@ -357,7 +366,10 @@ export function district() {
       );
       box(wall, "#413a3b", 0, 1.44, 0, 10.98, 2.74, 0.16);
       for (let j = -1; j <= 1; j++) {
-        const id = (i * 3 + 32 + j + side + 2) % 8;
+        const id =
+          (i + j + side) % 3 === 0
+            ? 16 + ((i * 7 + j + 25) % 8)
+            : (i * 3 + 32 + j + side + 2) % 8;
         frontage(wall, id, j * 3.61, 1.453, 0.105, 3.57, 2.67);
         box(wall, "#41271d", j * 3.61 - 1.8, 1.4, 0.19, 0.147, 2.67, 0.26);
         box(wall, "#665143", j * 3.61, 0.17, 0.24, 3.58, 0.16, 0.52);

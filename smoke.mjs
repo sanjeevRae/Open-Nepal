@@ -12,6 +12,7 @@ try {
   });
   const errors = [];
   function trackErrors(page) {
+    page.setDefaultTimeout(65000);
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("response", (r) => {
       if (r.status() >= 400) errors.push(r.url() + " " + r.status());
@@ -53,6 +54,12 @@ try {
     () => Number(document.getElementById("value").textContent) > 6,
   );
   await page.keyboard.up("w");
+  await page.locator("#journal").click();
+  await page.locator("dialog button").filter({ hasText: "Boudha ·" }).click();
+  await page.waitForFunction(
+    () => document.getElementById("place").textContent === "Boudha",
+  );
+  await capture("boudha-live");
   await page.close();
   page = await browser.newPage({
     ...devices["Pixel 5"],
@@ -103,6 +110,10 @@ try {
   await page.locator("#radar").click();
   await page.getByText("Back to Swayambhu").click();
   await capture("return");
+  await page.locator('[data-key="f"]').tap();
+  await page.locator("#stick").waitFor({ state: "visible" });
+  await page.locator("#jump").tap();
+  await capture("walk-phone");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

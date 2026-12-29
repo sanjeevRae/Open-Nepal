@@ -199,3 +199,17 @@ export function flock(scene: T.Scene) {
     });
   };
 }
+
+export function satchel(parent: T.Object3D) {
+  const g = group(parent);
+  box(g, "#633522", 0, 0.194, 0, 0.492, 0.372, 0.214, true);
+  box(g, "#aa6234", 0, 0.258, 0.103, 0.503, 0.214, 0.052, true);
+  for (const side of [-1, 1]) {
+    box(g, "#512617", side * 0.144, 0.193, 0.14, 0.043, 0.336, 0.019);
+    box(g, "#dfad58", side * 0.144, 0.167, 0.153, 0.069, 0.051, 0.026);
+    rod(g, "#593621", [side * 0.1, 0.37, 0], [side * 0.1, 0.45, 0], 0.016);
+  }
+  rod(g, "#593621", [-0.1, 0.45, 0], [0.1, 0.45, 0], 0.016);
+  bake(g);
+  return g;
+}

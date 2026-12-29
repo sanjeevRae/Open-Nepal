@@ -297,6 +297,44 @@ export function bike() {
       l.rotation.z = (pi * j * 2) / 7;
       box(l, dark, 0, 0.11, 0, 0.037, 0.2, 0.082);
     }
+    for (let i = 0; i < 48; i++) {
+      const tread = group(wheel);
+      tread.rotation.z = (i * pi) / 24;
+      box(
+        tread,
+        "#1c1c20",
+        0,
+        0.344,
+        0,
+        0.018,
+        0.009,
+        z > 0 ? 0.152 : 0.093,
+      ).rotation.y = i % 2 ? 0.32 : -0.32;
+    }
+    for (const s of [-1, 1]) {
+      const brake = group(wheel, 0, 0, s * 0.074);
+      put(
+        brake,
+        geo("brakeDisk", () => new T.RingGeometry(0.094, 0.147, 28)),
+        steel,
+        0,
+        0,
+        0,
+      ).rotation.y = s < 0 ? pi : 0;
+      for (let i = 0; i < 10; i++) {
+        const a = (i * pi) / 5;
+        box(
+          brake,
+          black,
+          0.124 * Math.sin(a),
+          0.124 * Math.cos(a),
+          s * 0.001,
+          0.011,
+          0.011,
+          0.002,
+        );
+      }
+    }
     cyl(wheel, steel, 0, 0, 0, 0.102, 0.14, 1, 20).rotation.x = pi / 2;
   }
   for (let i of [-1, 1]) {
@@ -312,6 +350,38 @@ export function bike() {
     ball(g, "#96bbcc", i * 0.46, 1.318, -0.54, 0.162, 0.08, 0.024);
     box(g, "!#ff9413", i * 0.219, 0.754, 0.897, 0.092, 0.048, 0.075, true);
     rod(g, steel, [i * 0.115, 0.33, 0.05], [i * 0.325, 0.33, 0.05], 0.027);
+  }
+  for (const s of [-1, 1]) {
+    const a = new V(s * 0.151, 0.345, 0.734),
+      b = new V(s * 0.163, 0.739, 0.52);
+    let prev = a;
+    for (let j = 0; j <= 52; j++) {
+      const curr = a.clone().lerp(b, j / 52);
+      curr.x += Math.sin((pi * j) / 3.25) * 0.038;
+      curr.z += Math.cos((pi * j) / 3.25) * 0.037;
+      rod(g, "#e6a82e", prev.toArray(), curr.toArray(), 0.008, 1, 5);
+      prev = curr;
+    }
+    for (let j = 0; j < 7; j++)
+      box(g, steel, s * 0.174, 0.505 + j * 0.031, -0.17, 0.123, 0.011, 0.29);
+    cyl(g, steel, s * 0.41, 1.054, -0.43, 0.031, 0.15).rotation.z = pi / 2;
+  }
+  for (const z of [-0.81, 0.81]) {
+    const cover = group(g, 0, 0.344, z);
+    for (let i = -5; i <= 5; i++) {
+      const t = group(cover);
+      t.rotation.x = i * 0.142;
+      box(
+        t,
+        z > 0 ? dark : red,
+        0,
+        0.385,
+        0,
+        z > 0 ? 0.248 : 0.182,
+        0.027,
+        0.063,
+      );
+    }
   }
   box(g, dark, 0, 0.477, -0.089, 0.4, 0.49, 0.69, true);
   ball(g, red, 0, 0.84, -0.31, 0.55, 0.5, 0.75);
@@ -342,9 +412,192 @@ export function bike() {
     bake(w);
   }
   bake(g);
+  const stop = put(
+    g,
+    geo("b", () => new T.BoxGeometry()),
+    new T.MeshBasicMaterial({ color: 0xa30908 }),
+    0,
+    0.823,
+    0.946,
+    0.34,
+    0.073,
+    0.018,
+  );
+  g.userData.stop = stop.material;
   g.add(...wheels);
   g.userData.wheels = wheels;
   return g;
+}
+// Ring profiles give the head a chin, jaw, cheekbones, eye sockets and nose.
+// The four face textures share a single material and texture.
+const skinAtlas = new T.TextureLoader().load("./faces.webp");
+skinAtlas.colorSpace = T.SRGBColorSpace;
+const skinMat = new T.MeshLambertMaterial({
+  map: skinAtlas,
+  side: T.DoubleSide,
+});
+function head(torso: G, index: number) {
+  const geoHead = geo("face" + index, () => {
+    const rows = [
+      // height, lateral radius, depth, centre, nose projection, texture height
+      [0.752, 0.049, 0.062, -0.046, 0, 0.987],
+      [0.777, 0.089, 0.096, -0.028, 0, 0.95],
+      [0.814, 0.113, 0.121, -0.014, 0.005, 0.785],
+      [0.836, 0.123, 0.126, -0.009, 0, 0.687],
+      [0.86, 0.132, 0.134, -0.004, 0.032, 0.55],
+      [0.884, 0.141, 0.14, 0, 0.022, 0.44],
+      [0.92, 0.143, 0.131, 0.002, 0.018, 0.278],
+      [0.949, 0.145, 0.145, 0.002, 0.009, 0.153],
+      [0.993, 0.143, 0.145, 0.008, 0, 0.012],
+      [1.055, 0.126, 0.129, 0.012, 0, 0.01],
+      [1.095, 0.028, 0.059, 0.023, 0, 0.01],
+    ];
+    const xyz: number[] = [],
+      uv: number[] = [],
+      ids: number[] = [];
+    for (const [i, [y, w, d, z, b, v]] of rows.entries())
+      for (let j = 0; j <= 28; j++) {
+        const a = (j / 14 - 1) * pi,
+          x = Math.sin(a);
+        const front = Math.cos(a);
+        xyz.push(w * x, y, z - d * front - b * Math.exp(-a * a * 17));
+        const u = T.MathUtils.clamp(0.5 - 0.56 * x, 0.015, 0.985);
+        uv.push(((index % 2) + u) / 2, (2 - Math.floor(index / 2) - v) / 2);
+        const k = i * 29 + j;
+        if (i && j) ids.push(k - 30, k - 1, k, k - 30, k, k - 29);
+      }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(ids);
+    g.computeVertexNormals();
+    return g;
+  });
+  put(torso, geoHead, skinMat, 0, 0, 0);
+  const hair = index === 2 ? "#41332d" : "#1d1516";
+  ball(torso, hair, 0, 1.035, 0.015, 0.322, 0.176, 0.343);
+  if (index !== 0) {
+    const sign = index === 1 ? 1 : -1;
+    ball(
+      torso,
+      hair,
+      0.027 * sign,
+      1.017,
+      -0.081,
+      0.266,
+      0.127,
+      0.178,
+    ).rotation.z = 0.26 * sign;
+    for (let i = 0; i < 6; i++) {
+      const x = 0.037 * i - 0.09;
+      ball(
+        torso,
+        index === 2 ? "#473b33" : "#251c1b",
+        x,
+        1.033 + x * 0.24 * sign,
+        -0.087 + x * x * 2,
+        0.081,
+        0.132,
+        0.182,
+      ).rotation.z = -0.35 * sign;
+    }
+  }
+  ball(torso, hair, 0, 0.953, 0.086, 0.266, 0.271, 0.204);
+  for (const side of [-1, 1]) {
+    ball(torso, hair, 0.133 * side, 0.952, 0.017, 0.052, 0.16, 0.143);
+    ball(torso, "#b86e48", side * 0.142, 0.89, 0.005, 0.046, 0.077, 0.048);
+  }
+}
+const fabric = new T.TextureLoader().load("./cloth.webp");
+fabric.colorSpace = T.SRGBColorSpace;
+const leather = new T.MeshPhongMaterial({
+  map: fabric,
+  shininess: 17,
+  specular: 0x3e3636,
+});
+const denim = new T.MeshLambertMaterial({ map: fabric });
+function outfit(g: G, shirt: string, legs: string, hero: boolean) {
+  const cloth = hero
+    ? leather
+    : new T.MeshLambertMaterial({
+        map: fabric,
+        color: new T.Color(shirt).multiplyScalar(2.4),
+      });
+  g.traverse((m) => {
+    if (!(m instanceof T.Mesh)) return;
+    const isPants = m.material === material(legs);
+    if (m.material !== material(shirt) && !(hero && isPants)) return;
+    m.material = isPants ? denim : cloth;
+    const geom = (m.geometry = m.geometry.clone());
+    const { uv, position: v } = geom.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      let u = uv.getX(i),
+        y = uv.getY(i);
+      if (geom.type === "LatheGeometry") {
+        // Project the two jacket panels independently onto the curved shoulders.
+        u = T.MathUtils.clamp(0.5 + v.getX(i) * 1.86, 0, 1);
+        y = v.getY(i) / 0.73;
+        if (hero && v.getZ(i) < 0) u += 1;
+      }
+      if (!hero) u = 1.0001 + u * 0.9998;
+      uv.setXY(
+        i,
+        Math.floor(u * 0.999) * 0.5 + 0.012 + 0.475 * (u > 1 ? u - 1 : u),
+        0.014 + 0.47 * y + (isPants || !hero ? 0 : 0.5),
+      );
+    }
+  });
+}
+function jacket(g: G, color: string) {
+  // Gathered hem, ribbing and folded fabric
+  const points = [
+    [0.201, 0.03],
+    [0.215, 0.092],
+    [0.233, 0.105],
+    [0.214, 0.121],
+    [0.226, 0.147],
+    [0.222, 0.181],
+    [0.201, 0.237],
+    [0.211, 0.253],
+    [0.208, 0.29],
+    [0.225, 0.372],
+    [0.242, 0.45],
+    [0.255, 0.532],
+    [0.267, 0.598],
+    [0.242, 0.647],
+    [0.172, 0.692],
+    [0.124, 0.71],
+  ];
+  const shape = geo("jacket", () => {
+    const m = new T.LatheGeometry(
+      points.map(([x, y]) => new T.Vector2(x, y)),
+      22,
+    );
+    const att = m.getAttribute("position");
+    for (let i = 0; i < att.count; i++)
+      att.setY(i, att.getY(i) + Math.sin(i * 0.414) * 0.009);
+    m.computeVertexNormals();
+    return m;
+  });
+  put(g, shape, color, 0, 0, 0, 1, 1, 0.741);
+  rod(g, "#4b3630", [0, 0.055, -0.163], [0, 0.362, -0.171], 0.007);
+  rod(g, "#4b3630", [0, 0.362, -0.171], [0, 0.637, -0.208], 0.007);
+  for (const s of [-1, 1]) {
+    rod(
+      g,
+      "#402829",
+      [s * 0.115, 0.18, -0.141],
+      [s * 0.188, 0.285, -0.09],
+      0.013,
+    );
+    rod(
+      g,
+      "#e3cda0",
+      [s * 0.09, 0.634, -0.185],
+      [s * 0.065, 0.44, -0.194],
+      0.006,
+    );
+  }
 }
 export function human(
   riding = false,
@@ -360,7 +613,7 @@ export function human(
     j = hero ? "#a01e24" : color,
     skin = ["#b97047", "#a45a3b", "#d79162", "#975939", "#ca8754"][style % 5];
   torso.rotation.x = riding ? -0.23 : 0;
-  cyl(torso, j, 0, 0.325, 0, 0.218, 0.586, 1.27, 16).scale.z = 0.167;
+  jacket(torso, j);
   ball(torso, j, 0, 0.62, 0, 0.571, 0.267, 0.365);
   cyl(torso, dark, 0, 0.042, 0, 0.23, 0.085).scale.z = 0.174;
   ball(torso, pants, 0, 0, 0, 0.453, 0.305, 0.34);
@@ -396,7 +649,7 @@ export function human(
     }
     cyl(torso, black, 0, 0.725, 0, 0.158, 0.092, 1.1);
     ball(torso, "#981323", 0, 0.638, 0.114, 0.46, 0.19, 0.246);
-    panel(torso, badge, 0, 0.397, 0.214, 0.339, 0.284).rotation.x = 0.04;
+    panel(torso, badge, 0, 0.42, 0.198, 0.298, 0.246).rotation.x = 0.04;
     if (riding) {
       ball(torso, "#181c25", 0, 0.946, -0.022, 0.409, 0.464, 0.452);
       ball(torso, "#334357", 0, 1, -0.025, 0.416, 0.351, 0.448);
@@ -407,28 +660,7 @@ export function human(
     }
   }
   if (!hero || !riding) {
-    ball(torso, skin, 0, 0.913, 0, 0.32, 0.412, 0.342);
-    ball(torso, black, 0, 1.015, 0.021, 0.345, 0.255, 0.36);
-    ball(torso, skin, 0, 0.89, -0.163, 0.056, 0.063, 0.054);
-    for (let i of [-1, 1])
-      ball(torso, black, i * 0.061, 0.94, -0.156, 0.028, 0.023, 0.02);
-    for (let i of [-1, 1]) {
-      ball(torso, skin, i * 0.157, 0.909, 0.003, 0.054, 0.087, 0.052);
-      rod(
-        torso,
-        dark,
-        [i * 0.033, 0.972, -0.167],
-        [i * 0.094, 0.977, -0.13],
-        0.007,
-      );
-    }
-    rod(
-      torso,
-      "#722b1f",
-      [-0.045, 0.838, -0.154],
-      [0.045, 0.838, -0.154],
-      0.009,
-    );
+    head(torso, hero ? 0 : [3, 1, 2][style % 3]);
     if (hero) {
       cyl(torso, "#8b2536", 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
       cyl(torso, white, 0, 1.094, 0, 0.172, 0.02);
@@ -475,10 +707,11 @@ export function human(
         );
     }
   }
+  const joints: G[] = [];
   let limbs: G[] = [];
   for (let i of [-1, 1]) {
     let arm = group(torso, i * 0.264, 0.595, 0),
-      leg = group(g, i * 0.129, 0.901, riding ? 0.138 : 0);
+      leg = group(g, i * 0.106, 0.901, riding ? 0.138 : 0);
     if (riding) {
       arm.rotation.x = 1.02;
       arm.rotation.z = i * 0.2;
@@ -496,21 +729,30 @@ export function human(
     ball(elbow, hero ? dark : skin, 0, -0.319, 0, 0.135, 0.16, 0.16);
     rod(leg, pants, [0, 0, 0], [0, -0.444, 0], 0.13, 0.78);
     let knee = group(leg, 0, -0.423, 0);
+    if (hero && !riding) joints.push(elbow, knee);
     knee.rotation.x = riding ? -1.74 : 0;
     ball(knee, pants, 0, 0, 0, 0.21, 0.211, 0.218);
     rod(knee, pants, [0, 0, 0], [0, -0.395, 0], 0.102, 0.72);
     box(knee, dark, 0, -0.39, -0.045, 0.17, 0.142, 0.298, true);
     box(knee, white, 0, -0.446, -0.045, 0.177, 0.038, 0.312, true);
   }
+  outfit(g, j, pants, hero);
   if (riding) bake(g);
   else {
-    limbs.forEach((a) => {
+    limbs.forEach((a, i) => {
+      const joint = joints[i];
+      if (joint) {
+        a.remove(joint);
+        bake(joint);
+      }
       bake(a);
+      if (joint) a.add(joint);
       g.attach(a);
     });
     bake(torso);
   }
-  return { g, limbs };
+  g.scale.set(0.9, 0.946, 0.94);
+  return { g, limbs, joints, torso };
 }
 export function vehicle(bus: boolean, color: string) {
   let g = new G(),
