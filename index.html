@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>Open Nepal — Kathmandu</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/index-C7HeiH1t.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C38wzJfg.css">
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <header>
+        <div id="brand">
+          <svg width="52" height="48" viewBox="0 0 52 48">
+            <path fill="#ec303b" d="M1 43 15 14 19 20 28 2 51 43Z" />
+            <path
+              fill="white"
+              d="M6 39 16 21 20 27 28 10 46 39 30 22 32 30 26 26 20 35 16 29Z"
+            /></svg
+          >OPEN&nbsp;<em>NEPAL</em>
+        </div>
+        <div id="location">
+          <i data-lucide="map-pin"></i><span id="place">Swayambhu</span><b>•</b>
+          <span id="roadName">Ring Road</span>
+        </div>
+      </header>
+      <nav>
+        <div id="cash">
+          <i data-lucide="wallet"></i>Rs. <span id="money">500</span>
+        </div>
+        <button id="audio" title="Sound (M)"></button
+        ><button id="camera" title="Camera (C)">
+          <i data-lucide="camera"></i></button
+        ><button id="pause" title="Pause (Esc)">
+          <i data-lucide="pause"></i>
+        </button>
+      </nav>
+      <button id="job">
+        <div class="badge" id="symbol"></div>
+        <div>
+          <strong id="title"></strong>
+          <div id="task"></div>
+        </div>
+        <i data-lucide="chevron-right"></i>
+      </button>
+      <div id="pin">
+        <div id="distance"></div>
+        <div class="diamond"><i data-lucide="map-pin"></i></div>
+        <div id="beam"></div>
+      </div>
+      <button id="radar" title="City map (Tab)">
+        <canvas id="mini"></canvas><i data-lucide="expand"></i>
+      </button>
+      <a
+        id="credit"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener"
+        >© OpenStreetMap contributors</a
+      >
+      <div id="speed">
+        <canvas id="dial" width="400" height="400"></canvas
+        ><strong id="value">0</strong><small>KM/H</small><b id="gear">N</b>
+      </div>
+      <div id="keys">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
+        <kbd>Space</kbd> Brake <kbd>F</kbd> <span id="ride">Get off</span
+        ><kbd>V</kbd> Vehicle
+      </div>
+      <div id="toast"></div>
+      <button id="action"></button>
+      <div id="touch">
+        <div>
+          <button data-key="a"><i data-lucide="chevron-left"></i></button
+          ><button data-key="d"><i data-lucide="chevron-right"></i></button>
+        </div>
+        <div>
+          <button data-key="f"><i data-lucide="bike"></i></button
+          ><button data-key="s"><i data-lucide="chevrons-down"></i></button
+          ><button data-key="w"><i data-lucide="chevrons-up"></i></button>
+        </div>
+      </div>
+    </div>
+    <dialog id="panel"><div id="content"></div></dialog>
+    <div id="loading">OPEN <em>NEPAL</em><small>Loading Kathmandu…</small></div>
+  </body>
+</html>
