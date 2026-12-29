@@ -2,5 +2,20 @@ Map database © OpenStreetMap contributors
 https://www.openstreetmap.org/copyright
 The adapted database (map/*.bin and src/sites.json in the source repository) is available under the Open Database License v1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
-Source, format and reproducible pipeline: https://github.com/sanjeevRae/Open-Nepal
-Derived from OpenStreetMap data distributed by osmnepaldata (Kathmandu and Lalitpur GeoJSON archives dated September 2023). Geometry simplified, clipped and projected. Heights, facades and game set pieces are illustrative.
+Input: Nepal extract distributed by Geofabrik https://download.geofabrik.de/asia/nepal.html
+SHA256 59c7ffd2fdc8438ef9c1c0cfe5f129e7e0094248bc8946fab86aa4e4a3ce3af6
+Coordinates converted to a local projection, clipped and simplified. Heights and levels used where present.
+index.bin, places.bin and all map bundles are gzip-compressed UTF-8 JSON.
+
+Elevation: derived from AWS Terrain Tiles / Skadi N27E085
+https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E085.hgt.gz
+SHA256 a0db33f173a26e557fdc9393637118989cea02faeebaab5d287cf6460b40a9dc
+Terrain data sources include SRTM (NASA/USGS). See https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Elevation is filtered and vertically compressed for gameplay.
+
+Asphalt 02, Poly Haven, CC0 https://polyhaven.com/a/asphalt_02
+1k diffuse, OpenGL normal and roughness maps. Other surface maps are procedural or original generated artwork.
+No Street View, Google Maps, Google Earth or third-party game imagery is included in this database.
+
+Core city heritage sites, streets and matched building attributes use adapted OpenStreetMap data distributed by osmnepaldata (Kathmandu and Lalitpur GeoJSON archives dated September 2023). Geometry simplified, clipped and projected. Heights, facades and game set pieces are illustrative.
+Source, format and pipeline https://github.com/sanjeevRae/Open-Nepal
