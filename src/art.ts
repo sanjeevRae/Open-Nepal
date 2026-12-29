@@ -553,27 +553,80 @@ export function bike(paint = finish) {
   return g;
 }
 // Ring profiles give the head a chin, jaw, cheekbones, eye sockets and nose.
-// The four face textures share a single material and texture.
-const skinAtlas = new T.TextureLoader().load("./faces.webp");
+// Shared diffuse atlas. Animate the lips and lids on the face mesh, with the lower
+// jaw displacement driven by measured speech energy in the conversation camera.
+const skinAtlas = new T.TextureLoader().load("./neighbors.webp");
 skinAtlas.colorSpace = T.SRGBColorSpace;
-const skinMat = new T.MeshPhongMaterial({
-  shininess: 11,
-  specular: 0x26201d,
-  map: skinAtlas,
-  side: T.DoubleSide,
+export const topi = new T.MeshLambertMaterial({
+  color: localStorage.getItem("topi") || "#8b2536",
 });
+topi.userData.mirror = true;
+function faceMaterial(index: number) {
+  const mat = new T.MeshPhongMaterial({
+    map: skinAtlas,
+    shininess: 12,
+    specular: 0x201713,
+    side: T.DoubleSide,
+  });
+  const mood = new T.Vector3();
+  mat.userData.mood = mood;
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.mood = { value: mood };
+    s.uniforms.cell = {
+      value: new T.Vector2(index % 4, 2 - Math.floor(index / 4)),
+    };
+    s.uniforms.lipLine = {
+      value: [
+        0.733, 0.724, 0.73, 0.772, 0.762, 0.677, 0.727, 0.76, 0.75, 0.757, 0.75,
+        0.746,
+      ][index],
+    };
+    s.vertexShader =
+      "uniform vec3 mood;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+     #include <begin_vertex>
+     transformed.y-=.012*mood.x*(1.-smoothstep(.038,.098,position.y));
+   `,
+      );
+    s.fragmentShader =
+      "uniform vec3 mood;uniform vec2 cell;uniform float lipLine;\n" +
+      s.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+     vec2 grid=vec2(4.,3.);
+     vec2 uv=vMapUv*grid-cell;
+     float x=uv.x-.5,y=1.-uv.y;
+     float eye=smoothstep(.065,.15,abs(x))*(1.-smoothstep(.34,.44,abs(x)));
+     float lid=1.-smoothstep(.028,.115,abs(y-.234));
+     uv.y+=eye*lid*mood.y*.105;
+     float shape=max(0.,1.-x*x*23.);
+     float line=y-lipLine+.035*mood.z*smoothstep(.05,.24,abs(x))*(1.-smoothstep(.22,.37,abs(x)));
+     float openWidth=.023*mood.x*shape;
+     uv.y+=(sign(line)*openWidth+line-(y-lipLine))*(1.-smoothstep(.04,.17,abs(line)));
+     vec4 texel=texture2D(map,(clamp(uv,.012,.988)+cell)/grid);
+     float mouth=1.-smoothstep(.0,.007,abs(line)-openWidth);
+     texel.rgb=mix(texel.rgb,vec3(.047,.009,.008),mouth*shape*min(1.,mood.x*4.));
+     texel.rgb*=1.-.44*eye*mood.y*(1.-smoothstep(.001,.007,abs(y-.244)));
+     diffuseColor*=texel;
+   `,
+      );
+  };
+  return mat;
+}
 function head(torso: G, index: number) {
   const geoHead = geo("face" + index, () => {
     const rows = [
       // height, lateral radius, depth, centre, nose projection, texture height
       [0.752, 0.049, 0.062, -0.046, 0, 0.987],
       [0.777, 0.089, 0.096, -0.028, 0, 0.95],
-      [0.814, 0.113, 0.121, -0.014, 0.005, 0.785],
+      [0.814, 0.113, 0.121, -0.014, 0.005, 0.765],
       [0.836, 0.123, 0.126, -0.009, 0, 0.687],
       [0.86, 0.132, 0.134, -0.004, 0.032, 0.55],
       [0.884, 0.141, 0.14, 0, 0.022, 0.44],
-      [0.92, 0.143, 0.131, 0.002, 0.018, 0.278],
-      [0.949, 0.145, 0.145, 0.002, 0.009, 0.153],
+      [0.92, 0.143, 0.131, 0.002, 0.011, 0.237],
+      [0.949, 0.145, 0.145, 0.002, 0.009, 0.116],
       [0.993, 0.143, 0.145, 0.008, 0, 0.012],
       [1.055, 0.126, 0.129, 0.012, 0, 0.01],
       [1.095, 0.028, 0.059, 0.023, 0, 0.01],
@@ -592,8 +645,8 @@ function head(torso: G, index: number) {
             ? x > 0
               ? 0.015
               : 0.985
-            : T.MathUtils.clamp(0.5 - 0.56 * x, 0.015, 0.985);
-        uv.push(((index % 2) + u) / 2, (2 - Math.floor(index / 2) - v) / 2);
+            : T.MathUtils.clamp(0.5 - 0.592 * x, 0.015, 0.985);
+        uv.push(((index % 4) + u) / 4, (3 - Math.floor(index / 4) - v) / 3);
         const k = i * 29 + j;
         if (i && j) ids.push(k - 30, k - 1, k, k - 30, k, k - 29);
       }
@@ -604,11 +657,25 @@ function head(torso: G, index: number) {
     g.computeVertexNormals();
     return g;
   });
-  put(torso, geoHead, skinMat, 0, 0, 0);
-  const hair = index === 2 ? "#41332d" : "#1d1516";
+  const skinMat = faceMaterial(index);
+  put(
+    torso,
+    geoHead,
+    skinMat,
+    0,
+    0,
+    0,
+    index === 5 || index === 8 ? 1.05 : index === 4 ? 0.94 : 1,
+  );
+  torso.userData.mood = skinMat.userData.mood;
+  const hair = [3, 8].includes(index)
+    ? "#56504d"
+    : index === 4
+      ? "#3e251f"
+      : "#1d1516";
   ball(torso, hair, 0, 1.035, 0.015, 0.322, 0.176, 0.343);
-  if (index !== 0) {
-    const sign = index === 1 ? 1 : -1;
+  if (![0, 3, 7, 8, 11].includes(index)) {
+    const sign = index % 2 === 1 ? 1 : -1;
     ball(
       torso,
       hair,
@@ -623,7 +690,7 @@ function head(torso: G, index: number) {
       const x = 0.028 * i - 0.094;
       ball(
         torso,
-        index === 2 ? "#473b33" : "#251c1b",
+        hair,
         x,
         1.039 + x * 0.29 * sign + Math.sin(i * 3.5) * 0.004,
         -0.087 + x * x * 2,
@@ -634,7 +701,7 @@ function head(torso: G, index: number) {
     }
   }
   ball(torso, hair, 0, 0.939, 0.087, 0.298, 0.282, 0.211);
-  if (index === 2) {
+  if (index === 3 || index === 7) {
     for (const s of [-1, 1]) {
       const lens = put(
         torso,
@@ -766,6 +833,7 @@ export function human(
   color = "#f5b436",
   style = 0,
   articulate = true,
+  faceIndex = hero ? 0 : 1 + (style % 11),
 ) {
   let g = new G(),
     torso = group(g, 0, riding ? 0.88 : 0.92, riding ? 0.125 : 0),
@@ -801,7 +869,8 @@ export function human(
   }
   cyl(torso, dark, 0, 0.042, 0, 0.23, 0.085).scale.z = 0.174;
   ball(torso, pants, 0, 0, 0, 0.453, 0.305, 0.34);
-  cyl(torso, skin, 0, 0.745, 0, 0.091, 0.21);
+  cyl(torso, "#714436", 0, 0.743, 0.015, 0.084, 0.205, 0.9);
+  ball(torso, "#6c4030", 0, 0.738, 0.004, 0.176, 0.129, 0.163);
   if (hero) {
     for (let sign of [-1, 1]) {
       rod(
@@ -843,24 +912,39 @@ export function human(
       box(torso, white, 0, 0.947, 0.211, 0.115, 0.048, 0.012, true);
     }
   }
+  const skull = new G();
+  const woman = [2, 4, 6, 8, 10].includes(faceIndex);
   if (!hero || !riding) {
-    head(torso, hero ? 0 : [3, 1, 2][style % 3]);
+    head(skull, faceIndex);
     if (hero) {
-      cyl(torso, "#8b2536", 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
-      cyl(torso, white, 0, 1.094, 0, 0.172, 0.02);
+      cyl(skull, topi, 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
+      cyl(skull, white, 0, 1.094, 0, 0.172, 0.02);
     }
   }
   if (!hero && !riding) {
     const trim = style % 2 ? "#edcb7e" : "#742532";
-    if (style % 3 === 1) {
+    if (woman) {
       // Long tunic, scarf, bun and earrings
       cyl(torso, j, 0, -0.105, 0, 0.303, 0.52, 0.71).scale.z = 0.233;
       cyl(torso, trim, 0, -0.348, 0, 0.306, 0.03).scale.z = 0.233;
-      ball(torso, black, 0, 0.942, 0.15, 0.29, 0.284, 0.19);
-      ball(torso, black, 0, 0.839, 0.196, 0.16, 0.156, 0.167);
-      cyl(torso, trim, 0, 0.69, 0, 0.183, 0.097, 1.16).scale.z = 0.177;
+      ball(skull, black, 0, 0.942, 0.15, 0.29, 0.284, 0.19);
+      ball(skull, black, 0, 0.839, 0.196, 0.16, 0.156, 0.167);
+      for (let i = 0; i < 3; i++) {
+        const fold = put(
+          torso,
+          geo("scarfFold", () => new T.TorusGeometry(1, 0.21, 6, 18)),
+          trim,
+          0,
+          0.675 + 0.027 * i,
+          0,
+          0.151 - i * 0.012,
+          0.148 - i * 0.01,
+          0.136,
+        );
+        fold.rotation.set(pi / 2 + 0.24 - i * 0.046, 0.078 * (i - 1), 0.04);
+      }
       for (const s of [-1, 1]) {
-        ball(torso, "#ffc868", s * 0.168, 0.863, -0.016, 0.034, 0.055, 0.034);
+        ball(skull, "#ffc868", s * 0.168, 0.863, -0.016, 0.034, 0.055, 0.034);
         rod(
           torso,
           trim,
@@ -869,11 +953,11 @@ export function human(
           0.045,
         );
       }
-    } else if (style % 3 === 2) {
+    } else if ([3, 7].includes(faceIndex)) {
       // Topi and waistcoat
-      cyl(torso, "#73383a", 0, 1.113, 0, 0.18, 0.172, 0.87).rotation.z = 0.09;
+      cyl(skull, "#73383a", 0, 1.113, 0, 0.18, 0.172, 0.87).rotation.z = 0.09;
       for (const y of [1.069, 1.142])
-        cyl(torso, "#e1b884", 0, y, 0, 0.179, 0.014).rotation.z = 0.09;
+        cyl(skull, "#e1b884", 0, y, 0, 0.179, 0.014).rotation.z = 0.09;
       cyl(torso, pants, 0, 0.341, 0, 0.227, 0.574, 1.27).scale.z = 0.183;
       for (let y = 0.17; y < 0.6; y += 0.093)
         ball(torso, trim, 0, y, -0.202, 0.022, 0.022, 0.045);
@@ -891,10 +975,36 @@ export function human(
         );
     }
   }
+  const neck = group(torso, 0, 0.762, 0);
+  neck.add(skull);
+  skull.position.y = -0.762;
+  if (faceIndex === 6) {
+    // Nima's camera and neck strap.
+    for (const i of [-1, 1])
+      rod(
+        torso,
+        dark,
+        [i * 0.125, 0.69, -0.08],
+        [i * 0.075, 0.394, -0.2],
+        0.014,
+      );
+    box(torso, dark, 0, 0.365, -0.228, 0.231, 0.15, 0.097, true);
+    cyl(torso, "#1a212b", 0, 0.365, -0.303, 0.063, 0.09, 0.77).rotation.x =
+      pi / 2;
+    cyl(torso, "#415675", 0, 0.365, -0.352, 0.041, 0.009).rotation.x = pi / 2;
+  }
+  if ([2, 10].includes(faceIndex)) {
+    box(torso, "#dbcca9", 0, 0.285, -0.179, 0.335, 0.48, 0.039);
+    box(torso, "#8a4531", 0, 0.241, -0.209, 0.265, 0.104, 0.027);
+  }
+  if (faceIndex === 5 || faceIndex === 9) {
+    for (const y of [0.23, 0.31])
+      box(torso, "#d2d2a9", 0, y, -0.165, 0.33, 0.034, 0.025);
+  }
   const joints: G[] = [];
   let limbs: G[] = [];
   for (let i of [-1, 1]) {
-    let arm = group(torso, i * 0.264, 0.595, 0),
+    let arm = group(torso, i * 0.254, 0.595, 0),
       leg = group(g, i * 0.106, 0.901, riding ? 0.138 : 0);
     if (riding) {
       arm.rotation.x = hero ? 0.915 : 0.42;
@@ -957,6 +1067,10 @@ export function human(
     box(knee, white, 0, -0.446, -0.045, 0.177, 0.038, 0.312, true);
   }
   outfit(g, j, pants, hero);
+  if (faceIndex === 11) {
+    for (const arm of [joints[0], joints[2]])
+      if (arm) ball(arm, "#841d20", 0, -0.326, -0.018, 0.198, 0.242, 0.23);
+  }
   if (riding) bake(g);
   else {
     limbs.forEach((a, i) => {
@@ -969,9 +1083,16 @@ export function human(
       if (joint) a.add(joint);
       g.attach(a);
     });
+    torso.remove(neck);
+    bake(neck);
+    // Keep a pivot at the base of the neck for independent gaze and nods.
     bake(torso);
+    torso.add(neck);
+    g.userData.neck = neck;
+    g.userData.mood = skull.userData.mood;
+    g.userData.face = faceIndex;
   }
-  g.scale.set(0.9, 0.946, 0.94);
+  g.scale.set(woman ? 0.8 : 0.9, 0.946, 0.94);
   return { g, limbs, joints, torso };
 }
 export function vehicle(bus: boolean, color: string) {

@@ -1,3 +1,6 @@
+import { express, stride } from "./acting";
+import { residents } from "./cast";
+import { neighborhood } from "./animals";
 import {
   applyFinish,
   stories,
@@ -15,7 +18,7 @@ import {
   elevation,
   trailPoint,
 } from "./heritage";
-import { satchel, cargo, flock, foodCart, shadowPaint } from "./market";
+import { satchel, cargo, foodCart, shadowPaint } from "./market";
 import { Drive } from "./motion";
 import "./style.css";
 import * as T from "three";
@@ -42,6 +45,7 @@ import {
 } from "lucide";
 import {
   V,
+  topi,
   G,
   pi,
   bike,
@@ -132,8 +136,9 @@ async function boot() {
   let tilt = 0;
   const parcel = satchel(scene);
   const carrying = satchel(scene);
-  const visitor = human(false, false, "#b03444", 1);
-  scene.add(visitor.g);
+  const animals = neighborhood(scene);
+  let petUntil = 0,
+    petAngle = 0;
   const pavement = (p: V) => {
     const q = along(p.x, p.z);
     return q.z > -199 && q.z < 39 && Math.abs(q.x) > 8 && Math.abs(q.x) < 12
@@ -145,7 +150,7 @@ async function boot() {
     bikeRoot = group(scene),
     rider = human(true, true).g,
     walker = human(false, true),
-    passenger = human(true, false, "#f09922").g;
+    passenger = human(true, false, residents[8].color, 8, true, 9).g;
   const sedan = hatch();
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
@@ -159,7 +164,6 @@ async function boot() {
   scene.add(walker.g);
   const bag = cargo(bikeRoot);
   const animateMarket = [
-    flock(scene),
     foodCart(scene, false, -86),
     foodCart(scene, true, -33),
   ];
@@ -209,7 +213,7 @@ async function boot() {
     if (cam === 2) cam = 0;
     speed = 0;
     drive.reset();
-    sound.say("careful");
+    sound.say("hurt");
     msg("Bike down · Getting back up");
   }
   motor.position.copy(player);
@@ -322,28 +326,29 @@ async function boot() {
     );
     car.rotation.y = -dirAngle;
   }
-  let locals = Array.from({ length: 18 }, (_, i) => {
-    let npc = human(
-      false,
-      false,
-      [
-        "#b44623",
-        "#41608b",
-        "#c79644",
-        "#944051",
-        "#267d66",
-        "#d84b35",
-        "#8b7647",
-      ][i % 7],
-      i,
-      i < 7,
-    );
-    scene.add(npc.g);
-    let home = local((i % 2 ? 1 : -1) * (8.9 + rng() * 1.3), -10 - i * 6.2);
-    npc.g.scale.setScalar(0.78 + (i % 4) * 0.047);
+  function makeResident(index: number) {
+    const profile = residents[index];
+    const actor = human(false, false, profile.color, index, true, index + 1);
+    actor.g.scale.multiplyScalar(profile.size / 0.946);
+    scene.add(actor.g);
+    actor.g.visible = false;
+    addShade(actor.g);
+    return actor;
+  }
+  function addShade(actor: G) {
+    const shadow = shade.clone();
+    shadow.scale.set(0.6, 1, 0.48);
+    actor.add(shadow);
+  }
+  addShade(walker.g);
+  const locals = residents.map((profile, index) => {
+    const actor = makeResident(index),
+      home = local(profile.x, profile.z);
     return {
-      ...npc,
-      i,
+      ...actor,
+      index,
+      phase: index,
+      profile,
       home,
       origin: home.clone(),
       angle,
@@ -353,12 +358,33 @@ async function boot() {
       greeted: 0,
     };
   });
-  const npc = human(false, false, "#ffc33c");
-  scene.add(npc.g);
-  for (const a of [walker, npc, ...locals]) {
-    const shadow = shade.clone();
-    shadow.scale.set(0.6, 1, 0.48);
-    a.g.add(shadow);
+  const missionActors = new Map<number, ReturnType<typeof human>>();
+  function roleActor(i: number) {
+    if (!missionActors.has(i)) missionActors.set(i, makeResident(i));
+    return missionActors.get(i)!;
+  }
+  let visitor = roleActor(3),
+    npc = roleActor(1);
+  function missionRole() {
+    // Use the recipient at a handoff, keeping the passenger on the bike.
+    switch (job) {
+      case 0:
+        return step ? 8 : 1;
+      case 1:
+        return 8;
+      case 2:
+        return step ? 7 : 9;
+      case 3:
+        return 10;
+      case 4:
+        return [9, 3, 2][step];
+      case 5:
+        return 3;
+      case rescue:
+        return step === 1 ? 6 : 4;
+      default:
+        return 5;
+    }
   }
   const marker = new T.Mesh(
     new T.RingGeometry(2.35, 2.55, 45),
@@ -484,7 +510,7 @@ async function boot() {
       localStorage.setItem("rs", String(money));
       refresh();
       sound.bell();
-      sound.say("good");
+      sound.say("relief");
       msg(name + " complete · + Rs. 250");
     }
   }
@@ -547,7 +573,7 @@ async function boot() {
       refresh();
     }
     sound.bell();
-    sound.say("temple");
+    sound.say("delight");
     panel(
       s.name,
       "<p>" +
@@ -635,7 +661,11 @@ async function boot() {
     $("roadKeys").querySelector("span")!.textContent = ride
       ? "Get off"
       : "Ride";
-    npc.g.visible = !waypoint && job !== 5 && job !== postcards;
+    npc.g.visible = visitor.g.visible = false;
+    npc = roleActor(job === 5 || job === postcards ? 1 : missionRole());
+    visitor = roleActor(job === 5 ? 3 : 5);
+    npc.g.visible =
+      !waypoint && job !== 5 && job !== postcards && !(job === 1 && step === 1);
     broken.visible = !waypoint && job === rescue;
     tools.visible = broken.visible;
     visitor.g.visible = !waypoint && (job === 5 || job === postcards);
@@ -706,7 +736,7 @@ async function boot() {
     money += j.reward;
     localStorage.setItem("rs", String(money));
     sound.beep(890, 0.42);
-    sound.say("good");
+    sound.say("relief");
     select((job + 1) % jobs.length);
     if (job >= 3 || job === 0) {
       waypoint = roam;
@@ -732,31 +762,199 @@ async function boot() {
   }
   let chatUntil = 0,
     speaker: (typeof locals)[number] | undefined;
+  type Local = (typeof locals)[number];
+  function nearestPerson(range = 4) {
+    let near: Local | undefined;
+    for (const l of locals) {
+      if (!l.g.visible || l.down > clock) continue;
+      const d = l.g.position.distanceTo(player);
+      if (d < range) {
+        near = l;
+        range = d;
+      }
+    }
+    return near;
+  }
   function greet() {
-    const near = locals
-      .filter((l) => l.g.visible)
-      .sort(
-        (a, b) =>
-          a.g.position.distanceToSquared(player) -
-          b.g.position.distanceToSquared(player),
-      )[0];
-    if (!near || near.g.position.distanceTo(player) > 16) {
+    const near = nearestPerson(16);
+    if (!near) {
       msg("Move closer to a pedestrian");
       return;
     }
-    sound.say(["hello", "where", "tea"][near.i % 3]);
+    sound.say("local" + near.index);
     speaker = near;
     chatUntil = clock + 4;
     near.greeted = chatUntil;
-    $("speech").textContent = [
-      "नमस्कार दाइ! Good to see you!",
-      "कता जानुहुन्छ? Where are you headed?",
-      "चिया खानुस्! Join us for tea.",
-    ][near.i % 3];
+    $("speech").textContent = near.profile.name + " · " + near.profile.greeting;
+  }
+  type Choice = [string, () => void];
+  function directory() {
+    const visit = (x: number, z: number) => {
+      explore();
+      warp(
+        local(Math.sign(x) * 6.94, z + 0.4),
+        angle + Math.sign(x) * 1.32,
+        true,
+      );
+    };
+    panel(
+      "Meet locals",
+      "<p>Travel on foot to the market. Visiting ends your current job. Press E or tap the name to talk.</p>",
+      [
+        ...residents.map(({ name, role, x, z }): Choice => [
+          name + " · " + role,
+          () => visit(x, z),
+        ]),
+        [
+          "Moti · Street dog",
+          () => {
+            const d = animals.dogs[0];
+            d.root.position.copy(d.home);
+            d.following = false;
+            visit(8.95, -14);
+          },
+        ],
+        ["Back", resume],
+      ],
+    );
+  }
+  function availableDog() {
+    if (ride) return;
+    const d = animals.nearby(player);
+    if (
+      d?.following &&
+      (nearestPerson() || nearbySite() || (nearVendor() ?? -1) >= 0)
+    )
+      return;
+    return d;
+  }
+  function dogPanel(d: (typeof animals.dogs)[number]) {
+    panel(
+      d.name,
+      "<p>Scratch behind the ears or take a walk. " +
+        d.name +
+        " heads home when you ride away.</p>",
+      [
+        [
+          "Pet " + d.name,
+          () => {
+            resume();
+            d.happy = clock + 6;
+            petUntil = clock + 1.5;
+            foot.facing = Math.atan2(
+              d.root.position.x - player.x,
+              player.z - d.root.position.z,
+            );
+            petAngle = foot.facing - heading - look + 1.22;
+            petAngle = Math.atan2(Math.sin(petAngle), Math.cos(petAngle));
+            sound.say("pet");
+          },
+        ],
+        [
+          d.following ? "Stay here" : "Walk together",
+          () => {
+            d.following = !d.following;
+            d.happy = clock + 4;
+            sound.bark(1);
+            resume();
+            msg(
+              d.name +
+                (d.following ? " is following you" : " is staying behind"),
+            );
+          },
+        ],
+        ["Leave", resume],
+      ],
+    );
+  }
+  function tailor() {
+    panel("Sita’s topis", "<p>Pick a color to wear on foot.</p>", [
+      ...[
+        ["Madder red", "#8b2536"],
+        ["Indigo", "#243e78"],
+        ["Marigold", "#db7824"],
+        ["Forest green", "#236645"],
+      ].map(([name, c]): Choice => [
+        name,
+        () => {
+          topi.color.set(c);
+          localStorage.setItem("topi", c);
+          resume();
+          sound.say("thanks");
+          msg("New topi · " + name);
+        },
+      ]),
+      ["Back", resume],
+    ]);
+  }
+  function talk(person: Local) {
+    const {
+      name,
+      role,
+      line,
+      again,
+      greeting,
+      job: id,
+      action,
+    } = person.profile;
+    const key = "met-" + person.index,
+      met = localStorage.getItem(key) === "yes";
+    localStorage.setItem(key, "yes");
+    person.greeted = clock + 2;
+    sound.say((met ? "again" : "local") + person.index);
+    const work = () => {
+      if (id !== undefined) beginStory(id);
+    };
+    const services: Record<number, () => void> = {
+      0: () => startWalk(1),
+      2: () => {
+        panel(
+          "Dawa’s valley legend",
+          "<p>In a local legend, a lotus shone on a vast lake. Manjushri cut through the hills at Chobhar and the waters flowed out. The lotus became the hill of Swayambhu.</p>",
+          [
+            ["Visit the 365 steps", () => startWalk(0)],
+            ["Thanks", resume],
+          ],
+        );
+        portrait(person.g);
+      },
+      3: tailor,
+      6: paintShop,
+      7: () => {
+        foot.energy = 100;
+        resume();
+        sound.say("relief");
+        msg("Stamina restored");
+      },
+    };
+    const choices: Choice[] = [[action, services[person.index] ?? work]];
+    if (person.index === 1 || person.index === 9)
+      choices.push([
+        person.index === 1 ? "Order momos" : "Order tea",
+        () => vendor(person.index === 1 ? 1 : 0),
+      ]);
+    if (id !== undefined && services[person.index])
+      choices.push([jobs[id].name, work]);
+    choices.push(
+      [
+        "Street quiz · " +
+          ["Rivers", "Patan", "Boudha"][person.index % quiz.length],
+        () => trivia(person),
+      ],
+      ["Ask for directions", city],
+      ["Leave", resume],
+    );
+    panel(
+      name + " · " + role,
+      "<p>" + (met ? again : greeting + "<br>" + line) + "</p>",
+      choices,
+    );
+    portrait(person.g);
   }
   function beginStory(id: number) {
     select(id);
     restart();
+    sound.say("agree");
   }
   function paintShop() {
     if (localStorage.getItem("rescueComplete") !== "yes") {
@@ -795,7 +993,7 @@ async function boot() {
     });
   }
   function trivia(person: (typeof locals)[number]) {
-    const id = person.i % quiz.length,
+    const id = person.index % quiz.length,
       q = quiz[id];
     const key = "quiz-" + id;
     const paid = localStorage.getItem(key) === "yes";
@@ -1049,6 +1247,11 @@ async function boot() {
       return;
     }
     if (waypoint || distance() > reach()) {
+      const dog = availableDog();
+      if (dog) {
+        dogPanel(dog);
+        return;
+      }
       const site = nearbySite();
       if (site && !ride) {
         inspectSite(site);
@@ -1059,93 +1262,8 @@ async function boot() {
         vendor(cart);
         return;
       }
-      const person = locals
-        .filter(
-          (a) =>
-            a.g.visible &&
-            a.down <= clock &&
-            a.g.position.distanceTo(player) < 4,
-        )
-        .sort(
-          (a, b) =>
-            a.g.position.distanceToSquared(player) -
-            b.g.position.distanceToSquared(player),
-        )[0];
-      if (person) {
-        person.greeted = clock + 4;
-        sound.say(["hello", "where", "tea"][person.i % 3]);
-        panel(
-          ["Aarav", "Maya", "Rajan"][person.i % 3],
-          "<p>" +
-            [
-              "नमस्ते भट्टे दाइ!<br>Namaste, Bhattay Dai! Looking for work?",
-              "तातो म:म तयार छ!<br>The best momos are just up the road. Can you deliver an order?",
-              "बायाँबाट जानुस् दाइ!<br>Keep left, dai! Need help finding your way around?",
-            ][person.i % 3] +
-            "</p>",
-          [
-            [
-              "Greet",
-              () => {
-                resume();
-                greet();
-              },
-            ],
-            [
-              "Street quiz · " + ["Rivers", "Patan", "Boudha"][person.i % 3],
-              () => trivia(person),
-            ],
-            [
-              person.i % 2
-                ? "Help Nima take postcards"
-                : "Help Kiran fix his bike",
-              () => beginStory(person.i % 2 ? postcards : rescue),
-            ],
-            [
-              "Help Sita find her satchel",
-              () => {
-                select(5);
-                restart();
-              },
-            ],
-            [
-              "Ask about this neighborhood",
-              () => {
-                const s = landmarks
-                  .slice()
-                  .sort(
-                    (m, n) =>
-                      Math.hypot(player.x - m.x, player.z - m.z) -
-                      Math.hypot(player.x - n.x, player.z - n.z),
-                  )[0];
-                panel(s.name, "<p>" + s.note + "</p>", [
-                  [
-                    "Show me the way",
-                    () => {
-                      select(0);
-                      waypoint = new V(s.approach[0], 0, s.approach[1]);
-                      refresh();
-                      resume();
-                    },
-                  ],
-                  ["Thanks", resume],
-                ]);
-              },
-            ],
-            [
-              "Start Chiya Round",
-              () => {
-                select(4);
-                restart();
-              },
-            ],
-            ["Ask about work", jobsPanel],
-            ["Ask for directions", city],
-            ["Leave", resume],
-          ],
-        );
-        portrait(person.g);
-      }
+      const person = nearestPerson();
+      if (person) talk(person);
       return;
     }
     if (ride && Math.abs(speed) > 2) {
@@ -1173,7 +1291,7 @@ async function boot() {
           "Passenger aboard. Ride safely!",
           "Aama is waiting for her medicine.",
           "Punch, then move away before the counter!",
-          "Maya · दुई कप चिया! Two stops. Take it easy on the turns.",
+          "Laxmi · दुई कप चिया! Two stops. Take it easy on the turns.",
           "Sita · मेरो झोला हरायो! I left my bag by the shrine.",
         ][job],
       );
@@ -1272,7 +1390,7 @@ async function boot() {
       speed = 0;
       look = tilt = 0;
       foot.reset(heading);
-      sound.say("headout");
+      sound.say("rush");
       player.copy(motor.position).setY(0);
       heading = -motor.rotation.y;
     } else {
@@ -1283,6 +1401,8 @@ async function boot() {
   }
   const held = new Set<string>();
   // The conversation view renders the same character directly in the street.
+  let speakView: ((t: number) => void) | null = null,
+    lastPose = 0;
   function portrait(actor: G) {
     const yaw = Math.atan2(
       actor.position.x - player.x,
@@ -1290,8 +1410,9 @@ async function boot() {
     );
     actor.rotation.y = yaw;
     const face = actor.position.clone().add(new V(0, actor.scale.y * 1.79, 0));
+    const tall = innerWidth < 680;
     const shot = new T.PerspectiveCamera(
-      39,
+      tall ? 50 : 42,
       innerWidth / innerHeight,
       0.035,
       230,
@@ -1300,30 +1421,40 @@ async function boot() {
       .copy(face)
       .addScaledVector(new V(Math.sin(yaw), 0, Math.cos(yaw)), -1.18);
     shot.lookAt(face.add(new V(0, -0.1, 0)));
-    const tall = innerWidth < 680;
     shot.setViewOffset(
       innerWidth,
       innerHeight,
       tall ? 0 : innerWidth * 0.21,
-      tall ? innerHeight * 0.18 : 0,
+      tall ? innerHeight * 0.148 : -innerHeight * 0.026,
       innerWidth,
       innerHeight,
     );
     modal.classList.add("portrait");
-    const visible = [walker.g, marker, bikeRoot, sedan].map((g) => g.visible);
-    [walker.g, marker, bikeRoot, sedan].forEach((g) => (g.visible = false));
-    renderer.render(scene, shot);
-    [walker.g, marker, bikeRoot, sedan].forEach(
-      (g, i) => (g.visible = visible[i]),
-    );
+    speakView = (time) => {
+      express(
+        actor,
+        time,
+        sound.speechLevel(),
+        actor.userData.face === 5 ? -0.15 : 0.46,
+      );
+      const visible = [walker.g, marker, bikeRoot, sedan].map((g) => g.visible);
+      [walker.g, marker, bikeRoot, sedan].forEach((g) => (g.visible = false));
+      renderer.render(scene, shot);
+      [walker.g, marker, bikeRoot, sedan].forEach(
+        (g, i) => (g.visible = visible[i]),
+      );
+    };
+    speakView(performance.now() / 1000);
   }
   function resume() {
+    speakView = null;
     modal.classList.remove("portrait");
     if (modal.open) modal.close();
     paused = false;
     held.clear();
   }
   function panel(title: string, body: string, options: [string, () => void][]) {
+    speakView = null;
     modal.classList.remove("portrait");
     paused = true;
     held.clear();
@@ -1341,6 +1472,7 @@ async function boot() {
   function warp(p: V, a: number, walking = false) {
     $("toast").textContent = "";
     speaker = undefined;
+    petUntil = 0;
     chatUntil = 0;
     bootArea = true;
     waitingSince = performance.now();
@@ -1380,6 +1512,7 @@ async function boot() {
             if (ride) dismount();
           },
         ],
+        ["Meet locals", directory],
         ["Heritage walks", journal],
         ...jobs.map((j, i): [string, () => void] => [
           j.name + "  ·  Rs. " + j.reward,
@@ -1530,9 +1663,10 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. Drag to look around. Tab opens the map. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
+        ["Meet locals", directory],
         [
           ride
             ? inCar()
@@ -1595,6 +1729,7 @@ async function boot() {
     if (paused || fallen > 0) return;
     held.add(k);
     if (k === "j") journal();
+    if (k === "p") directory();
     if (k === " " && !ride) foot.jump();
     if (k == "n") greet();
     if (k == "tab") city();
@@ -1692,6 +1827,7 @@ async function boot() {
         nextHit = clock + 2.5;
         if (distance() < 3.8) {
           hp--;
+          sound.react("hurt");
           impact = 0.13;
           sound.beep(65);
           if (!hp) {
@@ -1826,8 +1962,11 @@ async function boot() {
     }
     if (!ride) impact = Math.max(0, impact - dt);
     for (let l of locals) {
-      let dist = l.g.position.distanceTo(player);
-      if (!l.g.visible || dist > 9 || l.down > clock) continue;
+      const dist = l.g.position.distanceTo(player);
+      if (!l.g.visible || l.down > clock) continue;
+      if ((ride || dist > 4.1) && l.greeted < clock)
+        l.phase += dt * (l.placed ? 0.65 : 0.41);
+      if (dist > 9) continue;
       const vehicleHit = traffic.some(
         (o) =>
           o.car.visible &&
@@ -1839,7 +1978,7 @@ async function boot() {
         (ride && Math.abs(speed) > 4.8 && dist < (inCar() ? 1.23 : 1.02))
       ) {
         l.down = clock + 7.5;
-        l.dodge = (l.i % 2 ? 1 : -1) * 1.35;
+        l.dodge = (l.index % 2 ? 1 : -1) * 1.35;
         if (!vehicleHit) {
           impact = 0.18;
           sound.impact();
@@ -1856,13 +1995,24 @@ async function boot() {
       }
       l.dodge = T.MathUtils.damp(
         l.dodge,
-        dist < 3.4 ? (l.i % 2 ? 1 : -1) * 1.25 : 0,
+        ride && dist < 3.4
+          ? (l.index % 2 ? 1 : -1) * 1.25
+          : !ride && dist < 1.12
+            ? Math.sign(l.profile.x) * (0.96 - dist) * 0.68
+            : 0,
         5,
         dt,
       );
       if (ride && dist < 1.6 && speed > 1)
         speed = Math.max(0.5, speed - 36 * dt);
     }
+    animals.update(
+      clock,
+      player,
+      ride,
+      (x, z) => world.blocked(x, z),
+      pavement,
+    );
     if (hike) hikeProgress();
     else if (waypoint && waypoint !== roam && distance() < 8) interact();
   }
@@ -1970,27 +2120,23 @@ async function boot() {
           );
         tools.rotation.y = -foot.facing + pi / 2;
       }
-      const amount = Math.min(1, speed * 0.38),
-        stride = Math.sin(foot.phase);
-      walker.g.position.y = baseHeight + amount * Math.abs(stride) * 0.042;
-      walker.torso.rotation.x = foot.running ? -0.138 : -0.036;
-      walker.torso.rotation.y = Math.cos(foot.phase) * amount * 0.103;
-      walk(walker, foot.phase, amount * (foot.running ? 0.85 : 0.51));
-      walker.joints.forEach((j, i) => {
-        const knee = i % 2 === 1;
-        j.rotation.x = knee
-          ? -(foot.height > 0
-              ? 0.77
-              : Math.max(0, (i === 1 ? 1 : -1) * Math.cos(foot.phase)) *
-                amount *
-                (foot.running ? 1.21 : 0.69))
-          : foot.running
-            ? 1.26
-            : 0.22;
-      });
-      if (foot.height > 0) {
-        walker.limbs[1].rotation.x = 0.91;
-        walker.limbs[3].rotation.x = 0.11;
+      walker.g.position.y = baseHeight + stride(walker, foot, clock);
+      express(walker.g, clock, 0, 0.1, Math.sin(heading - foot.facing) * 0.36);
+      if (speed > 0.6) petUntil = 0;
+      if (petUntil > clock) {
+        const lean = Math.sin((pi * (petUntil - clock)) / 1.5);
+        walker.g.position.y -= lean * 0.115;
+        walker.torso.rotation.x -= lean * 0.85;
+        walker.limbs[2].position.z = -0.36 * lean;
+        walker.limbs[2].position.y -= 0.22 * lean;
+        walker.limbs[0].position.y -= 0.22 * lean;
+        walker.limbs[0].position.z = -0.36 * lean;
+        walker.limbs[2].rotation.x +=
+          lean * (1.06 + 0.11 * Math.sin(clock * 17));
+        walker.limbs[1].rotation.x += 0.47 * lean;
+        walker.limbs[3].rotation.x += 0.47 * lean;
+        walker.joints[1].rotation.x -= lean;
+        walker.joints[3].rotation.x -= lean;
       }
       if (tools.visible && step === 2) walker.limbs[2].rotation.x = 0.08;
       if (carrying.visible) {
@@ -2006,32 +2152,46 @@ async function boot() {
           );
         carrying.rotation.y = -foot.facing + pi / 2;
       }
-      if (punch > clock) walker.limbs[0].rotation.x = 1.56;
+      if (!waypoint && job === 3 && step) {
+        const jab =
+          Math.sin(pi * Math.min(1, Math.max(0, (punch - clock) / 0.53))) ** 3;
+        walker.torso.rotation.y -= 0.48 * jab;
+        walker.limbs[0].rotation.x = 0.52 + 1.07 * jab;
+        walker.joints[0].rotation.x = 1.8 * (1 - jab);
+        walker.limbs[2].rotation.x = 0.48;
+        walker.joints[2].rotation.x = 1.81;
+      }
     }
+    const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
-      if (player.distanceTo(l.origin) < 124) {
+      if (!waypoint && l.index === missionRole()) {
+        l.g.visible = false;
+        continue;
+      }
+      if (inMarket) {
         l.home.copy(l.origin);
         l.angle = angle;
         l.placed = true;
-      } else if (l.home.distanceTo(player) > 155) {
-        let a = l.i * 2.4,
-          r = 48 + ((l.i * 13) % 56);
+      } else if (l.placed || l.home.distanceTo(player) > 155) {
+        let a = l.index * 2.4,
+          r = 48 + ((l.index * 13) % 56);
         let { p, link } = map.near(
           player.clone().add(new V(Math.sin(a) * r, 0, Math.cos(a) * r)),
         );
         l.angle = link.angle;
         l.home = p.addScaledVector(
           new V(Math.cos(l.angle), 0, Math.sin(l.angle)),
-          (link.w / 2 + 0.54) * (l.i % 2 ? -1 : 1),
+          (link.w / 2 + 0.54) * (l.index % 2 ? -1 : 1),
         );
         l.placed = false;
       }
       l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
       if (!l.g.visible) continue;
-      const phase = clock * 0.41 + l.i;
-      let move = Math.sin(phase) * 3;
+      const phase = l.phase;
+      const range = l.placed ? 1.05 : 3;
+      const move = Math.sin(phase) * range;
       l.g.position.copy(l.home);
-      if (l.down > clock) move = Math.sin((l.down - 7.5) * 0.41 + l.i) * 3;
+
       l.g.position.z += move * Math.cos(l.angle);
       l.g.position.x -= move * Math.sin(l.angle);
       l.g.position.x += Math.cos(l.angle) * l.dodge;
@@ -2039,10 +2199,24 @@ async function boot() {
       l.g.position.y = l.placed
         ? 0.14
         : elevation(l.g.position.x, l.g.position.z) + 0.02;
-      l.g.rotation.y = -l.angle + (Math.cos(clock * 0.41 + l.i) > 0 ? pi : 0);
+      l.g.rotation.y = -l.angle + (Math.cos(phase) > 0 ? pi : 0);
       if (!l.placed && world.blocked(l.g.position.x, l.g.position.z))
         l.g.visible = false;
-      const stride = Math.abs(Math.cos(phase));
+      const facing = !ride && l.g.position.distanceTo(player) < 4.1;
+      if (facing)
+        l.g.rotation.y = Math.atan2(
+          l.g.position.x - player.x,
+          l.g.position.z - player.z,
+        );
+      express(
+        l.g,
+        clock,
+        speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
+        facing ? 0.48 : 0.1,
+      );
+      const stride = facing
+        ? 0
+        : Math.abs(Math.cos(phase)) * (l.placed ? 0.46 : 1);
       l.g.position.y += 0.028 * stride * Math.abs(Math.sin(move * 4));
       walk(l, move * 4, 0.41 * stride);
       l.torso.rotation.y = Math.cos(move * 4) * 0.068 * stride;
@@ -2059,7 +2233,7 @@ async function boot() {
         0,
         Math.min(1, (clock + 7.5 - l.down) * 3.2, (l.down - clock) * 1.55),
       );
-      l.g.rotation.z = fall * (l.i % 2 ? 1.47 : -1.47);
+      l.g.rotation.z = fall * (l.index % 2 ? 1.47 : -1.47);
       l.g.position.y += 0.23 * fall;
       if (fall) {
         l.limbs[0].rotation.x = 1.4;
@@ -2073,21 +2247,38 @@ async function boot() {
         l.limbs[0].rotation.x = 2.48 + 0.25 * Math.sin(clock * 8);
       }
     }
-    npc.g.lookAt(player);
-    npc.g.rotation.y += pi;
+    npc.g.rotation.y = Math.atan2(
+      npc.g.position.x - player.x,
+      npc.g.position.z - player.z,
+    );
+    express(npc.g, clock);
+    express(visitor.g, clock);
     if (job === 3 && step) {
-      npc.limbs[0].rotation.x = nextHit - clock < 0.51 ? 1.4 : 0.6;
+      const hit = 1 - T.MathUtils.smoothstep(nextHit - clock, 0, 0.51);
+      npc.limbs[0].rotation.x = 0.6 + 0.98 * hit;
+      npc.joints[0].rotation.x = 1.76 * (1 - hit);
+      npc.limbs[2].rotation.x = 0.54;
+      npc.joints[2].rotation.x = 1.8;
       npc.g.rotation.x = punch > clock ? 0.34 : 0;
     } else {
-      npc.limbs[0].rotation.x = 0;
+      npc.limbs[0].rotation.x = npc.limbs[2].rotation.x = 0;
+      npc.joints[0].rotation.x = npc.joints[2].rotation.x = 0.15;
       npc.g.rotation.x = 0;
     }
-    const a = heading + look + (ride && cam !== 2 ? -drive.yaw * 0.105 : 0),
+    const petView =
+      petUntil > clock && !ride && cam !== 2
+        ? Math.sin((pi * (petUntil - clock)) / 1.5)
+        : 0;
+    const a =
+        heading +
+        look +
+        petAngle * petView +
+        (ride && cam !== 2 ? -drive.yaw * 0.105 : 0),
       d =
         cam === 2
           ? -0.32
           : (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
-            (ride ? 1 : 0.82) *
+            (ride ? 1 : 0.82 - petView * 0.32) *
             (camera.aspect < 1 ? 1.25 : 1);
     let back = new V(-Math.sin(a), 0, Math.cos(a)),
       range = d;
@@ -2112,7 +2303,7 @@ async function boot() {
             ? 3.21
             : ride
               ? 2.46
-              : 2.87) +
+              : 2.87 - petView * 1.18) +
       impact * Math.sin(clock * 70);
     camera.lookAt(
       player
@@ -2123,7 +2314,8 @@ async function boot() {
             ? 1.29
             : cam
               ? 0.58
-              : 0.88 +
+              : 0.88 -
+                petView * 2.13 +
                 0.92 *
                   Math.max(
                     0,
@@ -2201,6 +2393,8 @@ async function boot() {
               Math.ceil(remaining) +
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    const dog = availableDog(),
+      person = nearestPerson();
     $("action").textContent = fallenPerson()
       ? "E · Help up"
       : !waypoint && dist < reach()
@@ -2208,15 +2402,15 @@ async function boot() {
           ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
         : !ride && besideWheels(player)
           ? "E · Turn prayer wheels"
-          : !ride && nearbySite()
-            ? "E · Inspect landmark"
-            : (nearVendor() ?? -1) >= 0
-              ? "E · Order food"
-              : locals.some(
-                    (n) => n.g.visible && n.g.position.distanceTo(player) < 4,
-                  )
-                ? "E · Talk"
-                : "";
+          : dog
+            ? "E · " + dog.name
+            : !ride && nearbySite()
+              ? "E · Inspect landmark"
+              : (nearVendor() ?? -1) >= 0
+                ? "E · Order food"
+                : person
+                  ? "E · " + person.profile.name
+                  : "";
     let v = Math.round(Math.abs(speed) * 3.6);
     $("speed").hidden = !ride;
     $("value").textContent = String(v);
@@ -2285,7 +2479,13 @@ async function boot() {
     requestAnimationFrame(frame);
     let dt = Math.min(0.12, (t - last) / 1000);
     last = t;
-    if (paused) return;
+    if (paused) {
+      if (speakView && !manual && t - lastPose > 65) {
+        lastPose = t;
+        speakView(t / 1000);
+      }
+      return;
+    }
     if (low && frames > 60 && frames < 210 && ecoRatio === 1) {
       if (dt > 0.043) slow++;
       if (slow > 56) {

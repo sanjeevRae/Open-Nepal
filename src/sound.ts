@@ -15,6 +15,9 @@ function setup() {
   ctx = new AudioContext();
   master = volume(0.8);
   master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaElementSource(voice).connect(analyser).connect(master);
   level = volume(0);
   level.connect(master);
   for (const [i, type] of (
@@ -58,11 +61,31 @@ export function toggle() {
     void ctx.suspend();
   }
 }
+let analyser: AnalyserNode;
+const samples = new Float32Array(1024);
+let mouth = 0;
+export function speechLevel() {
+  if (!on || voice.paused || voice.ended || !analyser) return 0;
+  analyser.getFloatTimeDomainData(samples);
+  let energy = 0;
+  for (const v of samples) energy += v * v;
+  const next = Math.min(1, Math.sqrt(energy / samples.length) * 10);
+  mouth += (next - mouth) * (next > mouth ? 0.85 : 0.57);
+  return mouth;
+}
 const voice = new Audio();
 voice.preload = "none";
-voice.volume = 0.84;
+voice.volume = 0.98;
+let lastReaction = -6000;
+export function react(line: string) {
+  const now = performance.now();
+  if (!on || !voice.paused || now - lastReaction < 4200) return;
+  lastReaction = now;
+  say(line);
+}
 export function say(line: string) {
   if (!on) return;
+  mouth = 0;
   voice.src = "./voice/" + line + ".mp3";
   void voice.play().catch(() => {});
 }
@@ -83,7 +106,9 @@ export function engine(
     lastRpm = rpm;
   }
   level.gain.setTargetAtTime(
-    active ? (car ? 0.083 : 0.116) + speed * 0.002 : 0,
+    active
+      ? ((car ? 0.083 : 0.116) + speed * 0.002) * (voice.paused ? 1 : 0.38)
+      : 0,
     t,
     0.058,
   );
@@ -144,4 +169,54 @@ export function horn() {
 export function shutter() {
   burst(1550, 0.087, 0.31);
   setTimeout(() => burst(620, 0.095, 0.27), 85);
+}
+export function birds(distance: number, pan: number) {
+  if (!on || distance > 26) return;
+  const t = ctx.currentTime;
+  const out = ctx.createStereoPanner();
+  out.pan.value = Math.max(-1, Math.min(1, pan));
+  out.connect(master);
+  const gain = 0.027 * (1 - distance / 26);
+  for (let i = 0; i < 3; i++) {
+    const chirp = ctx.createOscillator(),
+      env = volume(0),
+      start = t + i * 0.147;
+    chirp.frequency.setValueAtTime(2180 + i * 135, start);
+    chirp.frequency.exponentialRampToValueAtTime(3850, start + 0.04);
+    chirp.frequency.exponentialRampToValueAtTime(2370 + i * 108, start + 0.118);
+    env.gain.linearRampToValueAtTime(0, start);
+    env.gain.linearRampToValueAtTime(gain, start + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.00001, start + 0.118);
+    chirp.connect(env).connect(out);
+    chirp.start(start);
+    chirp.stop(start + 0.13);
+  }
+}
+export function wings() {
+  burst(440, 0.21, 0.13);
+  setTimeout(() => burst(730, 0.21, 0.085), 135);
+}
+export function bark(distance: number) {
+  if (!on || distance > 14) return;
+  const t = ctx.currentTime;
+  for (let i = 0; i < 2; i++) {
+    const start = t + i * 0.24;
+    const v = ctx.createOscillator(),
+      filter = ctx.createBiquadFilter(),
+      env = volume(0);
+    v.type = "sawtooth";
+    v.frequency.setValueAtTime(146, start);
+    v.frequency.exponentialRampToValueAtTime(310 - i * 36, start + 0.042);
+    v.frequency.exponentialRampToValueAtTime(78, start + 0.18);
+    filter.type = "bandpass";
+    filter.frequency.value = 750;
+    filter.Q.value = 0.92;
+    env.gain.linearRampToValueAtTime(0, start);
+    env.gain.linearRampToValueAtTime(0.19 * (1 - distance / 15), start + 0.02);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+    v.connect(filter).connect(env).connect(master);
+    v.start(start);
+    v.stop(start + 0.2);
+  }
+  burst(780, 0.16, 0.096);
 }

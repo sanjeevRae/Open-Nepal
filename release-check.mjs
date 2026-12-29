@@ -17,6 +17,16 @@ try {
     });
     page.setDefaultTimeout(90000);
     const errors = [];
+    // Check actual speech samples reaching the game's analyser during a portrait.
+    await page.addInitScript(() => {
+      const read = AnalyserNode.prototype.getFloatTimeDomainData;
+      window.peakSpeech = 0;
+      AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+        read.call(this, samples);
+        for (const value of samples)
+          window.peakSpeech = Math.max(window.peakSpeech, Math.abs(value));
+      };
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("response", (r) => {
       if (r.status() >= 400) errors.push(r.url());
@@ -104,6 +114,27 @@ try {
         document.querySelector("#task").textContent.includes("dome"),
       );
     }
+    await click(page.locator("#job"));
+    await button("Meet locals");
+    await button("Dawa ·");
+    await page.waitForFunction(() =>
+      document.querySelector("#action").textContent.includes("Dawa"),
+    );
+    await page.evaluate(() => {
+      window.peakSpeech = 0;
+    });
+    const speech = page.waitForResponse(
+      (r) => r.ok() && r.url().endsWith("/voice/local2.mp3"),
+    );
+    await click(page.locator("#action"));
+    await speech;
+    await page.waitForFunction(() => window.peakSpeech > 0.005, null, {
+      timeout: 20000,
+    });
+    await snap(mobile ? "mobile-Dawa" : "desktop-Dawa");
+    await button("Hear the valley legend");
+    await page.getByText("Dawa’s valley legend").waitFor();
+    await button("Thanks");
     assert.deepEqual(errors, []);
     console.log(
       mobile

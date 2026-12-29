@@ -169,37 +169,6 @@ export function cargo(parent: G) {
   return bag;
 }
 // Circular paths for pigeons above the market, with independently articulated wings.
-export function flock(scene: T.Scene) {
-  const r = random(95),
-    root = group(scene);
-  root.position.copy(local(0, -68));
-  const birds = Array.from({ length: 14 }, () => {
-    const bird = group(root);
-    const wings = [-1, 1].map((s) => {
-      const wing = group(bird);
-      box(wing, "#3f3b3b", s * 0.219, 0, 0, 0.446, 0.021, 0.125).rotation.y =
-        -s * 0.27;
-      return wing;
-    });
-    return { bird, wings, seed: r() * 6 };
-  });
-  return (t: number, p: V) => {
-    root.visible = root.position.distanceTo(p) < 190;
-    if (!root.visible) return;
-    birds.forEach(({ bird, wings, seed }, i) => {
-      const a = seed * 0.6 + t * 0.225;
-      bird.position.set(
-        24 * Math.sin(a) + seed,
-        15 + seed + Math.sin(2 * a),
-        i - 16 + 24 * Math.cos(a),
-      );
-      bird.rotation.y = a - pi / 2;
-      wings[0].rotation.z = 0.79 * Math.sin(t * 10 + seed);
-      wings[1].rotation.z = -wings[0].rotation.z;
-    });
-  };
-}
-
 export function satchel(parent: T.Object3D) {
   const g = group(parent);
   box(g, "#633522", 0, 0.194, 0, 0.492, 0.372, 0.214, true);

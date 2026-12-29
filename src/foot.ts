@@ -12,14 +12,26 @@ export class Foot {
   stickX = 0;
   stickZ = 0;
   running = false;
+  gait = 0;
+  sprint = 0;
+  bank = 0;
+  land = 0;
+  buffered = 0;
   winded = false;
   reset(angle: number) {
     this.velocity.set(0, 0, 0);
     this.height = this.vertical = this.phase = this.stickX = this.stickZ = 0;
     this.facing = angle;
+    this.gait = this.sprint = this.bank = this.land = this.buffered = 0;
+    this.running = false;
   }
   jump() {
+    if (this.vertical < 0 && this.height < 0.28) {
+      this.buffered = 0.12;
+      return;
+    }
     if (this.height > 0 || this.vertical > 0 || this.energy < 9) return;
+    this.land = this.buffered = 0;
     this.vertical = 4.85;
     this.energy -= 9;
     sound.step();
@@ -35,7 +47,10 @@ export class Foot {
     let x = this.stickX + Number(keys.has("d")) - Number(keys.has("a"));
     let z = this.stickZ + Number(keys.has("w")) - Number(keys.has("s"));
     const length = Math.hypot(x, z);
-    if (this.energy <= 1) this.winded = true;
+    if (this.energy <= 1 && !this.winded) {
+      this.winded = true;
+      sound.react("tired");
+    }
     if (this.energy >= 15) this.winded = false;
     this.running =
       length > 0.55 &&
@@ -49,11 +64,18 @@ export class Foot {
     const k = (this.running ? 6.75 : 2.7) / Math.max(1, length);
     const dx = (x * Math.cos(cam) + z * Math.sin(cam)) * k,
       dz = (x * Math.sin(cam) - z * Math.cos(cam)) * k;
-    const friction = this.height > 0 ? 4 : 14;
+    const friction =
+      this.height > 0
+        ? 2.5
+        : this.velocity.x * dx + this.velocity.z * dz < 0
+          ? 21
+          : 14;
     this.velocity.x = MathUtils.damp(this.velocity.x, dx, friction, dt);
     this.velocity.z = MathUtils.damp(this.velocity.z, dz, friction, dt);
+    let bank = 0;
     if (length > 0.01) {
       const a = Math.atan2(dx, -dz) - this.facing;
+      bank = -Math.sin(a) * (this.running ? 0.19 : 0.09);
       this.facing +=
         Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-15 * dt));
     }
@@ -62,16 +84,33 @@ export class Foot {
     const mx = this.velocity.x * dt,
       mz = this.velocity.z * dt;
     if (mx && !solid(p.x + mx + Math.sign(mx) * 0.215, p.z)) p.x += mx;
+    else this.velocity.x = 0;
     if (mz && !solid(p.x, p.z + mz + Math.sign(mz) * 0.215)) p.z += mz;
+    else this.velocity.z = 0;
+    this.land = Math.max(0, this.land - dt * 5.2);
+    this.buffered = Math.max(0, this.buffered - dt);
     this.vertical -= 13 * dt;
     this.height += this.vertical * dt;
     if (this.height <= 0) {
-      if (this.vertical < -2) sound.step(true);
+      if (this.vertical < -2) {
+        sound.step(true);
+        this.land = 1;
+      }
       this.vertical = this.height = 0;
+      if (this.buffered > 0) this.jump();
     }
     const dist = Math.hypot(p.x - oldX, p.z - oldZ);
     const before = this.phase;
-    this.phase += dist * (this.running ? 2.04 : 3.16);
+    const pace = dist / dt;
+    this.gait = MathUtils.damp(this.gait, Math.min(1, pace / 2.4), 16, dt);
+    this.sprint = MathUtils.damp(
+      this.sprint,
+      MathUtils.clamp((pace - 2.7) / 4, 0, 1),
+      11,
+      dt,
+    );
+    this.bank = MathUtils.damp(this.bank, bank, 9, dt);
+    if (!this.height) this.phase += dist * (3.43 - 1.66 * this.sprint);
     if (
       !this.height &&
       Math.floor(this.phase / Math.PI) > Math.floor(before / Math.PI)
@@ -85,7 +124,8 @@ export class Foot {
       const b = el.getBoundingClientRect();
       const x = (e.clientX - b.left - b.width / 2) / (0.37 * b.width);
       const z = (b.top + b.height / 2 - e.clientY) / (0.37 * b.height);
-      const length = Math.max(1, Math.hypot(x, z));
+      const radius = Math.hypot(x, z);
+      const length = radius < 0.12 ? Infinity : Math.max(1, radius);
       this.stickX = x / length;
       this.stickZ = z / length;
       dot.style.transform =

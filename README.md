@@ -2,11 +2,29 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu and Lalitpur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, quiz wins, audio preference and lighting persist in this browser.
+Explore Kathmandu and Lalitpur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
 ## Street encounters
 
-Open the job list from the flag or the active job. You can also start a job by talking to a nearby pedestrian.
+Press **P** or choose **Meet locals** from the job or pause menu. Selecting a name ends your job and takes you to the market on foot. Press **E** or tap the name beside you to talk. Each resident has a different spoken introduction and return greeting. You can also walk up to residents during play.
+
+| Resident | What you can do |
+| --- | --- |
+| Aarav | Start the forest ascent at Swayambhu |
+| Maya | Buy momos or pick up a delivery |
+| Dawa | Hear the valley legend and go to the 365 steps |
+| Sita | Choose a topi color or help find her satchel |
+| Kiran | Recover a broken motorcycle |
+| Nima | Take two postcards at Boudha |
+| Prakash | Find the garage and change your bike finish after the rescue |
+| Aama | Recover stamina or start a medicine run |
+| Bibek | Give him a ride |
+| Laxmi | Order tea or deliver flasks |
+| Pemba | Practice sparring and dodge his counter |
+
+Find Moti and Kali around the market and Seti near Boudha. You can pet them or ask one to follow you on foot. Dogs head home if you ride away or leave them behind. Pigeons scatter as you approach and return to the ground.
+
+## Jobs and rewards
 
 - **Roadside Rescue** pays Rs. 600. Walk to Kiran, listen to his description of the breakdown, choose tools at the workshop and help him check the bike. Completing it unlocks five bike finishes under Pause → Kiran’s garage.
 - **Boudha Postcards** pays Rs. 550. Meet Nima and walk to the two gold markers. Press E or tap the prompt to preview a postcard. Retake it or keep it, then bring both back to Nima. The photos come from your current viewpoint with automatic framing. Tap the two photos on the completion screen to save them before closing. Photos stay in this browser and are not uploaded.
@@ -16,7 +34,7 @@ Open the job list from the flag or the active job. You can also start a job by t
 
 Use Node 22.12+ or 24. Run `npm ci` and `npm run dev`. Use `npm run build` for strict type checking and a static release in dist. Run `npm run preview` to serve it locally. Requires WebGL 2 and DecompressionStream. No game server, API keys or player requests to map services. Serve via HTTP, with .bin as ordinary binary files and no extra gzip header for the internal compression.
 
-- WASD / arrows to drive, reverse or walk. Space brakes when driving. On foot, drag to turn the camera, hold Shift to sprint and press Space to jump. Buy tea or momos at the market carts to replenish stamina. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups. Press N near a pedestrian to greet them or E when the Talk prompt appears.
+- WASD / arrows to drive, reverse or walk. Space brakes when driving. On foot, drag to turn the camera, hold Shift to sprint and press Space to jump. Buy tea or momos at the market carts to replenish stamina. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups. Press N near a pedestrian to greet them or E when their name appears.
 - F exits or enters the nearest parked vehicle. V changes between a bike and a hatchback when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
 - J opens Heritage. Tab opens the map. Search 1,589 street names, pick a destination, travel to a district or choose a job. Setting a destination ends the active job. Press T to cycle through late afternoon, midday and twilight. Escape pauses. Audio unlocks on first input unless muted. The pause menu has a quality switch.
 - On touch screens hold the steering and throttle arrows, hold the down arrow to brake and press it again from a stop to reverse, tap the bike to get on/off and tap the prompt to interact. Use Pause to change vehicles, adjust lighting or greet a pedestrian. On foot, push the stick to its edge to run and tap the up arrow to jump. The temple icon opens Heritage. Landscape recommended.
@@ -35,7 +53,7 @@ python tools/names.py ../osm-cache
 python tools/heritage.py ../osm-cache
 ```
 
- Only load pickle caches you generated yourself. The storefronts, residential facades, faces, clothing and Himalayan sky use original AI-generated textures. The 25 local Nepali speech clips use phonetic input and Kokoro-82M (Apache 2.0, styles hm_psi, hm_omega and hf_alpha). Pronunciation is approximate. Web Audio synthesizes effects at runtime. The optional `python tools/sky.py` writes a procedural alternative to sky-alternate.webp. Use `python tools/materials.py` for plaster, stone, asphalt and wetness maps. Run `python tools/wear.py` to regenerate the road wear texture. Rebuilding map data is optional.
+ Only load pickle caches you generated yourself. The storefronts, residential facades, faces, clothing and Himalayan sky use original AI-generated textures. The 54 local Nepali speech clips use phonetic input and Kokoro-82M (Apache 2.0, styles hm_psi, hm_omega, hf_alpha and hf_beta). The speech is synthetic and pronunciation is approximate. The dialogue text provides context beyond the spoken lines. Face animation uses speech volume. Web Audio synthesizes effects at runtime. The optional `python tools/sky.py` writes a procedural alternative to sky-alternate.webp. Use `python tools/materials.py` for plaster, stone, asphalt and wetness maps. Run `python tools/wear.py` to regenerate the road wear texture. Rebuilding map data is optional.
 
 Each .bin is gzip-compressed JSON. index.bin contains tile keys, an overview of connected road and river segments and the buffered boundary. streets.bin contains each name and a representative point on its longest extracted segment, expressed in metres. A tile contains road segments, house polygons, river segments and park polygons. Paths use interleaved integer X/Z pairs in half metres east and south of 85.32 E, 27.70 N. Lines start with an estimated width in metres. Shared road vertices survive simplification. The optional fifth field maps building indices to packed tags. Bits 0–4 encode levels, 5–6 use and 7–8 roof shape. Of 154,241 exterior footprints in 967 tiles, 13,493 include at least one such attribute. A stable procedural style fills gaps. NH39 / H16 define the buffered perimeter, with an extension along the approach to Boudha. The game streams 240 m tiles and batches meshes at runtime.
 
@@ -53,7 +71,7 @@ The starting market and roadside shrine are fictional. Road widths, people, traf
 
 ## Verification
 
-Run `npm test`, `node explore.mjs` and `node stories.mjs` with the dev server on 5173 and `node smoke.mjs` with the preview server on 4173. All use Playwright and a local Chromium executable (override CHROME). The first uses deterministic dev-only stepping with keyboard and touch input for the vehicle switch, dismount, delivery, reward, pause, timeout, retry, sparring, greetings, lighting, street search and two-stop tea delivery checks. The exploration check covers the satchel, a tea purchase, speech requests, jumping, stair climb, Boudha stamp persistence, the prayer wall and a bike crash. The stories check plays both new jobs, tries an incorrect kit, retakes a photo and verifies paint persistence and quiz payouts. Run `node release-check.mjs [URL]` to test driving, dialogue, touch walking and photography with real-time controls. The smoke check uses the production clock, visits Koteshwor, Chabahil and Boudha, then emulates a Pixel 5 in portrait and landscape. It verifies keyboard acceleration, touch acceleration and braking, dismount, jump input and a lighting change. Screenshots go to qa-output. Chromium software WebGL checks do not predict phone frame rates. Pathao and medicine jobs, other browsers, all intersections and a full loop still need playtesting.
+Run `npm test`, `node explore.mjs`, `node residents.mjs` and `node stories.mjs` with the dev server on 5173 and `node smoke.mjs` with the preview server on 4173. All use Playwright and a local Chromium executable (override CHROME). The first uses deterministic dev-only stepping with keyboard and touch input for the vehicle switch, dismount, delivery, reward, pause, timeout, retry, sparring, greetings, lighting, street search and two-stop tea delivery checks. The exploration check covers the satchel, a tea purchase, speech requests, jumping, stair climb, Boudha stamp persistence, the prayer wall and a bike crash. The residents check visits all 11 people with keyboard and touch controls, checks greeting requests and repeat dialogue, changes the topi and interacts with Moti. The stories check plays both new jobs, tries an incorrect kit, retakes a photo and verifies paint persistence and quiz payouts. Run `node release-check.mjs [URL]` to test driving, dialogue, touch walking and photography with real-time controls. The smoke check uses the production clock, visits Koteshwor, Chabahil and Boudha, then emulates a Pixel 5 in portrait and landscape. It verifies keyboard acceleration, touch acceleration and braking, dismount, jump input and a lighting change. Screenshots go to qa-output. Chromium software WebGL checks do not predict phone frame rates. Pathao and medicine jobs, other browsers, all intersections and a full loop still need playtesting.
 
 ## Static hosting
 
