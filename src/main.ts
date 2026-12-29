@@ -1,3 +1,6 @@
+import { registerFacilities, facilities } from "./campus";
+import { loadRelief, elevation } from "./relief";
+import { directory as gazetteer, loadSites, sites } from "./heritage";
 import "./style.css";
 import * as T from "three";
 import {
@@ -59,7 +62,13 @@ const icons = () =>
     },
   });
 async function boot() {
-  let [keys, paths, outline] = await data("index");
+  const [[keys, paths, outline], points, campuses] = await Promise.all([
+    data("index"),
+    data("places"),
+    data("campuses"),
+    loadRelief(),
+  ]);
+  loadSites(points);
   let boundary = outline.map((v: number) => v / 2);
   await Promise.all([
     document.fonts.load("800 32px Barlow"),
@@ -74,6 +83,8 @@ async function boot() {
     });
   let low = matchMedia("(pointer:coarse)").matches || innerWidth < 720,
     quality = low ? "Eco" : "High";
+  renderer.toneMapping = T.AgXToneMapping;
+  renderer.toneMappingExposure = 1.27;
   renderer.shadowMap.type = T.PCFShadowMap;
   function resize() {
     renderer.shadowMap.enabled = !low;
@@ -88,6 +99,7 @@ async function boot() {
   const map = new MapView(paths),
     world = new World(scene, new Set(keys)),
     sky = environment(scene);
+  registerFacilities(campuses, map);
   const player = local(-2, -1),
     bikeRoot = group(scene),
     rider = human(true, true).g,
@@ -489,7 +501,67 @@ async function boot() {
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
   }
+  let arrival: (typeof sites)[number] | undefined;
+  let scenic = false,
+    tilt = 0,
+    evening = false;
+  function settle() {
+    const site = arrival;
+    if (!site || site[4] === "campus") {
+      if (world.blocked(player.x, player.z)) {
+        for (let r = 1; r <= 45; r++)
+          for (let j = 0; j < 24; j++) {
+            const x = player.x + r * Math.sin((j * pi) / 12),
+              z = player.z + r * Math.cos((j * pi) / 12);
+            if (
+              !world.blocked(x, z) &&
+              !world.blocked(x + Math.sin(heading), z - Math.cos(heading))
+            ) {
+              player.set(x, 0, z);
+              motor.position.copy(player);
+              return;
+            }
+          }
+      }
+      return;
+    }
+    const [, x, z, r] = site;
+    // Check clearance against the loaded footprints, including the approach to the monument.
+    let score = -1;
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 48; i++) {
+        const a = (i * pi) / 24,
+          dx = Math.sin(a),
+          dz = Math.cos(a),
+          d = r * 1.21 + 7 + j * 4;
+        const px = x + dx * d,
+          pz = z + dz * d;
+        if (world.blocked(px, pz)) continue;
+        let clear = 0;
+        for (let t = -1; t <= 6; t++) {
+          if (
+            [-1, 0, 1].some((u) =>
+              world.blocked(px - dx * t + dz * u, pz - dz * t - dx * u),
+            )
+          )
+            break;
+          clear++;
+        }
+        let rank = clear * 10 - j - Math.min(i, 48 - i) * 0.08;
+        if (rank > score) {
+          score = rank;
+          player.set(px, 0, pz);
+          heading = -a;
+        }
+      }
+    motor.position.copy(player);
+    motor.rotation.y = -heading;
+    locationTime = -1;
+  }
   function warp(p: V, a: number) {
+    arrival = undefined;
+    scenic = false;
+    tilt = 0;
     $("toast").textContent = "";
     bootArea = true;
     waitingSince = performance.now();
@@ -529,12 +601,26 @@ async function boot() {
   function travel() {
     panel(
       "Travel",
-      "<p>Start a free ride on a mapped road near a landmark.</p>",
+      "<p>Choose a district or landmark. Drag to orbit a landmark and move to return to the street.</p>",
       [
-        ...places.map(([name, x, z]): [string, () => void] => [
+        ...[
+          ...places.slice(15, 25),
+          ...places.slice(0, 15),
+          ...places.slice(25),
+        ].map(([name, x, z]): [string, () => void] => [
           name,
           () => {
             select(0);
+            const site = sites.find(([n]) => n === name);
+            if (site) {
+              waypoint = local(-2, -1);
+              warp(new V(x, 0, z + site[3] + 10), 0);
+              arrival = site;
+              scenic = true;
+              cam = 0;
+              msg("");
+              return;
+            }
             if (name === "Chabahil") {
               waypoint = local(-2, -1);
               warp(new V(2569, 0, -1757), -1.44);
@@ -573,7 +659,7 @@ async function boot() {
     );
     const directory = document.createElement("div");
     directory.id = "directory";
-    const destinations = [0, 3, 5, 9, 10, 11, 12];
+    const destinations = [15, 16, 17, 18, 19, 20, 21, 3];
     for (let id of destinations) {
       const [name, x, z] = places[id];
       const b = document.createElement("button");
@@ -595,13 +681,165 @@ async function boot() {
       directory.append(b);
     }
     $("content").append(directory);
-    map.draw(canvas("city"), player, 0, target(), true);
+    const draw = () => map.draw(canvas("city"), player, 0, target(), true);
+    map.center.set(2500, 0, 1500);
+    map.span = 26000;
+    draw();
+    const tools = document.createElement("div");
+    tools.id = "mapTools";
+    tools.innerHTML =
+      '<input placeholder="Search places, schools, hospitals…" aria-label="Search map"><div class="results"></div>';
+    const input = tools.querySelector("input")!;
+    const categories = document.createElement("div");
+    categories.id = "categories";
+    for (const kind of [
+      "School",
+      "College",
+      "University",
+      "Hospital",
+      "Clinic",
+    ]) {
+      const chip = document.createElement("button");
+      chip.textContent = kind;
+      chip.onclick = () => {
+        input.value = kind;
+        input.dispatchEvent(new Event("input"));
+      };
+      categories.append(chip);
+    }
+    input.after(categories);
+    input.oninput = () => {
+      const results = tools.querySelector(".results")!;
+      results.replaceChildren();
+      const q = input.value.trim().toLowerCase();
+      if (!q) return;
+      const all: [string, number, number, string?][] = [
+        ...places,
+        ...facilities.map(
+          ([kind, name, x, z]): [string, number, number, string] => [
+            name,
+            x,
+            z,
+            kind,
+          ],
+        ),
+        ...gazetteer.map(([x, z, , name]): [string, number, number] => [
+          name,
+          x,
+          z,
+        ]),
+      ];
+      for (const [name, x, z, kind] of all
+        .filter(([n, , , k]) => k === q || n.toLowerCase().includes(q))
+        .sort(
+          (a, b) =>
+            Number(b[0].toLowerCase() === q) -
+              Number(a[0].toLowerCase() === q) ||
+            Math.hypot(a[1] - player.x, a[2] - player.z) -
+              Math.hypot(b[1] - player.x, b[2] - player.z),
+        )
+        .slice(0, 12)) {
+        const b = document.createElement("button");
+        b.textContent =
+          name +
+          " · " +
+          (Math.hypot(x - player.x, z - player.z) / 1000).toFixed(1) +
+          " km";
+        b.onclick = () => {
+          select(job);
+          waypoint = map.near(new V(x, 0, z)).p;
+          refresh();
+          resume();
+          msg("Heading to " + name);
+        };
+        if (!kind) results.append(b);
+        else {
+          const row = document.createElement("div");
+          row.className = "facility";
+          const visit = document.createElement("button");
+          visit.textContent = "Visit";
+          visit.setAttribute("aria-label", "Visit " + name);
+          visit.onclick = () => {
+            select(0);
+            const { p } = map.near(new V(x, 0, z));
+            waypoint = local(-2, -1);
+            warp(p, Math.atan2(x - p.x, p.z - z));
+            const radius = Math.min(
+              90,
+              Math.max(20, Math.hypot(x - p.x, z - p.z)),
+            );
+            // The TU bounding-box centre is in an open field. Frame the mapped science departments.
+            arrival =
+              name === "Tribhuvan University"
+                ? [name, -3190, 1960, 68, "campus"]
+                : [name, x, z, radius, "campus"];
+            scenic = true;
+            cam = 0;
+          };
+          b.textContent = "Route · " + b.textContent;
+          row.append(b, visit);
+          results.append(row);
+        }
+      }
+      if (!results.children.length) results.textContent = "No matching place";
+    };
+    for (const [name, span] of [
+      ["Valley", 26000],
+      ["District", 6800],
+      ["Local", 1800],
+    ] as const) {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = () => {
+        map.span = span;
+        if (span === 26000) map.center.set(2500, 0, 1500);
+        else map.center.copy(player);
+        draw();
+      };
+      tools.append(b);
+    }
+    directory.before(tools);
+    const lat = (27.7 - player.z / 110800).toFixed(6),
+      lon = (85.32 + player.x / 98600).toFixed(6);
+    const links = document.createElement("div");
+    links.id = "compare";
+    for (const [label, url] of [
+      [
+        "Google Maps",
+        "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon,
+      ],
+      [
+        "Street View",
+        "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" +
+          lat +
+          "," +
+          lon +
+          "&heading=" +
+          (((((heading * 180) / pi) % 360) + 360) % 360),
+      ],
+      [
+        "Google Earth",
+        "https://earth.google.com/web/@" +
+          lat +
+          "," +
+          lon +
+          ",1350a,450d,55y,0h,60t,0r",
+      ],
+    ]) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = label + " ↗";
+      links.append(a);
+    }
+    directory.after(links);
     $("city").onclick = (e) => {
       const r = $("city").getBoundingClientRect(),
         pt = new V(
-          ((e.clientX - r.left) / r.width - 0.5) * 11000,
+          ((e.clientX - r.left) / r.width - 0.5) * map.span + map.center.x,
           0,
-          ((e.clientY - r.top) / r.height - 0.5) * 11000,
+          ((e.clientY - r.top) / r.height - 0.5) * map.span + map.center.z,
         );
       select(job);
       waypoint = map.near(pt).p;
@@ -631,6 +869,27 @@ async function boot() {
         ["Choose job", jobsPanel],
         ["Reset on road", reset],
         [
+          evening ? "Switch to daylight" : "Switch to dusk",
+          () => {
+            evening = !evening;
+            resume();
+          },
+        ],
+        ...(arrival &&
+        Math.hypot(player.x - arrival[1], player.z - arrival[2]) <
+          (arrival[4] === "campus" ? 260 : 110)
+          ? [
+              [
+                scenic ? "Street view" : "Landmark view",
+                () => {
+                  scenic = !scenic;
+                  look = tilt = 0;
+                  resume();
+                },
+              ] as [string, () => void],
+            ]
+          : []),
+        [
           "Graphics: " + quality,
           () => {
             low = !low;
@@ -652,6 +911,7 @@ async function boot() {
       return;
     }
     if (paused) return;
+    if ("wasdfvce".includes(k)) scenic = false;
     held.add(k);
     if (k == "tab") city();
     if (k == "f") dismount();
@@ -659,6 +919,7 @@ async function boot() {
     if (k == "v") switchVehicle();
     if (k == "r") reset();
     if (k == "c") {
+      tilt = 0;
       cam = (cam + 1) % 3;
       look = 0;
       msg(["Chase camera", "Wide camera", "First person"][cam]);
@@ -709,7 +970,10 @@ async function boot() {
     $("game").setPointerCapture(e.pointerId);
   };
   $("game").onpointermove = (e) => {
-    if (drag) look -= e.movementX * 0.006;
+    if (drag) {
+      look -= e.movementX * 0.006;
+      tilt = T.MathUtils.clamp(tilt + e.movementY * 0.005, -0.65, 1.07);
+    }
   };
   $("game").onlostpointercapture = () => (drag = false);
   function tick(dt: number) {
@@ -734,6 +998,7 @@ async function boot() {
         }
       }
     }
+    if (held.has("w") || held.has("s")) scenic = false;
     const turn = +held.has("d") - +held.has("a"),
       gas = +held.has("w") - +held.has("s");
     steer += (turn - steer) * (1 - Math.exp(-dt * 10));
@@ -779,7 +1044,10 @@ async function boot() {
       dt *
       (ride ? (inCar() ? 1.24 : 1.6) / (1 + Math.abs(speed) * 0.048) : 2.7) *
       (ride && speed < -0.2 ? -1 : 1);
-    if (!drag) look *= Math.exp(-dt * 4);
+    if (!drag && !scenic) {
+      look *= Math.exp(-dt * 4);
+      if (Math.abs(speed) > 0.4) tilt *= Math.exp(-dt * 4);
+    }
     impact = Math.max(0, impact - dt);
     let next = player
       .clone()
@@ -802,7 +1070,7 @@ async function boot() {
       );
     if (!contains(boundary, next.x, next.z)) {
       speed = 0;
-      msg("Edge of the Ring Road area");
+      msg("Valley boundary");
       reset();
     } else if (hit || world.blocked(next.x, next.z)) {
       if (Math.abs(speed) > 4) {
@@ -815,10 +1083,21 @@ async function boot() {
     if (waypoint && distance() < 8) interact();
   }
   function walk(a: ReturnType<typeof human>, phase: number, m: number) {
-    a.limbs.forEach(
-      (l, i) =>
-        (l.rotation.x = Math.sin(phase) * m * (i === 0 || i === 3 ? 1 : -1)),
-    );
+    const stride = Math.sin(phase) * m;
+    a.torso.rotation.y = stride * 0.26;
+    a.torso.rotation.x = -m * 0.13;
+    a.torso.position.y = 0.92 + Math.cos(phase * 2) * m * 0.048;
+    a.limbs.forEach((limb, i) => {
+      const leg = i % 2 === 1,
+        side = i < 2 ? 1 : -1;
+      const swing = Math.max(0, -Math.cos(phase) * side);
+      limb.rotation.x = leg
+        ? -side * stride + 0.31 * swing * m
+        : side * stride * 0.82 - 0.15;
+      a.joints[i].rotation.x = leg
+        ? -0.075 - 1.26 * swing * m
+        : 0.24 + m * (0.65 - side * stride * 0.35);
+    });
   }
   function render() {
     walker.g.visible = !ride && cam !== 2;
@@ -918,12 +1197,56 @@ async function boot() {
     );
     if (ride && !inCar() && cam !== 2)
       camera.rotateZ(-motor.rotation.z * 0.116);
-    sky(player);
+    const rise = elevation(player.x, player.z);
+    camera.position.y += rise;
+    camera.rotateX(tilt);
+    if (scenic && arrival) {
+      const [, x, z, r, type] = arrival;
+      const h =
+        type === "five"
+          ? 35
+          : type === "boudha"
+            ? 39
+            : type === "stupa"
+              ? 29
+              : 23;
+      const dist = (r + h * 0.88) * (camera.aspect < 1 ? 1.65 : 1.06);
+      const yaw =
+          (type === "campus"
+            ? Math.atan2(player.x - x, player.z - z) + 0.28
+            : type === "stupa"
+              ? -0.35
+              : 0.45) + look,
+        base = elevation(x, z);
+      camera.position.set(
+        x + Math.sin(yaw) * dist,
+        base +
+          (type === "campus" ? h * 0.9 + r * 0.35 : h * 0.86) +
+          h * tilt * 0.52,
+        z + Math.cos(yaw) * dist,
+      );
+      camera.lookAt(x, base + h * 0.36, z);
+    }
+    sky(player, evening);
+    const moving = [
+      walker.g,
+      bikeRoot,
+      sedan,
+      npc.g,
+      marker,
+      ...locals.map((o) => o.g),
+      ...traffic.map((o) => o.car),
+    ];
+    for (const { position: p } of moving) p.y += elevation(p.x, p.z);
     renderer.render(scene, camera);
+    for (const { position: p } of moving) p.y -= elevation(p.x, p.z);
     sound.engine(Math.abs(speed), ride);
     let j = jobs[job],
       dist = distance();
-    let projected = target().clone().setY(1.3).project(camera);
+    let projected = target()
+      .clone()
+      .setY(1.3 + elevation(target().x, target().z))
+      .project(camera);
     let off = projected.z > 1 || Math.abs(projected.x) > 0.92;
     $("pin").style.left =
       (off
@@ -935,22 +1258,33 @@ async function boot() {
         : 50 + projected.x * 50) + "%";
     $("pin").style.top =
       (off ? 57 : Math.min(70, Math.max(39, 50 - projected.y * 50))) + "%";
-    $("pin").hidden = dist < 7;
+    $("pin").hidden = scenic || dist < 7;
     $("distance").textContent =
       dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1) + " km";
-    $("task").textContent = waypoint
-      ? "Reach the marker"
-      : job === 3 && step
-        ? "Hits " + hits + "/3 · HP " + hp + " · " + Math.ceil(remaining) + "s"
-        : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
-    $("action").textContent =
-      !waypoint && dist < (job === 3 ? 3.7 : 7)
+    $("task").textContent = scenic
+      ? "Move to explore · Drag to orbit"
+      : waypoint
+        ? "Reach the marker"
+        : job === 3 && step
+          ? "Hits " +
+            hits +
+            "/3 · HP " +
+            hp +
+            " · " +
+            Math.ceil(remaining) +
+            "s"
+          : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    $("action").textContent = scenic
+      ? ""
+      : !waypoint && dist < (job === 3 ? 3.7 : 7)
         ? "E · " + (job === 3 && ride ? "Get off" : j.actions[step])
         : locals.some((n) => n.g.visible && n.g.position.distanceTo(player) < 4)
           ? "E · Talk"
           : "";
     let v = Math.round(Math.abs(speed) * 3.6);
-    $("speed").hidden = !ride;
+    $("speed").hidden = scenic || !ride;
+    if (scenic && arrival) $("title").textContent = arrival[0];
+    else if (waypoint) $("title").textContent = "Free Ride";
     $("value").textContent = String(v);
     $("gear").textContent =
       v < 1 ? "N" : speed < 0 ? "R" : String(Math.ceil(v / 22));
@@ -989,9 +1323,9 @@ async function boot() {
     let dt = Math.min(0.12, (t - last) / 1000);
     last = t;
     if (paused) return;
-    if (!low && frames > 100 && frames < 220) {
+    if (!low && frames > 5 && frames < 95) {
       if (dt > 0.04) slow++;
-      if (slow > 95) {
+      if (slow > 22) {
         low = true;
         quality = "Eco";
         resize();
@@ -1008,13 +1342,14 @@ async function boot() {
       performance.now() - waitingSince < 7000
     )
       return;
+    if (bootArea) settle();
     bootArea = false;
     if (!manual) debt += dt;
     while (debt >= 1 / 60 && !paused) {
       tick(1 / 60);
       debt -= 1 / 60;
     }
-    if (!world.loaded.size) return;
+    if (!world.loaded.size && world.want.size) return;
     if (manual && frames > 0) return;
     render();
     if (frames++ === 0) $("loading").hidden = true;
@@ -1026,6 +1361,8 @@ async function boot() {
         render();
       },
       inspectGame: () => ({
+        ready: !bootArea,
+        blocked: world.blocked(player.x, player.z),
         ride,
         car: inCar(),
         money,

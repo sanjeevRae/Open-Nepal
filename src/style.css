@@ -602,3 +602,77 @@ dialog p {
     font-size: 22px;
   }
 }
+#mapTools,
+#compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+#mapTools input {
+  background: #0a141f;
+  border: 1px solid #ffffff45;
+  border-radius: 9px;
+  width: 100%;
+  color: white;
+  padding: 10px;
+  font: inherit;
+  user-select: text;
+}
+#mapTools button,
+#compare a {
+  flex: 1;
+  width: auto;
+  font-size: 14px;
+  padding: 8px;
+  margin: 0;
+}
+#compare a {
+  color: #ffdb7a;
+  white-space: nowrap;
+}
+.results {
+  width: 100%;
+  max-height: 138px;
+  overflow: auto;
+}
+.results:empty {
+  display: none;
+}
+#mapTools .results button {
+  width: 100%;
+  margin-bottom: 3px;
+}
+@media (min-width: 870px) and (min-height: 560px) {
+  #content:has(#city) {
+    grid-template-rows: auto auto repeat(7, auto);
+  }
+  #city {
+    grid-row: 1/10;
+    position: sticky;
+    top: 0;
+  }
+}
+#categories,
+.facility {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+#mapTools #categories button {
+  background: #273b51;
+  color: #ebf3ff;
+  font-size: 13px;
+  padding: 7px 4px;
+}
+#mapTools .facility button:first-child {
+  flex: 3;
+  justify-content: start;
+  text-align: left;
+}
+#mapTools .facility button:last-child {
+  flex: 0 0 62px;
+  color: var(--gold);
+  background: #263444;
+}

@@ -1,3 +1,4 @@
+import { facilities, medical } from "./campus";
 import { Routes } from "./route";
 import { V, pi } from "./art";
 import { places, Path } from "./world";
@@ -12,6 +13,11 @@ export type Link = {
 };
 export class MapView {
   links: Link[] = [];
+  cells = new Map<number, Link[]>();
+  ring: Link[] = [];
+  center = new V(2500, 0, 1500);
+  span = 26000;
+
   routes: Routes;
   atlas = document.createElement("canvas");
   constructor(paths: Path[]) {
@@ -20,7 +26,8 @@ export class MapView {
     c.fillStyle = "#262322";
     c.fillRect(0, 0, n, n);
     c.translate(n / 2, n / 2);
-    c.scale(n / 11000, n / 11000);
+    c.scale(n / 26000, n / 26000);
+    c.translate(-2500, -1500);
     c.lineCap = "round";
     c.lineJoin = "round";
     for (let [w, ...a] of paths.sort((a, b) =>
@@ -54,12 +61,39 @@ export class MapView {
       c.stroke();
     }
     this.routes = new Routes(this.links);
+    for (let l of this.links) {
+      if (l.w === 16) this.ring.push(l);
+      for (
+        let x = Math.floor(Math.min(l.x, l.X) / 200);
+        x <= Math.floor(Math.max(l.x, l.X) / 200);
+        x++
+      )
+        for (
+          let z = Math.floor(Math.min(l.z, l.Z) / 200);
+          z <= Math.floor(Math.max(l.z, l.Z) / 200);
+          z++
+        ) {
+          const id = x * 1024 + z;
+          if (!this.cells.has(id)) this.cells.set(id, []);
+          this.cells.get(id)!.push(l);
+        }
+    }
   }
   near(p: V, ring = false) {
     let best = Infinity,
       t = 0,
       link = this.links[0];
-    for (let l of this.links) {
+    const nearby: Link[] = [];
+    if (!ring) {
+      for (let x = -1; x <= 1; x++)
+        for (let z = -1; z <= 1; z++) {
+          let cell = this.cells.get(
+            (Math.floor(p.x / 200) + x) * 1024 + Math.floor(p.z / 200) + z,
+          );
+          if (cell) nearby.push(...cell);
+        }
+    }
+    for (let l of ring ? this.ring : nearby.length ? nearby : this.links) {
       if (ring && l.w !== 16) continue;
       let dx = l.X - l.x,
         dz = l.Z - l.z,
@@ -94,13 +128,62 @@ export class MapView {
     const n = big ? 880 : 440;
     if (el.width !== n) el.width = el.height = n;
     const c = el.getContext("2d")!,
-      s = big ? n / 11000 : 0.61,
+      s = big ? n / this.span : 0.61,
       h = n / 2;
     c.save();
     c.translate(h, h);
     c.rotate(-dir);
-    if (!big) c.translate(-p.x * s, -p.z * s);
-    c.drawImage(this.atlas, -5500 * s, -5500 * s, 11000 * s, 11000 * s);
+    const origin = big ? this.center : p;
+    c.translate(-origin.x * s, -origin.z * s);
+    c.fillStyle = "#262322";
+    c.fillRect(origin.x * s - h, origin.z * s - h, n, n);
+    if (big && this.span > 2000)
+      c.drawImage(this.atlas, -10500 * s, -11500 * s, 26000 * s, 26000 * s);
+    else {
+      const r = big ? 960 : 530;
+      for (
+        let i = Math.floor((origin.x - r) / 200);
+        i <= Math.floor((origin.x + r) / 200);
+        i++
+      )
+        for (
+          let j = Math.floor((origin.z - r) / 200);
+          j <= Math.floor((origin.z + r) / 200);
+          j++
+        ) {
+          const cell = this.cells.get(i * 1024 + j);
+          if (!cell) continue;
+          for (const l of cell) {
+            c.strokeStyle =
+              l.w === 16 ? "#ece5d7" : l.w >= 7 ? "#b5a58d" : "#786e65";
+            c.lineWidth = Math.max(2.2, l.w * s);
+            c.beginPath();
+            c.moveTo(l.x * s, l.z * s);
+            c.lineTo(l.X * s, l.Z * s);
+            c.stroke();
+          }
+        }
+    }
+    if (big && this.span < 7000) {
+      for (const [kind, , x, z, poly] of facilities) {
+        if (
+          Math.abs(x - origin.x) > this.span / 2 ||
+          Math.abs(z - origin.z) > this.span / 2
+        )
+          continue;
+        c.fillStyle = medical(kind) ? "#62dfb3" : "#8ab9ed";
+        if (poly.length) {
+          c.globalAlpha = 0.42;
+          c.beginPath();
+          for (let i = 0; i < poly.length; i += 2)
+            c.lineTo((poly[i] * s) / 2, (poly[i + 1] * s) / 2);
+          c.closePath();
+          c.fill();
+          c.globalAlpha = 1;
+        }
+        c.fillRect(x * s - 3, z * s - 3, 6, 6);
+      }
+    }
     const path = this.routes.route(p, target, (t) => this.near(t));
     c.beginPath();
     c.moveTo(p.x * s, p.z * s);
@@ -119,7 +202,17 @@ export class MapView {
       c.strokeStyle = "#202632";
       c.fillStyle = "#fff";
       c.textAlign = "center";
+      const labels: number[][] = [];
       for (let [name, x, z] of places) {
+        const w = c.measureText(name).width / 2 + 12;
+        if (
+          labels.some(
+            ([a, b, d]) =>
+              Math.abs(a - x * s) < w + d && Math.abs(b - z * s) < 43,
+          )
+        )
+          continue;
+        labels.push([x * s, z * s, w]);
         c.beginPath();
         c.arc(x * s, z * s, 7, 0, pi * 2);
         c.stroke();

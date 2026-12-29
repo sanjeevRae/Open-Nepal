@@ -1,4 +1,4 @@
-import { lime, goldLeaf, paving, stone } from "./material";
+import { texture, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
   painted,
@@ -102,6 +102,19 @@ export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
     }
   }
 }
+// Lower-cost crowns for wooded slopes, including a card visible from above.
+export function canopy(g: G, x: number, z: number, r: () => number) {
+  const h = 5 + r() * 6,
+    w = h * (0.72 + r() * 0.35),
+    a = r() * pi;
+  cyl(g, "#4c3928", x, h * 0.34, z, 0.21, h * 0.73, 0.49, 6);
+  for (let i = 0; i < 3; i++) {
+    const m = panel(g, foliage, x, h * 0.71, z, w, w * 0.94, a + (pi * i) / 3);
+    m.rotation.order = "YXZ";
+    m.rotation.x = 0.18 + 0.32 * i;
+  }
+  panel(g, foliage, x, h * 0.84, z, w * 0.94, w * 0.92, a).rotation.x = pi / 2;
+}
 const brickwork = new T.MeshLambertMaterial({
   map: painted(768, 768, (c) => {
     const rnd = random(432);
@@ -139,7 +152,7 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
       p.z,
       size * 0.9,
       size * 1.2,
-      0.016,
+      0.009,
     );
     m.rotation.order = "YXZ";
     m.rotation.y = Math.atan2(l.z - r.z, r.x - l.x);
@@ -147,11 +160,14 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
     m.rotation.z = Math.atan2(r.y - l.y, size);
   }
 }
-export function stupa(g: T.Object3D) {
+export function stupa(g: T.Object3D, white = false) {
   let t = group(g);
   for (let i = 0; i < 4; i++)
     cyl(t, lime, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
-  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), goldLeaf);
+  const dome = new T.Mesh(
+    new T.SphereGeometry(1, 48, 24),
+    white ? lime : goldLeaf,
+  );
   dome.position.set(0, 2.66, 0);
   dome.scale.set(6.5, 6, 6.5);
   t.add(dome);
@@ -224,13 +240,13 @@ export function stupa(g: T.Object3D) {
     );
   return t;
 }
-export function pagoda(g: T.Object3D) {
+export function pagoda(g: T.Object3D, tiers = 3, gilded = false) {
   for (let i = 0; i < 4; i++)
     box(g, "#b67452", 0, i * 0.4 + 0.2, 0, 12 - i, 0.42, 12 - i);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < tiers; i++) {
     let y = 1.6 + i * 4.25,
-      w = 7 - i * 1.67;
-    box(g, brick, 0, y + 1.63, 0, w, 3.3, w);
+      w = 7 - i * (tiers === 5 ? 1.03 : 1.67);
+    box(g, brickwork, 0, y + 1.63, 0, w, 3.3, w);
     for (let k = 0; k < 4; k++) {
       let face = group(g, 0, y, 0, (k * pi) / 2);
       for (let j = -2; j <= 2; j++) {
@@ -243,13 +259,37 @@ export function pagoda(g: T.Object3D) {
           0.122,
         );
       }
-      box(face, dark, 0, 1.4, w * 0.5, w * 0.37, 2.8, 0.15);
+      for (let n = -6; n <= 6; n++) {
+        const x = (n * w) / 13;
+        box(face, "#291d19", x, 2.79, w * 0.5 + 1, 0.081, 0.114, 2.35);
+        box(face, "#43251b", x, 1.48, w * 0.5 + 0.08, 0.065, 2.51, 0.11);
+        if (n % 3 === 0) {
+          rod(
+            face,
+            "#896334",
+            [x, 2.94, w * 0.5 + 2],
+            [x, 2.55, w * 0.5 + 2],
+            0.016,
+          );
+          cyl(face, "#b9863e", x, 2.49, w * 0.5 + 2, 0.094, 0.16, 0.35, 8);
+        }
+      }
+      box(
+        face,
+        gilded ? "#bab4a8" : dark,
+        0,
+        1.4,
+        w * 0.5,
+        w * 0.37,
+        2.8,
+        0.15,
+      );
       box(face, gold, 0, 2.78, w * 0.5, w * 0.39, 0.142, 0.22);
     }
     for (let k = 0; k < 4; k++) {
       let roof = cyl(
         g,
-        k == 0 ? "#d88c34" : k == 1 ? "#4a2221" : "#74322a",
+        gilded ? goldLeaf : k == 0 ? "#733a24" : k % 2 ? "#452e26" : "#55352c",
         0,
         y + 3.1 + k * 0.46,
         0,
@@ -271,8 +311,8 @@ export function pagoda(g: T.Object3D) {
           0.42,
         );
   }
-  cyl(g, gold, 0, 16, 0, 0.48, 3, 0.04);
-  ball(g, gold, 0, 16, 0, 1, 0.8, 1);
+  cyl(g, gold, 0, 3.25 + tiers * 4.25, 0, 0.48, 3, 0.04);
+  ball(g, gold, 0, 3.25 + tiers * 4.25, 0, 1, 0.8, 1);
 }
 export function district() {
   const root = new G();
@@ -301,6 +341,11 @@ export function district() {
   const plaster = colors.map(
     (color) => new T.MeshLambertMaterial({ color, map: lime.map }),
   );
+  const upper = [0, 1, 2, 3].map((i) => {
+    const t = texture("faces", 0.494, 0.494);
+    t.offset.set(0.003 + (i % 2) * 0.5, 0.003 + Math.floor(i / 2) * 0.5);
+    return new T.MeshLambertMaterial({ map: t });
+  });
   for (let side of [-1, 1]) {
     let edge = group(root, side * 8, 0, 0);
     box(edge, paving, side * 2.1, 0.015, -80, 4.3, 0.242, 240);
@@ -398,7 +443,7 @@ export function district() {
       for (let j = 0; j < 18; j++)
         box(
           wall,
-          j % 2 ? ivory : idx % 2 ? "#194483" : "#bb2a29",
+          j % 2 && i % 3 === 0 ? "#dfc295" : idx % 2 ? "#273f51" : "#883729",
           -4.67 + j * 0.55,
           2.34,
           0.8,
@@ -417,13 +462,23 @@ export function district() {
             box(edge, dark, x, 1.67, 0.112, 0.065, 1.87, 0.035);
           }
         }
-        for (let j = -1; j <= 1; j++) {
-          let x = j * 3.34;
-          box(wall, dark, x, y + 1.8, 0.053, 2.32, 1.99, 0.154);
-          for (let m of [-1, 1])
-            box(wall, "#36556a", x + m * 0.55, y + 1.75, 0.138, 1, 1.72, 0.042);
-          box(wall, ivory, x, y + 2.92, 0.175, 2.67, 0.119, 0.56);
+        if (f % 2 === 1) {
+          let front = panel(
+            wall,
+            upper[(i + 8 + (side === 1 ? 1 : 0)) % 4],
+            0,
+            y + (f + 1 === stories ? 1.62 : 3.24),
+            0.04,
+            11.51,
+            f + 1 === stories ? 3.24 : 6.48,
+          );
+          if (f + 1 === stories) {
+            front.geometry = front.geometry.clone();
+            const uv = front.geometry.attributes.uv;
+            for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * 0.5);
+          }
         }
+        if ((i + f) % 3 === 0) continue;
         box(wall, ivory, 0, y + 0.2, 0.49, 11.49, 0.22, 1.55);
         for (let j = 0; j <= 30; j++)
           box(wall, metal, -5.36 + j * 0.357, y + 0.8, 1.198, 0.04, 1, 0.045);
@@ -465,10 +520,11 @@ export function district() {
       }
       rod(root, metal, [x, 6.45, z], [side * 6, 7.25, z], 0.075);
       box(root, metal, side * 6, 7.25, z, 1.16, 0.16, 0.395);
+      box(root, "!#ffe4aa", side * 6, 7.15, z, 1.06, 0.052, 0.34);
     }
   }
   for (let z of [-13, -60, -135])
-    flags(root, [-12, 9.7, z], [12, 8.4, z - 5], 0.69);
+    flags(root, [-12, 9.7, z], [12, 8.4, z - 5], 0.47);
   // Nepali double pennant on a roadside pole
   cyl(root, metal, 9.8, 4.9, -19, 0.052, 9.8);
   let flag = new T.MeshBasicMaterial({

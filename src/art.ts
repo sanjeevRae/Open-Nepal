@@ -363,17 +363,29 @@ export function human(riding = false, hero = false, color = "#f5b436") {
     }
   }
   if (!hero || !riding) {
-    ball(torso, skin, 0, 0.913, 0, 0.32, 0.412, 0.342);
-    ball(torso, black, 0, 1.015, 0.021, 0.345, 0.255, 0.36);
-    ball(torso, skin, 0, 0.89, -0.163, 0.056, 0.063, 0.054);
+    ball(torso, skin, 0, 0.913, 0, 0.255, 0.34, 0.288);
+    ball(torso, black, 0, 1.015, 0.021, 0.281, 0.201, 0.303);
+    ball(torso, skin, 0, 0.89, -0.139, 0.045, 0.066, 0.05);
     for (let i of [-1, 1])
-      ball(torso, black, i * 0.061, 0.94, -0.156, 0.028, 0.023, 0.02);
+      ball(torso, black, i * 0.045, 0.929, -0.136, 0.03, 0.012, 0.011);
+    for (let side of [-1, 1]) {
+      ball(torso, skin, 0.126 * side, 0.905, 0, 0.041, 0.083, 0.047);
+      rod(
+        torso,
+        "#321b13",
+        [0.021 * side, 0.95, -0.135],
+        [0.076 * side, 0.956, -0.111],
+        0.009,
+      );
+    }
+    ball(torso, "#612f25", 0, 0.856, -0.135, 0.079, 0.012, 0.012);
     if (hero) {
-      cyl(torso, "#8b2536", 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
-      cyl(torso, white, 0, 1.094, 0, 0.172, 0.02);
+      cyl(torso, "#8b2536", 0, 1.106, 0, 0.147, 0.145, 0.92).rotation.z = -0.09;
+      cyl(torso, white, 0, 1.074, 0, 0.149, 0.02);
     }
   }
-  let limbs: G[] = [];
+  let limbs: G[] = [],
+    joints: G[] = [];
   for (let i of [-1, 1]) {
     let arm = group(torso, i * 0.264, 0.595, 0),
       leg = group(g, i * 0.129, 0.901, riding ? 0.138 : 0);
@@ -394,6 +406,7 @@ export function human(riding = false, hero = false, color = "#f5b436") {
     ball(elbow, hero ? dark : skin, 0, -0.319, 0, 0.135, 0.16, 0.16);
     rod(leg, pants, [0, 0, 0], [0, -0.444, 0], 0.13, 0.78);
     let knee = group(leg, 0, -0.423, 0);
+    joints.push(elbow, knee);
     knee.rotation.x = riding ? -1.74 : 0;
     ball(knee, pants, 0, 0, 0, 0.21, 0.211, 0.218);
     rod(knee, pants, [0, 0, 0], [0, -0.395, 0], 0.102, 0.72);
@@ -402,13 +415,17 @@ export function human(riding = false, hero = false, color = "#f5b436") {
   }
   if (riding) bake(g);
   else {
-    limbs.forEach((a) => {
+    limbs.forEach((a, i) => {
+      const joint = joints[i];
+      a.remove(joint);
+      bake(joint);
       bake(a);
+      a.add(joint);
       g.attach(a);
     });
     bake(torso);
   }
-  return { g, limbs };
+  return { g, limbs, joints, torso };
 }
 export function vehicle(bus: boolean, color: string) {
   let g = new G(),
