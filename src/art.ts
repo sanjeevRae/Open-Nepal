@@ -1,3 +1,4 @@
+import { figure, faceShape, scalp } from "./figure";
 export type G = T.Group;
 export type V = T.Vector3;
 import * as T from "three";
@@ -609,6 +610,9 @@ function faceMaterial(index: number) {
      float mouth=1.-smoothstep(.0,.007,abs(line)-openWidth);
      texel.rgb=mix(texel.rgb,vec3(.047,.009,.008),mouth*shape*min(1.,mood.x*4.));
      texel.rgb*=1.-.44*eye*mood.y*(1.-smoothstep(.001,.007,abs(y-.244)));
+     // Blend the stretched edges of the atlas into the temples and jaw.
+     float edge=smoothstep(.449,.49,abs(x));
+     texel.rgb=mix(texel.rgb,texture2D(map,(vec2(.908,.49)+cell)/grid).rgb,edge*.91);
      diffuseColor*=texel;
    `,
       );
@@ -616,47 +620,7 @@ function faceMaterial(index: number) {
   return mat;
 }
 function head(torso: G, index: number) {
-  const geoHead = geo("face" + index, () => {
-    const rows = [
-      // height, lateral radius, depth, centre, nose projection, texture height
-      [0.752, 0.049, 0.062, -0.046, 0, 0.987],
-      [0.777, 0.089, 0.096, -0.028, 0, 0.95],
-      [0.814, 0.113, 0.121, -0.014, 0.005, 0.765],
-      [0.836, 0.123, 0.126, -0.009, 0, 0.687],
-      [0.86, 0.132, 0.134, -0.004, 0.032, 0.55],
-      [0.884, 0.141, 0.14, 0, 0.022, 0.44],
-      [0.92, 0.143, 0.131, 0.002, 0.011, 0.237],
-      [0.949, 0.145, 0.145, 0.002, 0.009, 0.116],
-      [0.993, 0.143, 0.145, 0.008, 0, 0.012],
-      [1.055, 0.126, 0.129, 0.012, 0, 0.01],
-      [1.095, 0.028, 0.059, 0.023, 0, 0.01],
-    ];
-    const xyz: number[] = [],
-      uv: number[] = [],
-      ids: number[] = [];
-    for (const [i, [y, w, d, z, b, v]] of rows.entries())
-      for (let j = 0; j <= 28; j++) {
-        const a = (j / 14 - 1) * pi,
-          x = Math.sin(a);
-        const front = Math.cos(a);
-        xyz.push(w * x, y, z - d * front - b * Math.exp(-a * a * 17));
-        const u =
-          front < 0
-            ? x > 0
-              ? 0.015
-              : 0.985
-            : T.MathUtils.clamp(0.5 - 0.592 * x, 0.015, 0.985);
-        uv.push(((index % 4) + u) / 4, (3 - Math.floor(index / 4) - v) / 3);
-        const k = i * 29 + j;
-        if (i && j) ids.push(k - 30, k - 1, k, k - 30, k, k - 29);
-      }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
-    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    g.setIndex(ids);
-    g.computeVertexNormals();
-    return g;
-  });
+  const geoHead = geo("face" + index, () => faceShape(index));
   const skinMat = faceMaterial(index);
   put(
     torso,
@@ -673,53 +637,29 @@ function head(torso: G, index: number) {
     : index === 4
       ? "#3e251f"
       : "#1d1516";
-  ball(torso, hair, 0, 1.035, 0.015, 0.322, 0.176, 0.343);
-  if (![0, 3, 7, 8, 11].includes(index)) {
-    const sign = index % 2 === 1 ? 1 : -1;
-    ball(
-      torso,
-      hair,
-      0.027 * sign,
-      1.017,
-      -0.081,
-      0.266,
-      0.127,
-      0.178,
-    ).rotation.z = 0.26 * sign;
-    for (let i = 0; i < 8; i++) {
-      const x = 0.028 * i - 0.094;
-      ball(
-        torso,
-        hair,
-        x,
-        1.039 + x * 0.29 * sign + Math.sin(i * 3.5) * 0.004,
-        -0.087 + x * x * 2,
-        0.051,
-        0.104,
-        0.17,
-      ).rotation.z = -0.69 * sign;
-    }
-  }
-  ball(torso, hair, 0, 0.939, 0.087, 0.298, 0.282, 0.211);
+  // Close-cropped layer following the skull with a broken hairline.
+  const haircap = geo("hair" + index, () => scalp(geoHead, index));
+  put(torso, haircap, hair, 0, 0, 0);
+  ball(torso, hair, 0, 1.023, 0.002, 0.198, 0.089, 0.24);
   if (index === 3 || index === 7) {
     for (const s of [-1, 1]) {
       const lens = put(
         torso,
         geo("glasses", () => new T.TorusGeometry(1, 0.052, 5, 22)),
         "#34271d",
-        s * 0.059,
+        s * 0.045,
         0.915,
-        -0.15,
-        0.05,
-        0.038,
+        -0.158,
+        0.041,
+        0.031,
         0.044,
       );
       lens.rotation.y = -s * 0.29;
       rod(
         torso,
         "#34271d",
-        [s * 0.107, 0.921, -0.136],
-        [s * 0.147, 0.923, 0.012],
+        [s * 0.084, 0.915, -0.145],
+        [s * 0.101, 0.916, 0.012],
         0.003,
       );
     }
@@ -732,99 +672,7 @@ function head(torso: G, index: number) {
     );
   }
   for (const side of [-1, 1]) {
-    ball(torso, hair, 0.133 * side, 0.952, 0.017, 0.052, 0.16, 0.143);
-    ball(torso, "#b86e48", side * 0.142, 0.89, 0.005, 0.046, 0.077, 0.048);
-  }
-}
-const fabric = new T.TextureLoader().load("./cloth.webp");
-fabric.colorSpace = T.SRGBColorSpace;
-const leather = new T.MeshPhongMaterial({
-  map: fabric,
-  shininess: 17,
-  specular: 0x3e3636,
-});
-const denim = new T.MeshLambertMaterial({ map: fabric });
-function outfit(g: G, shirt: string, legs: string, hero: boolean) {
-  const cloth = hero
-    ? leather
-    : new T.MeshLambertMaterial({
-        map: fabric,
-        color: new T.Color(shirt).multiplyScalar(2.4),
-      });
-  g.traverse((m) => {
-    if (!(m instanceof T.Mesh)) return;
-    const isPants = m.material === material(legs);
-    if (m.material !== material(shirt) && !(hero && isPants)) return;
-    m.material = isPants ? denim : cloth;
-    const geom = (m.geometry = m.geometry.clone());
-    const { uv, position: v } = geom.attributes;
-    for (let i = 0; i < uv.count; i++) {
-      let u = uv.getX(i),
-        y = uv.getY(i);
-      if (geom.type === "LatheGeometry") {
-        // Project the two jacket panels independently onto the curved shoulders.
-        u = T.MathUtils.clamp(0.5 + v.getX(i) * 1.86, 0, 1);
-        y = v.getY(i) / 0.73;
-        if (hero && v.getZ(i) < 0) u += 1;
-      }
-      if (!hero) u = 1.0001 + u * 0.9998;
-      uv.setXY(
-        i,
-        Math.floor(u * 0.999) * 0.5 + 0.012 + 0.475 * (u > 1 ? u - 1 : u),
-        0.014 + 0.47 * y + (isPants || !hero ? 0 : 0.5),
-      );
-    }
-  });
-}
-function jacket(g: G, color: string) {
-  // Gathered hem, ribbing and folded fabric
-  const points = [
-    [0.201, 0.03],
-    [0.215, 0.092],
-    [0.233, 0.105],
-    [0.214, 0.121],
-    [0.226, 0.147],
-    [0.222, 0.181],
-    [0.201, 0.237],
-    [0.211, 0.253],
-    [0.208, 0.29],
-    [0.225, 0.372],
-    [0.242, 0.45],
-    [0.255, 0.532],
-    [0.267, 0.598],
-    [0.242, 0.647],
-    [0.172, 0.692],
-    [0.124, 0.71],
-  ];
-  const shape = geo("jacket", () => {
-    const m = new T.LatheGeometry(
-      points.map(([x, y]) => new T.Vector2(x, y)),
-      22,
-    );
-    const att = m.getAttribute("position");
-    for (let i = 0; i < att.count; i++)
-      att.setY(i, att.getY(i) + Math.sin(i * 0.414) * 0.009);
-    m.computeVertexNormals();
-    return m;
-  });
-  put(g, shape, color, 0, 0, 0, 1, 1, 0.741);
-  rod(g, "#4b3630", [0, 0.055, -0.163], [0, 0.362, -0.171], 0.007);
-  rod(g, "#4b3630", [0, 0.362, -0.171], [0, 0.637, -0.208], 0.007);
-  for (const s of [-1, 1]) {
-    rod(
-      g,
-      "#402829",
-      [s * 0.115, 0.18, -0.141],
-      [s * 0.188, 0.285, -0.09],
-      0.013,
-    );
-    rod(
-      g,
-      "#e3cda0",
-      [s * 0.09, 0.634, -0.185],
-      [s * 0.065, 0.44, -0.194],
-      0.006,
-    );
+    ball(torso, "#995e44", side * 0.099, 0.884, 0.005, 0.022, 0.061, 0.036);
   }
 }
 export function human(
@@ -832,152 +680,97 @@ export function human(
   hero = false,
   color = "#f5b436",
   style = 0,
-  articulate = true,
   faceIndex = hero ? 0 : 1 + (style % 11),
 ) {
-  let g = new G(),
-    torso = group(g, 0, riding ? 0.88 : 0.92, riding ? 0.125 : 0),
-    pants = hero
-      ? "#223148"
-      : ["#303241", "#483936", "#2a4051", "#433743"][style % 4],
-    j = hero ? "#a01e24" : color,
-    skin = ["#b97047", "#a45a3b", "#d79162", "#975939", "#ca8754"][style % 5];
-  torso.rotation.x = riding ? -0.23 : 0;
-  jacket(torso, j);
-  ball(torso, j, 0, 0.614, 0, 0.558, 0.234, 0.355);
-  const collar = put(
-    torso,
-    geo("collar", () => new T.TorusGeometry(1, 0.21, 8, 26)),
-    j,
-    0,
-    0.701,
-    0,
-    0.145,
-    0.146,
-    0.155,
-  );
-  collar.rotation.x = pi / 2;
-  for (const side of [-1, 1]) {
-    rod(
-      torso,
-      j,
-      [side * 0.124, 0.697, -0.092],
-      [side * 0.067, 0.61, -0.192],
-      0.024,
-    );
-    ball(torso, "#b5a383", side * 0.092, 0.628, -0.181, 0.021, 0.021, 0.012);
-  }
-  cyl(torso, dark, 0, 0.042, 0, 0.23, 0.085).scale.z = 0.174;
-  ball(torso, pants, 0, 0, 0, 0.453, 0.305, 0.34);
-  cyl(torso, "#714436", 0, 0.743, 0.015, 0.084, 0.205, 0.9);
-  ball(torso, "#6c4030", 0, 0.738, 0.004, 0.176, 0.129, 0.163);
-  if (hero) {
-    for (let sign of [-1, 1]) {
-      rod(
-        torso,
-        "#6c171a",
-        [sign * 0.14, 0.059, 0.143],
-        [sign * 0.183, 0.59, 0.156],
-        0.009,
-      );
-      rod(
-        torso,
-        "#efcf96",
-        [sign * 0.157, 0.076, 0.138],
-        [sign * 0.201, 0.57, 0.147],
-        0.003,
-      );
-    }
-    for (let y = 0; y < 3; y++) {
-      ball(
-        torso,
-        y % 2 ? "#981720" : "#821421",
-        0,
-        0.105 + y * 0.031,
-        0.097,
-        0.406,
-        0.046,
-        0.17,
-      ).rotation.z = 0.065 - y * 0.06;
-    }
-    cyl(torso, black, 0, 0.725, 0, 0.158, 0.092, 1.1);
-    ball(torso, "#981323", 0, 0.638, 0.114, 0.46, 0.19, 0.246);
-    panel(torso, badge, 0, 0.42, 0.198, 0.298, 0.246).rotation.x = 0.04;
-    if (riding) {
-      ball(torso, "#181c25", 0, 0.946, -0.022, 0.409, 0.464, 0.452);
-      ball(torso, helmetShell, 0, 1, -0.025, 0.416, 0.351, 0.448);
-      ball(torso, visor, 0, 0.956, -0.073, 0.429, 0.261, 0.439);
-      ball(torso, finish, 0, 0.939, -0.021, 0.09, 0.493, 0.483);
-      ball(torso, dark, 0, 0.824, -0.023, 0.413, 0.162, 0.441);
-      box(torso, white, 0, 0.947, 0.211, 0.115, 0.048, 0.012, true);
-    }
-  }
-  const skull = new G();
+  const actor = figure(hero, color, style);
+  const { g, limbs, joints } = actor;
+  const torso = group(actor.torso);
+  const j = color,
+    pants = ["#303241", "#483936", "#2a4051", "#433743"][style % 4];
   const woman = [2, 4, 6, 8, 10].includes(faceIndex);
-  if (!hero || !riding) {
-    head(skull, faceIndex);
-    if (hero) {
-      cyl(skull, topi, 0, 1.13, 0, 0.171, 0.17, 0.92).rotation.z = -0.09;
-      cyl(skull, white, 0, 1.094, 0, 0.172, 0.02);
+  const skull = new G();
+  cyl(torso, "#734733", 0, 0.705, 0, 0.079, 0.245, 0.76);
+  ball(torso, hero ? "#522029" : pants, 0, 0.589, 0.004, 0.31, 0.097, 0.218);
+  for (let i = 0; i < 3; i++) {
+    const collar = put(
+      torso,
+      geo("rib", () => new T.TorusGeometry(1, 0.14, 7, 25)),
+      hero ? "#511324" : pants,
+      0,
+      0.609 + i * 0.013,
+      0,
+      0.127 - i * 0.011,
+      0.123 - i * 0.01,
+      0.082,
+    );
+    collar.rotation.x = pi / 2 + 0.22;
+  }
+  if (hero) {
+    for (let i = 0; i < 4; i++) {
+      const muffler = put(
+        torso,
+        geo("muffler", () => new T.TorusGeometry(1, 0.19, 8, 24)),
+        i % 2 ? "#70141e" : "#95202c",
+        0,
+        0.618 + 0.018 * i,
+        0.019,
+        0.109,
+        0.112,
+        0.114,
+      );
+      muffler.rotation.set(pi / 2 + 0.15, 0.04 * (i - 2), 0);
+    }
+    panel(torso, badge, 0, 0.371, 0.144, 0.215, 0.175);
+    if (riding) {
+      ball(torso, "#181c25", 0, 0.946, -0.022, 0.385, 0.416, 0.409);
+      ball(torso, helmetShell, 0, 1, -0.025, 0.391, 0.306, 0.423);
+      ball(torso, visor, 0, 0.956, -0.073, 0.396, 0.231, 0.391);
+      ball(torso, finish, 0, 0.939, -0.021, 0.073, 0.44, 0.443);
+      ball(torso, dark, 0, 0.824, -0.023, 0.38, 0.125, 0.409);
+    } else {
+      cyl(skull, topi, 0, 1.064, 0, 0.126, 0.139, 0.91, 24).scale.z = 0.155;
+      for (const y of [1.012, 1.026])
+        cyl(skull, "#d5af7a", 0, y, 0, 0.128, 0.005, 1, 24).scale.z = 0.158;
     }
   }
+  if (!hero || !riding) head(skull, faceIndex);
   if (!hero && !riding) {
     const trim = style % 2 ? "#edcb7e" : "#742532";
     if (woman) {
-      // Long tunic, scarf, bun and earrings
-      cyl(torso, j, 0, -0.105, 0, 0.303, 0.52, 0.71).scale.z = 0.233;
-      cyl(torso, trim, 0, -0.348, 0, 0.306, 0.03).scale.z = 0.233;
-      ball(skull, black, 0, 0.942, 0.15, 0.29, 0.284, 0.19);
-      ball(skull, black, 0, 0.839, 0.196, 0.16, 0.156, 0.167);
+      ball(skull, black, 0, 0.87, 0.144, 0.107, 0.122, 0.104);
+      for (const s of [-1, 1])
+        ball(skull, "#ce9931", s * 0.111, 0.845, -0.008, 0.013, 0.032, 0.016);
       for (let i = 0; i < 3; i++) {
         const fold = put(
           torso,
           geo("scarfFold", () => new T.TorusGeometry(1, 0.21, 6, 18)),
           trim,
           0,
-          0.675 + 0.027 * i,
+          0.606 + 0.019 * i,
           0,
-          0.151 - i * 0.012,
-          0.148 - i * 0.01,
+          0.129 - i * 0.012,
+          0.129 - i * 0.01,
           0.136,
         );
         fold.rotation.set(pi / 2 + 0.24 - i * 0.046, 0.078 * (i - 1), 0.04);
       }
-      for (const s of [-1, 1]) {
-        ball(skull, "#ffc868", s * 0.168, 0.863, -0.016, 0.034, 0.055, 0.034);
-        rod(
-          torso,
-          trim,
-          [s * 0.134, 0.703, 0.027],
-          [s * 0.177, 0.145, 0.139],
-          0.045,
-        );
-      }
     } else if ([3, 7].includes(faceIndex)) {
-      // Topi and waistcoat
-      cyl(skull, "#73383a", 0, 1.113, 0, 0.18, 0.172, 0.87).rotation.z = 0.09;
-      for (const y of [1.069, 1.142])
-        cyl(skull, "#e1b884", 0, y, 0, 0.179, 0.014).rotation.z = 0.09;
-      cyl(torso, pants, 0, 0.341, 0, 0.227, 0.574, 1.27).scale.z = 0.183;
-      for (let y = 0.17; y < 0.6; y += 0.093)
-        ball(torso, trim, 0, y, -0.202, 0.022, 0.022, 0.045);
-    } else {
-      // Day pack and shoulder straps
-      box(torso, pants, 0, 0.373, 0.221, 0.389, 0.47, 0.213, true);
-      box(torso, "#594e45", 0, 0.311, 0.322, 0.314, 0.207, 0.081, true);
-      for (const s of [-1, 1])
-        rod(
-          torso,
-          pants,
-          [s * 0.173, 0.694, 0],
-          [s * 0.165, 0.19, -0.153],
-          0.036,
-        );
+      const hat = cyl(skull, "#672c31", 0, 1.071, 0, 0.13, 0.15, 0.88, 22);
+      hat.scale.z = 0.158;
+      for (const y of [1.012, 1.032, 1.106])
+        cyl(
+          skull,
+          "#c9895a",
+          0,
+          y,
+          0,
+          y > 1.05 ? 0.123 : 0.132,
+          0.009,
+          1,
+          22,
+        ).scale.z = y > 1.05 ? 0.15 : 0.16;
     }
   }
-  const neck = group(torso, 0, 0.762, 0);
-  neck.add(skull);
-  skull.position.y = -0.762;
   if (faceIndex === 6) {
     // Nima's camera and neck strap.
     for (const i of [-1, 1])
@@ -988,112 +781,67 @@ export function human(
         [i * 0.075, 0.394, -0.2],
         0.014,
       );
-    box(torso, dark, 0, 0.365, -0.228, 0.231, 0.15, 0.097, true);
-    cyl(torso, "#1a212b", 0, 0.365, -0.303, 0.063, 0.09, 0.77).rotation.x =
+    box(torso, dark, 0, 0.365, -0.202, 0.231, 0.15, 0.097, true);
+    cyl(torso, "#1a212b", 0, 0.365, -0.271, 0.063, 0.09, 0.77).rotation.x =
       pi / 2;
-    cyl(torso, "#415675", 0, 0.365, -0.352, 0.041, 0.009).rotation.x = pi / 2;
+    cyl(torso, "#415675", 0, 0.365, -0.31, 0.041, 0.009).rotation.x = pi / 2;
   }
   if ([2, 10].includes(faceIndex)) {
-    box(torso, "#dbcca9", 0, 0.285, -0.179, 0.335, 0.48, 0.039);
-    box(torso, "#8a4531", 0, 0.241, -0.209, 0.265, 0.104, 0.027);
+    box(torso, "#dbcca9", 0, 0.273, -0.194, 0.294, 0.435, 0.023);
+    box(torso, "#8a4531", 0, 0.241, -0.209, 0.227, 0.095, 0.01);
   }
   if (faceIndex === 5 || faceIndex === 9) {
     for (const y of [0.23, 0.31])
       box(torso, "#d2d2a9", 0, y, -0.165, 0.33, 0.034, 0.025);
   }
-  const joints: G[] = [];
-  let limbs: G[] = [];
-  for (let i of [-1, 1]) {
-    let arm = group(torso, i * 0.254, 0.595, 0),
-      leg = group(g, i * 0.106, 0.901, riding ? 0.138 : 0);
+  bake(torso);
+  const neck = group(actor.torso, 0, 0.652, 0);
+  neck.add(skull);
+  skull.position.y = -0.724;
+  neck.scale.setScalar(1.065);
+  bake(neck);
+  g.userData.neck = neck;
+  g.userData.mood = skull.userData.mood;
+  g.userData.face = faceIndex;
+  g.scale.set(woman ? 0.91 : 1, 0.946, 0.98);
+  for (let n of [0, 2]) {
+    if (faceIndex === 11)
+      ball(joints[n], "#841d20", 0, -0.36, -0.018, 0.172, 0.239, 0.19);
     if (riding) {
-      arm.rotation.x = hero ? 0.915 : 0.42;
-      arm.rotation.z = i * (hero ? 0.29 : 0.03);
-      leg.rotation.x = 1.04;
-      leg.rotation.z = i * 0.25;
-    }
-    limbs.push(arm, leg);
-    ball(arm, j, 0, 0, 0, 0.219, 0.22, 0.21);
-    rod(arm, j, [0, 0.02, 0], [0, -0.355, 0], 0.104, 0.84);
-    if (hero)
-      for (let y of [-0.12, -0.16]) cyl(arm, white, 0, y, 0, 0.099, 0.022);
-    let elbow = group(arm, 0, -0.32, 0);
-    elbow.rotation.x = riding ? (hero ? 0.87 : 0.5) : 0.15;
-    rod(elbow, j, [0, 0, 0], [0, -0.295, 0], 0.091, 0.72);
-    cyl(elbow, j, 0, -0.275, 0, 0.079, 0.066, 0.92);
-    ball(elbow, hero ? dark : skin, 0, -0.327, 0, 0.119, 0.151, 0.147);
-    ball(
-      elbow,
-      hero ? dark : skin,
-      -i * 0.055,
-      -0.336,
-      -0.035,
-      0.047,
-      0.095,
-      0.057,
-    );
-    for (let k = 0; k < 4; k++)
-      ball(
-        elbow,
-        hero ? "#302526" : skin,
-        0.007 * i,
-        -0.393,
-        0.039 - k * 0.027,
-        0.088,
-        0.058,
-        0.028,
-        true,
+      limbs[n].rotation.set(
+        hero ? 0.78 : 0.32,
+        0,
+        (n ? 1 : -1) * (hero ? 0.146 : 0.04),
       );
-    for (let k = 0; k < 3; k++)
-      cyl(
-        arm,
-        j,
+      joints[n].rotation.x = hero ? 0.76 : 0.56;
+      limbs[n + 1].rotation.set(1.08, 0, (n ? 1 : -1) * 0.25);
+      joints[n + 1].rotation.x = -1.45;
+      actor.ankles[n / 2].rotation.x = 0.39;
+    } else joints[n].rotation.x = 0.16;
+  }
+  for (const ankle of actor.ankles) {
+    const shoe = group(ankle);
+    box(shoe, "#181a20", 0, -0.064, -0.045, 0.119, 0.035, 0.278, true);
+    box(shoe, "#3f3630", 0, -0.045, -0.053, 0.124, 0.035, 0.282, true);
+    box(shoe, "#312621", 0, -0.02, -0.066, 0.125, 0.068, 0.235, true);
+    for (let k = 0; k < 4; k++)
+      box(
+        shoe,
+        "#836c5d",
         0,
-        -0.228 - k * 0.036,
-        0,
-        0.101 - k * 0.003,
-        0.036,
-        0.87,
-        10,
-      ).rotation.z = i * 0.12;
-    rod(leg, pants, [0, 0, 0], [0, -0.444, 0], 0.13, 0.78);
-    let knee = group(leg, 0, -0.423, 0);
-    if (!riding && articulate) joints.push(elbow, knee);
-    knee.rotation.x = riding ? -1.74 : 0;
-    ball(knee, pants, 0, 0, 0, 0.21, 0.211, 0.218);
-    rod(knee, pants, [0, 0, 0], [0, -0.395, 0], 0.102, 0.72);
-    cyl(knee, pants, 0, -0.301, 0, 0.09, 0.064, 1.06);
-    box(knee, dark, 0, -0.39, -0.045, 0.17, 0.142, 0.298, true);
-    box(knee, white, 0, -0.446, -0.045, 0.177, 0.038, 0.312, true);
+        0.006 + k * 0.006,
+        -0.118 + k * 0.021,
+        0.078,
+        0.009,
+        0.01,
+      );
+    bake(shoe);
   }
-  outfit(g, j, pants, hero);
-  if (faceIndex === 11) {
-    for (const arm of [joints[0], joints[2]])
-      if (arm) ball(arm, "#841d20", 0, -0.326, -0.018, 0.198, 0.242, 0.23);
+  if (riding) {
+    actor.torso.rotation.x = -0.26;
+    g.position.y = -0.012;
   }
-  if (riding) bake(g);
-  else {
-    limbs.forEach((a, i) => {
-      const joint = joints[i];
-      if (joint) {
-        a.remove(joint);
-        bake(joint);
-      }
-      bake(a);
-      if (joint) a.add(joint);
-      g.attach(a);
-    });
-    torso.remove(neck);
-    bake(neck);
-    // Keep a pivot at the base of the neck for independent gaze and nods.
-    bake(torso);
-    torso.add(neck);
-    g.userData.neck = neck;
-    g.userData.mood = skull.userData.mood;
-    g.userData.face = faceIndex;
-  }
-  g.scale.set(woman ? 0.8 : 0.9, 0.946, 0.94);
-  return { g, limbs, joints, torso };
+  return actor;
 }
 export function vehicle(bus: boolean, color: string) {
   let g = new G(),

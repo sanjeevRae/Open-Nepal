@@ -142,3 +142,58 @@ export const residents = [
   },
 ];
 export type Resident = (typeof residents)[number];
+
+// Questions and responses have the same ordering as the recordings in tools/voices.py.
+export const exchanges = [
+  [
+    "How is the climb?",
+    "बिस्तारै हिँड्नुस् है!",
+    "Take it slowly. The view over Kathmandu is worth the climb.",
+  ],
+  [
+    "What’s in your filling?",
+    "मसला? यो त मेरो आमाको रेसिपी हो!",
+    "The spices? That’s my mother’s recipe!",
+  ],
+  [
+    "Hear the valley legend",
+    "पहिले यो उपत्यका एउटा ठूलो ताल थियो।",
+    "A lotus flowered on a great lake. In the legend, Manjushri cut through Chobhar and the water flowed out.",
+  ],
+  [
+    "Which topi suits me?",
+    "यो ढाकाको टोपी!",
+    "Try this Dhaka topi. It suits you!",
+  ],
+  ["Rough day?", "आज पनि चेन खुस्कियो!", "The chain slipped again. What a day!"],
+  [
+    "When should we take photos?",
+    "आहा! घाम डुब्ने बेला!",
+    "Right at sunset. The pictures come out beautifully.",
+  ],
+  [
+    "How can I avoid a breakdown?",
+    "चेनमा तेल हाल्नुस् है!",
+    "Keep the chain oiled or it’ll break down again.",
+  ],
+  [
+    "You remind me of home",
+    "है बाबु, तिमी त मेरो छोराजस्तै छौ!",
+    "You’re just like my son, babu.",
+  ],
+  [
+    "Are you in a hurry?",
+    "आबुई! ढिला भयो!",
+    "I’m late! Can we go a little faster?",
+  ],
+  [
+    "What’s that smell?",
+    "अदुवा र सुकुमेल!",
+    "Ginger and cardamom. They make all the difference.",
+  ],
+  [
+    "Show me your rhythm",
+    "हात माथि! एक, दुई, तीन!",
+    "Hands up! One, two, three. Well done!",
+  ],
+];

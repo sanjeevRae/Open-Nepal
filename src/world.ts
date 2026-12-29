@@ -31,6 +31,11 @@ const base = new T.MeshLambertMaterial({
   vertexColors: true,
   side: T.DoubleSide,
 });
+const grass = new T.MeshLambertMaterial({
+  map: texture("asphalt", 1.6),
+  side: T.DoubleSide,
+  vertexColors: true,
+});
 const cobbles = new T.MeshLambertMaterial({
   map: texture("stone", 1.38),
   side: T.DoubleSide,
@@ -93,6 +98,7 @@ function tile(
   const [ii, jj] = k.split("_").map(Number),
     r = random(ii * 1234 + jj + 1111);
   let mesh = new G(),
+    lawns = new Faces(),
     top = new Faces(),
     front = new Faces(),
     markings = new Faces(),
@@ -365,9 +371,9 @@ function tile(
           }
         }
       }
-      top.add(
+      (j ? top : lawns).add(
         pts.map((p) => [p.x, h, p.y]),
-        j ? "#bfa991" : "#83ac54",
+        j ? "#bfa991" : "#c2e28e",
         [],
         idx,
       );
@@ -475,6 +481,7 @@ function tile(
   asphalt.build(mesh, road);
   markings.build(mesh, paintLines);
   lanes.build(mesh, cobbles);
+  lawns.build(mesh, grass);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
   if (props.children.length) mesh.add(bake(props));
@@ -500,6 +507,9 @@ export const places: [string, number, number][] = [
   ["Basantapur", -1401, -443],
   ["Swayambhunath", -2919, -1654],
   ["Northern Ashok Stupa", 747, 2533],
+  ["Pashupatinath", 2826, -1160],
+  ["Narayanhiti Palace Museum", 12, -1730],
+  ["Hiranya Varna Mahavihar", 454, 2745],
 ];
 export function environment(scene: T.Scene) {
   scene.background = new T.Color("#a9d8f6");

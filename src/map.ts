@@ -1,3 +1,4 @@
+import { destinations } from "./heritage";
 import { Routes } from "./route";
 import { V, pi } from "./art";
 import { places, Path } from "./world";
@@ -16,13 +17,24 @@ export class MapView {
   ring: Link[] = [];
   main: Link[] = [];
   atlas = document.createElement("canvas");
-  constructor(paths: Path[]) {
+  constructor(paths: Path[], boundary: number[]) {
     const c = this.atlas.getContext("2d")!;
     const n = (this.atlas.width = this.atlas.height = 3072);
-    c.fillStyle = "#262322";
+    c.fillStyle = "#101922";
     c.fillRect(0, 0, n, n);
     c.translate(n / 2, n / 2);
     c.scale(n / 11000, n / 11000);
+    c.beginPath();
+    for (let i = 0; i < boundary.length; i += 2)
+      c.lineTo(boundary[i], boundary[i + 1]);
+    c.closePath();
+    c.fillStyle = "#252927";
+    c.fill();
+    c.strokeStyle = "#859992";
+    c.lineWidth = 10;
+    c.setLineDash([45, 30]);
+    c.stroke();
+    c.setLineDash([]);
     c.lineCap = "round";
     c.lineJoin = "round";
     for (let [w, ...a] of paths.sort((a, b) =>
@@ -121,7 +133,7 @@ export class MapView {
     c.strokeStyle = "#ffb739";
     c.stroke();
     if (big) {
-      c.font = "600 24px Barlow";
+      c.font = "600 21px Barlow";
       c.lineWidth = 6;
       c.strokeStyle = "#202632";
       c.fillStyle = "#fff";
@@ -131,9 +143,38 @@ export class MapView {
         c.arc(x * s, z * s, 7, 0, pi * 2);
         c.stroke();
         c.fill();
-        c.strokeText(name, x * s, z * s - 14);
-        c.fillText(name, x * s, z * s - 14);
+        const label =
+          name === "Narayanhiti Palace Museum"
+            ? "Narayanhiti"
+            : name === "Northern Ashok Stupa"
+              ? "Ashok Stupa"
+              : name;
+        const y =
+          z * s +
+          (/Patan Durbar|Gaushala|Koteshwor|Basantapur|Swayambhu$/.test(name)
+            ? 30
+            : -16);
+        if (name === "Hiranya Varna Mahavihar") continue;
+        c.strokeText(label, x * s, y);
+        c.fillText(label, x * s, y);
       }
+    }
+    c.fillStyle = "#ffcb63";
+    c.strokeStyle = "#191514";
+    c.lineWidth = 3;
+    const size = big ? 7 : 13;
+    for (const site of destinations) {
+      const x = site.x * s,
+        y = site.z * s;
+      if (!big && Math.hypot(x - p.x * s, y - p.z * s) > 230) continue;
+      c.beginPath();
+      c.moveTo(x, y - size);
+      c.lineTo(x + size, y);
+      c.lineTo(x, y + size);
+      c.lineTo(x - size, y);
+      c.closePath();
+      c.stroke();
+      c.fill();
     }
     c.translate(p.x * s, p.z * s);
     function point(x: number, y: number, r: number, col: string) {

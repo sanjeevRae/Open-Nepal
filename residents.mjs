@@ -61,7 +61,9 @@ try {
     assert((await page.locator("dialog h2").textContent()).includes(name));
     if ([0, 2, 3, 5, 7, 10].includes(i)) await shot("local" + i);
     if (i === 0) {
-      await tap("Leave");
+      await tap("How is the climb?");
+      await page.getByText("Take it slowly.", { exact: false }).waitFor();
+      await tap("Thanks");
       await page.keyboard.press("e");
       assert.match(await page.locator("dialog p").innerText(), /trail starts/);
     }

@@ -39,7 +39,7 @@ function relief(roof: boolean) {
   tex.repeat.set(roof ? 4 : 3, roof ? 1 : 3);
   return new T.MeshLambertMaterial({ map: tex });
 }
-const masonry = relief(false),
+export const masonry = relief(false),
   tile = relief(true);
 const ochre = new T.MeshLambertMaterial({ map: lime.map, color: 0xc66939 });
 const slate = new T.MeshLambertMaterial({ map: tile.map, color: 0x82b9da });

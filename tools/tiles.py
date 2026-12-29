@@ -16,6 +16,9 @@ area=s.Polygon(belt.exterior).buffer(90).simplify(5)
 corridor=s.union_all([s.LineString(c) for t,n,r,c in roads if n in
     ('Boudha Main Road','Chabhil-Baudha-Jorpati Sadak','Chabhil-Baudha-Jorpati Road') and 2300<c[0][0]<4600])
 area=s.Polygon(area.union(corridor.buffer(235)).union(s.Point(4142,-2376).buffer(392)).exterior).simplify(3)
+# Include the neighbourhoods on the outer carriageway, Pashupati and the Bagmati ghats.
+area=area.buffer(445).union(s.Point(2830,-1160).buffer(455)).simplify(4)
+print('Coverage km2',round(area.area/1e6,2),'bounds',area.bounds)
 s.prepare(area)
 tags=load('tags')
 meta=collections.defaultdict(dict)

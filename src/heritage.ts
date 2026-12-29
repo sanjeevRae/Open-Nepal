@@ -1,3 +1,4 @@
+import { goldenTemple, civic } from "./monuments";
 import { triplePagoda } from "./nepali";
 import * as T from "three";
 import sites from "./sites.json";
@@ -19,7 +20,75 @@ import { flags, pagoda, stupa, tree } from "./street";
 import { texture, stone, lime, goldLeaf } from "./material";
 import { random } from "./art";
 
+const tours = [
+  [
+    "Pashupatinath",
+    "पशुपतिनाथ",
+    "The two-tiered gilded pagoda stands on the west bank of the Bagmati. View the temple from the public approach.",
+  ],
+  [
+    "Hiranya Varna Mahavihar",
+    "हिरण्यवर्ण महाविहार",
+    "Patan’s Golden Temple is a Buddhist monastery in Kwa Bahal.",
+  ],
+  [
+    "Narayanhiti Palace Museum",
+    "नारायणहिटी दरबार",
+    "The former royal palace opened as a museum after Nepal became a republic.",
+  ],
+  [
+    "Shechen Gompa",
+    "शेचेन गुम्बा",
+    "A Tibetan Buddhist monastery north of the great stupa at Boudha.",
+  ],
+  [
+    "Jagan Nath Temple",
+    "जगन्नाथ मन्दिर",
+    "Look for the timber roof struts on this temple in Kathmandu Durbar Square.",
+  ],
+  [
+    "Jaisi Deval Temple",
+    "जैसीदेवल",
+    "The raised temple platform marks an old route south from Basantapur.",
+  ],
+  [
+    "Maju Dega Mandir",
+    "माजु देगः",
+    "This elevated temple overlooks the bustle of Kathmandu Durbar Square.",
+  ],
+  [
+    "Durbar High School",
+    "दरबार हाई स्कुल",
+    "The long school facade faces Rani Pokhari.",
+  ],
+  [
+    "seto machendra bahal",
+    "सेतो मच्छिन्द्रनाथ",
+    "Jana Bahal is associated with the annual Seto Machhindranath chariot procession.",
+  ],
+  [
+    "Tridevi Temple",
+    "त्रिदेवी मन्दिर",
+    "A courtyard shrine at the approach to Thamel.",
+  ],
+  [
+    "Taleju Temple",
+    "तलेजु मन्दिर",
+    "This temple belongs to the royal precinct of Patan.",
+  ],
+  [
+    "Gopinath Temple",
+    "गोपीनाथ मन्दिर",
+    "Part of the historic temple ensemble around Hanuman Dhoka.",
+  ],
+].flatMap(([name, local, note]) => {
+  const s = sites.find((site) => site.name === name);
+  return s?.view
+    ? [{ name, local, note, x: s.x, z: s.z, approach: s.view }]
+    : [];
+});
 export const destinations = [
+  ...tours,
   {
     name: "Boudha",
     local: "बौद्धनाथ",
@@ -97,7 +166,7 @@ export function monumentHit(x: number, z: number) {
   for (const s of sites) {
     const a = x - s.x,
       b = z - s.z;
-    if (Math.abs(a) > 18 || Math.abs(b) > 18) continue;
+    if (Math.abs(a) + Math.abs(b) > s.w + s.d) continue;
     if (
       s.name.includes("Stupa") ||
       s.name === "Swayambhunath" ||
@@ -466,6 +535,13 @@ export function heritage(scene: T.Scene) {
       const distance = Math.hypot(p.x - s.x, p.z - s.z);
       const existing = models.get(s);
       if (existing) {
+        if (distance > 560) {
+          scene.remove(existing);
+          existing.traverse((o) => {
+            if (o instanceof T.Mesh) o.geometry.dispose();
+          });
+          models.delete(s);
+        }
         existing.visible = distance < 330;
         continue;
       }
@@ -474,7 +550,24 @@ export function heritage(scene: T.Scene) {
       const g = group(scene, s.x, elevation(s.x, s.z), s.z, s.angle);
       let size = 12,
         height = 1;
-      if (s.name === "Dharahara") {
+      if (
+        s.name === "Pashupatinath" ||
+        s.name === "Hiranya Varna Mahavihar" ||
+        s.name === "Shechen Gompa"
+      ) {
+        goldenTemple(g, s.name !== "Pashupatinath");
+        size = 16;
+        height = s.name === "Pashupatinath" ? 1.32 : 0.93;
+      } else if (
+        s.name === "Narayanhiti Palace Museum" ||
+        s.name === "Durbar High School"
+      ) {
+        const palace = s.name.startsWith("Narayanhiti");
+        civic(g, palace);
+        g.scale.set(s.w / (palace ? 54 : 90), 1, s.d / 17);
+        models.set(s, bake(g));
+        continue;
+      } else if (s.name === "Dharahara") {
         tower(g);
         size = 13.2;
       } else if (s.name === "Taleju Bell") {
@@ -482,7 +575,7 @@ export function heritage(scene: T.Scene) {
         box(g, wood, 0, 6, 0, 8, 0.54, 0.54);
         cyl(g, bronze, 0, 3.29, 0, 1.85, 3.5, 0.33, 22);
         ball(g, bronze, 0, 1.41, 0, 0.6, 0.7, 0.6);
-      } else if (/Swayambhunath|Stupa|Chaitya/.test(s.name)) {
+      } else if (/Swayambhunath|Stupa|Chaitya/i.test(s.name)) {
         stupa(g);
         size = 18;
         height = s.w / 18;
@@ -491,7 +584,7 @@ export function heritage(scene: T.Scene) {
         size = 14;
         height = Math.max(0.65, s.w / 14);
       } else if (
-        /Hariti|Taleju Temple|Narayan Mandir|Viswonath|Hari Shankar/.test(
+        /Hariti|Taleju Temple|Narayan Mandir|Viswonath|Hari Shankar|Kageshwor|Jagan Nath|Jaisi|Shiva Parvati|Gopinath|Tridevi|Dhumbarai|Nawadurga|Devi|Bhairav|Goraknath/.test(
           s.name,
         )
       ) {

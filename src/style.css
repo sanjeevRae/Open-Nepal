@@ -921,3 +921,83 @@ body:has(#panel.portrait) #hud {
 .prints a:last-child {
   transform: rotate(3deg);
 }
+#travelMode {
+  position: absolute;
+  top: calc(var(--gap) + 58px);
+  right: calc(var(--gap) + 139px);
+  height: 40px;
+  font-weight: 700;
+  background: #152432e8;
+}
+#travelMode kbd {
+  color: #182134;
+  background: #ffce5e;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  #travelMode {
+    top: 60px;
+    right: calc(var(--gap) + 48px);
+    height: 36px;
+    padding: 0 11px;
+    font-size: 14px;
+  }
+  #travelMode kbd {
+    display: none;
+  }
+}
+/* Leave room for the face and keep the response choices accessible. */
+#panel.portrait {
+  border-radius: 13px;
+  border: 1px solid #f3dba740;
+  border-top: 3px solid #ffca52;
+  background: linear-gradient(155deg, #231f20f7, #16181af2);
+  color: #fff8ed;
+  width: min(43vw, 430px);
+}
+#panel.portrait h2 {
+  font: 800 clamp(20px, 2.2vw, 28px)/1.12 Barlow;
+  text-transform: none;
+  margin-bottom: 15px;
+}
+#panel.portrait p {
+  color: #f2ece2;
+  margin: 7px 0 14px;
+  line-height: 1.36;
+}
+#panel.portrait .subtitle {
+  font-family: "Noto Sans Devanagari", sans-serif;
+  color: #ffcf70;
+  margin: 0 0 3px;
+}
+#panel.portrait button {
+  border-radius: 7px;
+  font-size: 15px;
+  text-align: left;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 11px 13px;
+}
+#panel.portrait button::after {
+  content: "›";
+  font-size: 21px;
+  line-height: 14px;
+}
+#panel.portrait button:hover {
+  border-color: #ffc655;
+}
+@media (max-width: 679px) {
+  #panel.portrait {
+    width: 95vw;
+    max-height: 49dvh;
+  }
+}
+@media (max-height: 490px) {
+  #panel.portrait {
+    padding: 14px;
+  }
+  #panel.portrait button {
+    padding: 9px;
+  }
+}

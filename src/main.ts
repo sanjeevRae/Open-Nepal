@@ -1,5 +1,6 @@
-import { express, stride } from "./acting";
-import { residents } from "./cast";
+import { loadFigures, residentDetail } from "./figure";
+import { express, stride, gait } from "./acting";
+import { residents, exchanges } from "./cast";
 import { neighborhood } from "./animals";
 import {
   applyFinish,
@@ -90,6 +91,7 @@ async function boot() {
   let [keys, paths, outline] = await data("index");
   let boundary = outline.map((v: number) => v / 2);
   await Promise.all([
+    loadFigures(),
     document.fonts.load("800 32px Barlow"),
     document.fonts.load('700 32px "Noto Sans Devanagari"', "नेपाल"),
   ]);
@@ -115,7 +117,7 @@ async function boot() {
   }
   resize();
   addEventListener("resize", resize);
-  const map = new MapView(paths),
+  const map = new MapView(paths, boundary),
     world = new World(scene, new Set(keys)),
     sky = environment(scene);
   const lighting = ["Late afternoon", "Midday", "Twilight"];
@@ -150,7 +152,7 @@ async function boot() {
     bikeRoot = group(scene),
     rider = human(true, true).g,
     walker = human(false, true),
-    passenger = human(true, false, residents[8].color, 8, true, 9).g;
+    passenger = human(true, false, residents[8].color, 8, 9).g;
   const sedan = hatch();
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
@@ -183,6 +185,10 @@ async function boot() {
     fallen = 0,
     crashSide = 1,
     carHit = 0;
+  // Brake once for a job. Holding or pressing the throttle again always lets you pass.
+  let skipStop: V | undefined,
+    atStop = 0,
+    exiting = false;
   const slide = new V();
   function crash() {
     if (inCar()) {
@@ -328,7 +334,7 @@ async function boot() {
   }
   function makeResident(index: number) {
     const profile = residents[index];
-    const actor = human(false, false, profile.color, index, true, index + 1);
+    const actor = human(false, false, profile.color, index, index + 1);
     actor.g.scale.multiplyScalar(profile.size / 0.946);
     scene.add(actor.g);
     actor.g.visible = false;
@@ -346,6 +352,7 @@ async function boot() {
       home = local(profile.x, profile.z);
     return {
       ...actor,
+      detail: residentDetail(actor.g),
       index,
       phase: index,
       profile,
@@ -517,12 +524,21 @@ async function boot() {
   const target = () =>
     waypoint === roam ? player : (waypoint ?? jobs[job].points[step]);
   const reach = () => (job === 3 ? 3.7 : job >= 5 ? 3 : 7);
+  let selectedSite: (typeof landmarks)[number] | undefined;
   function nearbySite() {
-    return landmarks.find(
-      (s) =>
-        Math.hypot(s.x - player.x, s.z - player.z) <
-        (s.name === "Boudha" ? 53 : 30),
-    );
+    let best: typeof selectedSite;
+    let distance = Infinity;
+    for (const s of landmarks) {
+      const d = Math.hypot(s.x - player.x, s.z - player.z);
+      if (d >= (s.name === "Boudha" ? 53 : 30)) continue;
+      if (s === selectedSite) return s;
+      if (d < distance) {
+        best = s;
+        distance = d;
+      }
+    }
+    selectedSite = undefined;
+    return best;
   }
   function explore() {
     select(0);
@@ -540,7 +556,8 @@ async function boot() {
       z = road.z;
     }
     warp(new V(x, 0, z), Math.atan2(s.x - x, z - s.z), true);
-    tilt = s.name === "Boudha" ? 0.219 : 0.18;
+    selectedSite = s;
+    tilt = s.name === "Boudha" ? 0.219 : 0.146;
     msg(s.name + " · " + s.local);
   }
   function journal() {
@@ -905,19 +922,27 @@ async function boot() {
     const work = () => {
       if (id !== undefined) beginStory(id);
     };
+    const [question, original, reply] = exchanges[person.index];
+    const ask = () => {
+      sound.say("story" + person.index);
+      panel(
+        person.index === 2 ? "Dawa’s valley legend" : name,
+        "<p class='subtitle'>" + original + "</p><p>" + reply + "</p>",
+        [
+          [
+            person.index === 2 ? "Visit the 365 steps" : action,
+            person.index === 2
+              ? () => startWalk(0)
+              : (services[person.index] ?? work),
+          ],
+          ["Thanks", resume],
+        ],
+      );
+      portrait(person.g);
+    };
     const services: Record<number, () => void> = {
       0: () => startWalk(1),
-      2: () => {
-        panel(
-          "Dawa’s valley legend",
-          "<p>In a local legend, a lotus shone on a vast lake. Manjushri cut through the hills at Chobhar and the waters flowed out. The lotus became the hill of Swayambhu.</p>",
-          [
-            ["Visit the 365 steps", () => startWalk(0)],
-            ["Thanks", resume],
-          ],
-        );
-        portrait(person.g);
-      },
+      2: ask,
       3: tailor,
       6: paintShop,
       7: () => {
@@ -928,6 +953,7 @@ async function boot() {
       },
     };
     const choices: Choice[] = [[action, services[person.index] ?? work]];
+    if (person.index !== 2) choices.push([question, ask]);
     if (person.index === 1 || person.index === 9)
       choices.push([
         person.index === 1 ? "Order momos" : "Order tea",
@@ -946,7 +972,10 @@ async function boot() {
     );
     panel(
       name + " · " + role,
-      "<p>" + (met ? again : greeting + "<br>" + line) + "</p>",
+      (met ? "" : "<p class='subtitle'>" + greeting + "</p>") +
+        "<p>" +
+        (met ? again : line) +
+        "</p>",
       choices,
     );
     portrait(person.g);
@@ -1266,9 +1295,15 @@ async function boot() {
       if (person) talk(person);
       return;
     }
-    if (ride && Math.abs(speed) > 2) {
+    // Let the handoff prompt finish the last few metres of assisted braking.
+    if (ride && Math.abs(speed) > 5) {
       msg("Slow down to stop");
       return;
+    }
+    if (ride) {
+      speed = 0;
+      atStop = 0;
+      skipStop = undefined;
     }
     if (job === 1 && (!ride || inCar())) {
       msg("Bring your bike to the passenger");
@@ -1348,6 +1383,30 @@ async function boot() {
     refresh();
     msg(inCar() ? "Hatchback · Drive with WASD" : "Bhattay Dai’s bike");
   }
+  function nearbyGround(origin: V, a: number, r: number) {
+    for (const turn of [
+      0,
+      pi,
+      pi / 3,
+      -pi / 3,
+      (2 * pi) / 3,
+      (-2 * pi) / 3,
+      pi / 2,
+      -pi / 2,
+    ]) {
+      const q = origin
+        .clone()
+        .addScaledVector(new V(Math.cos(a + turn), 0, Math.sin(a + turn)), r);
+      if (
+        contains(boundary, q.x, q.z) &&
+        !world.blocked(q.x, q.z, 0.28) &&
+        !traffic.some(
+          (t) => t.car.visible && t.car.position.distanceTo(q) < 1.7,
+        )
+      )
+        return q;
+    }
+  }
   function dismount() {
     if (fallen > 0) return;
     if (hike) {
@@ -1356,11 +1415,18 @@ async function boot() {
     }
     if (ride) {
       if (Math.abs(speed) > 2) {
-        msg("Stop the bike first");
+        exiting = !exiting;
+        msg(exiting ? "Braking to get off · F to cancel" : "Staying aboard");
         return;
       }
+      exiting = false;
       if (job === 1 && step && !waypoint) {
         msg("Drop off your passenger first");
+        return;
+      }
+      const landing = nearbyGround(player, heading + pi, inCar() ? 1.82 : 1.22);
+      if (!landing) {
+        msg("Move to a clear spot to get off");
         return;
       }
       speed = 0;
@@ -1371,11 +1437,7 @@ async function boot() {
       sound.step();
       drive.reset();
       motor.rotation.x = motor.rotation.z = 0;
-      let gap = inCar() ? 1.68 : 1.14;
-      let jump = new V(Math.cos(heading) * gap, 0, Math.sin(heading) * gap);
-      const landing = player.clone().sub(jump);
-      if (world.blocked(landing.x, landing.z)) player.add(jump);
-      else player.copy(landing);
+      player.copy(landing);
     } else if (
       Math.min(
         player.distanceTo(bikeRoot.position),
@@ -1394,7 +1456,17 @@ async function boot() {
       player.copy(motor.position).setY(0);
       heading = -motor.rotation.y;
     } else {
-      msg("Move closer to your bike or reset with R");
+      const parking = nearbyGround(player, heading, 2.2);
+      if (!parking) {
+        msg("Move to an open space for your bike");
+        return;
+      }
+      bikeRoot.position.copy(parking);
+      bikeRoot.rotation.set(0, -heading, 0);
+      motor = bikeRoot;
+      drive.reset();
+      dismount();
+      msg("Bike called · F to walk");
       return;
     }
     refresh();
@@ -1409,10 +1481,13 @@ async function boot() {
       actor.position.z - player.z,
     );
     actor.rotation.y = yaw;
-    const face = actor.position.clone().add(new V(0, actor.scale.y * 1.79, 0));
+    const index = actor.userData.face;
+    const warm = [1, 2, 4, 6, 8, 10].includes(index);
+    const performanceStart = performance.now() / 1000;
+    const face = actor.position.clone().add(new V(0, actor.scale.y * 1.76, 0));
     const tall = innerWidth < 680;
     const shot = new T.PerspectiveCamera(
-      tall ? 50 : 42,
+      tall ? 48 : 39,
       innerWidth / innerHeight,
       0.035,
       230,
@@ -1431,12 +1506,22 @@ async function boot() {
     );
     modal.classList.add("portrait");
     speakView = (time) => {
+      const loud = sound.speechLevel();
+      const age = time - performanceStart;
+      const emphasis = Math.sin(5 * age) * Math.exp(-age * 0.47);
       express(
         actor,
         time,
-        sound.speechLevel(),
-        actor.userData.face === 5 ? -0.15 : 0.46,
+        loud,
+        warm ? 0.58 + 0.26 * loud : index === 5 ? -0.44 : 0.13,
+        emphasis * 0.12,
       );
+      if (actor.userData.neck) {
+        actor.userData.neck.rotation.x += emphasis * (warm ? 0.086 : -0.094);
+        actor.userData.neck.rotation.z +=
+          (warm ? 1 : -1) * (0.054 + 0.036 * loud);
+      }
+      actor.rotation.y = yaw + 0.047 * Math.sin(time * 1.13);
       const visible = [walker.g, marker, bikeRoot, sedan].map((g) => g.visible);
       [walker.g, marker, bikeRoot, sedan].forEach((g) => (g.visible = false));
       renderer.render(scene, shot);
@@ -1459,7 +1544,8 @@ async function boot() {
     paused = true;
     held.clear();
     sound.engine(0, false);
-    $("content").innerHTML = "<h2>" + title + "</h2>" + body;
+    $("content").innerHTML = "<h2></h2>" + body;
+    $("content").querySelector("h2")!.textContent = title;
     for (let [label, fn] of options) {
       let b = document.createElement("button");
       b.textContent = label;
@@ -1474,6 +1560,7 @@ async function boot() {
     speaker = undefined;
     petUntil = 0;
     chatUntil = 0;
+    selectedSite = undefined;
     bootArea = true;
     waitingSince = performance.now();
     locationTime = -1;
@@ -1481,6 +1568,9 @@ async function boot() {
     fallen = carHit = 0;
     player.copy(p);
     speed = 0;
+    exiting = false;
+    skipStop = undefined;
+    atStop = 0;
     heading = a;
     ride = !walking;
     foot.reset(a);
@@ -1513,6 +1603,13 @@ async function boot() {
           },
         ],
         ["Meet locals", directory],
+        [
+          "Free drive",
+          () => {
+            explore();
+            if (!ride) dismount();
+          },
+        ],
         ["Heritage walks", journal],
         ...jobs.map((j, i): [string, () => void] => [
           j.name + "  ·  Rs. " + j.reward,
@@ -1567,7 +1664,7 @@ async function boot() {
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p>Tap a road to set a destination and end the current job. Gold lines follow mapped streets where connected. The pin marks your destination.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p>Tap a gold diamond to visit a landmark or a road to set a destination. Starting a route ends your job. The dashed border marks the playable area.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -1653,8 +1750,28 @@ async function boot() {
           0,
           ((e.clientY - r.top) / r.height - 0.5) * 11000,
         );
+      const near = landmarks
+        .map((s) => ({ s, d: Math.hypot(s.x - pt.x, s.z - pt.z) }))
+        .filter((it) => it.d < Math.max(135, 95000 / r.width))
+        .sort((a, b) => a.d - b.d);
+      if (near.length) {
+        panel(
+          "Heritage",
+          "<p>Choose a landmark to start there on foot. Travel ends your current job.</p>",
+          [
+            ...near.map(({ s }): [string, () => void] => [
+              s.name + " · " + s.local,
+              () => enterSite(s),
+            ]),
+            ["Back to map", city],
+          ],
+        );
+        return;
+      }
       select(job);
       waypoint = map.near(pt).p;
+      if (!contains(boundary, waypoint.x, waypoint.z))
+        waypoint = map.near(pt, true).p;
       refresh();
       resume();
       msg("Destination set");
@@ -1727,6 +1844,7 @@ async function boot() {
       return;
     }
     if (paused || fallen > 0) return;
+    if (k === "w" && ride && distance() <= reach() + 0.2) skipStop = target();
     held.add(k);
     if (k === "j") journal();
     if (k === "p") directory();
@@ -1759,7 +1877,10 @@ async function boot() {
     ({ arrowup: "w", arrowdown: "s", arrowright: "d", arrowleft: "a" })[k] ?? k;
   onkeydown = (e) => {
     if (e.target instanceof HTMLInputElement && e.key !== "Escape") return;
-    let k = key(e.key.toLowerCase());
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    let k = e.code.startsWith("Key")
+      ? e.code.slice(3).toLowerCase()
+      : key(e.key.toLowerCase());
     if (k === "escape" || (k === "tab" && !paused) || (k === " " && !paused))
       e.preventDefault();
     if (!e.repeat) {
@@ -1767,7 +1888,12 @@ async function boot() {
       press(k);
     }
   };
-  onkeyup = (e) => held.delete(key(e.key.toLowerCase()));
+  onkeyup = (e) =>
+    held.delete(
+      e.code.startsWith("Key")
+        ? e.code.slice(3).toLowerCase()
+        : key(e.key.toLowerCase()),
+    );
   onblur = () => {
     held.clear();
     if (!paused) pause();
@@ -1788,6 +1914,7 @@ async function boot() {
   $("job").onclick = jobsPanel;
   $("radar").onclick = city;
   $("pause").onclick = pause;
+  $("travelMode").onclick = () => press("f");
   $("camera").onclick = () => press("c");
   $("audio").onclick = () => press("m");
   $("action").onclick = interact;
@@ -1801,16 +1928,26 @@ async function boot() {
       b.onlostpointercapture = () => held.delete(control);
     };
   }
-  let drag = false;
+  let drag = false,
+    dragId = -1,
+    lastX = 0,
+    lastY = 0;
   $("game").onpointerdown = (e) => {
     drag = true;
+    dragId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
     $("game").setPointerCapture(e.pointerId);
   };
   $("game").onpointermove = (e) => {
-    if (drag) {
-      if (ride) look -= e.movementX * 0.006;
-      else heading += e.movementX * 0.006;
-      tilt = T.MathUtils.clamp(tilt - e.movementY * 0.004, -0.49, 0.69);
+    if (drag && e.pointerId === dragId) {
+      const dx = e.clientX - lastX,
+        dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (ride) look -= dx * 0.006;
+      else heading += dx * 0.006;
+      tilt = T.MathUtils.clamp(tilt - dy * 0.004, -0.49, 0.69);
     }
   };
   $("game").onlostpointercapture = () => (drag = false);
@@ -1863,10 +2000,18 @@ async function boot() {
       const turn = +held.has("d") - +held.has("a"),
         gas = +held.has("w") - +held.has("s");
       steer += (turn - steer) * (1 - Math.exp(-dt * 10));
-      let desired = held.has(" ")
-        ? 0
-        : gas * (ride ? (gas > 0 ? (inCar() ? 33 : 32) : 7) : 5);
+      if (skipStop !== target() || distance() > 34) skipStop = undefined;
+      if (!waypoint && gas > 0 && speed < 0.6 && distance() <= reach() + 0.2) {
+        atStop += dt;
+        if (atStop > 1.68) skipStop = target();
+      } else atStop = 0;
+      let desired =
+        held.has(" ") || exiting
+          ? 0
+          : gas * (ride ? (gas > 0 ? (inCar() ? 33 : 32) : 7) : 5);
       const assist =
+        !exiting &&
+        !skipStop &&
         ride &&
         !waypoint &&
         gas >= 0 &&
@@ -1894,8 +2039,9 @@ async function boot() {
           desired,
           Math.max(0, (distance() - (job === 3 ? 2 : 4.8)) * 1.46),
         );
-      let acc =
-        assist && speed > desired
+      let acc = exiting
+        ? 24
+        : assist && speed > desired
           ? 26
           : ride
             ? held.has(" ")
@@ -1955,6 +2101,7 @@ async function boot() {
         if (Math.abs(speed) > 8.2) crash();
         else speed *= -0.18;
       } else player.copy(next);
+      if (exiting && Math.abs(speed) < 0.5 && fallen <= 0) dismount();
     }
     for (let o of traffic) {
       moveCar(o, dt);
@@ -2015,12 +2162,6 @@ async function boot() {
     );
     if (hike) hikeProgress();
     else if (waypoint && waypoint !== roam && distance() < 8) interact();
-  }
-  function walk(a: ReturnType<typeof human>, phase: number, m: number) {
-    a.limbs.forEach(
-      (l, i) =>
-        (l.rotation.x = Math.sin(phase) * m * (i === 0 || i === 3 ? 1 : -1)),
-    );
   }
   let lastDial = -1,
     nextMap = 0;
@@ -2101,7 +2242,7 @@ async function boot() {
         walker.g.position.y = level + fall * 0.24 + 0.34 * Math.sin(pi * fall);
         walker.g.rotation.order = "YXZ";
         walker.g.rotation.set(-0.25 * fall, -heading, -crashSide * 1.43 * fall);
-        walk(walker, 1.3, 0.7);
+        gait(walker, 1.3, 0.7, 0, 0.54);
       } else {
         walker.g.rotation.z = walker.g.rotation.x = 0;
       }
@@ -2127,10 +2268,7 @@ async function boot() {
         const lean = Math.sin((pi * (petUntil - clock)) / 1.5);
         walker.g.position.y -= lean * 0.115;
         walker.torso.rotation.x -= lean * 0.85;
-        walker.limbs[2].position.z = -0.36 * lean;
-        walker.limbs[2].position.y -= 0.22 * lean;
-        walker.limbs[0].position.y -= 0.22 * lean;
-        walker.limbs[0].position.z = -0.36 * lean;
+
         walker.limbs[2].rotation.x +=
           lean * (1.06 + 0.11 * Math.sin(clock * 17));
         walker.limbs[1].rotation.x += 0.47 * lean;
@@ -2187,6 +2325,7 @@ async function boot() {
       }
       l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
       if (!l.g.visible) continue;
+      l.detail(l.home.distanceTo(player) > (low ? 13 : 22));
       const phase = l.phase;
       const range = l.placed ? 1.05 : 3;
       const move = Math.sin(phase) * range;
@@ -2214,20 +2353,11 @@ async function boot() {
         speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
         facing ? 0.48 : 0.1,
       );
-      const stride = facing
+      const pace = facing
         ? 0
-        : Math.abs(Math.cos(phase)) * (l.placed ? 0.46 : 1);
-      l.g.position.y += 0.028 * stride * Math.abs(Math.sin(move * 4));
-      walk(l, move * 4, 0.41 * stride);
-      l.torso.rotation.y = Math.cos(move * 4) * 0.068 * stride;
-      l.joints.forEach((joint, i) => {
-        joint.rotation.x =
-          i % 2 === 0
-            ? 0.26 + 0.08 * Math.sin(move * 4)
-            : -0.54 *
-              stride *
-              Math.max(0, (i === 1 ? 1 : -1) * Math.cos(move * 4));
-      });
+        : Math.abs(Math.cos(phase)) * (l.placed ? 0.54 : 0.84);
+      l.g.position.y += gait(l, move * 4, pace, 0);
+      l.torso.rotation.y = Math.cos(move * 4) * 0.1 * pace;
       l.g.rotation.order = "YXZ";
       const fall = Math.max(
         0,
@@ -2289,7 +2419,9 @@ async function boot() {
       }
     camera.position.copy(player).addScaledVector(back, range);
     const fov =
-      (camera.aspect < 1 ? 71 : 58) + Math.min(Math.abs(speed) * 0.27, 9);
+      (camera.aspect < 1 ? 71 : 58) +
+      (selectedSite && !ride && cam === 0 ? 10 : 0) +
+      Math.min(Math.abs(speed) * 0.27, 9);
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -2393,6 +2525,18 @@ async function boot() {
               Math.ceil(remaining) +
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    const mode = ride
+      ? exiting
+        ? "Braking…"
+        : "Walk"
+      : hike
+        ? "Hiking"
+        : player.distanceTo(bikeRoot.position) < 3.6
+          ? "Ride bike"
+          : player.distanceTo(sedan.position) < 3.6
+            ? "Drive car"
+            : "Call bike";
+    if ($("modeName").textContent !== mode) $("modeName").textContent = mode;
     const dog = availableDog(),
       person = nearestPerson();
     $("action").textContent = fallenPerson()
@@ -2514,6 +2658,20 @@ async function boot() {
       performance.now() - waitingSince < 7000
     )
       return;
+    if (bootArea && !loading) {
+      // A fast travel point can overlap a building in a newly streamed tile.
+      for (const origin of ride ? [player] : [player, motor.position]) {
+        if (!world.blocked(origin.x, origin.z)) continue;
+        for (let radius = 0.75; radius <= 24; radius += 0.75) {
+          const free = nearbyGround(origin, heading, radius);
+          if (free && (origin === player || free.distanceTo(player) > 1.8)) {
+            origin.copy(free);
+            origin.y = pavement(origin);
+            break;
+          }
+        }
+      }
+    }
     bootArea = false;
     if (!manual) debt += dt;
     while (debt >= 1 / 60 && !paused) {
