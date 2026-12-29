@@ -88,6 +88,14 @@ try {
   await page.getByText("Keep walking").tap();
   await key("e");
   assert.equal((await state()).money, 1170);
+  await page.getByText("Keep walking").tap();
+  await go("w", 175);
+  assert.match(await page.locator("#action").innerText(), /Turn prayer wheels/);
+  await page.locator("#action").tap();
+  await run(2);
+  assert.match(await page.locator("#toast").innerText(), /Prayer wheels/);
+  const wall = await state();
+  assert(wall.z > -2336.1 && wall.z < -2335);
   await page.reload();
   await page.waitForFunction(() => window.inspectGame?.().tiles >= 9);
   assert.equal((await state()).visited, 1);

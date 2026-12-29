@@ -1,3 +1,4 @@
+import { newari, hillHouse } from "./nepali";
 import {
   boudhaDistance,
   heritage,
@@ -209,6 +210,7 @@ function tile(
         tree(props, p[0], p[2], r);
     }
   }
+  let traditional = 0;
   for (let [j, arr] of [parks, houses].entries())
     for (let [index, poly] of arr.entries()) {
       let a = poly.map((v) => v / 2),
@@ -260,6 +262,98 @@ function tile(
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
+      // Fit the showcase houses only to rectangular lots around old squares and the hill.
+      // Shortlist a few per tile, face the nearest street, retain the original collider.
+      if (
+        j &&
+        full &&
+        traditional < 3 &&
+        pts.length === 4 &&
+        use !== 2 &&
+        tag >> 7 !== 2
+      ) {
+        const hill = radius(x, z) < 345;
+        const near =
+          hill ||
+          Math.hypot(x + 1401, z + 443) < 310 ||
+          Math.hypot(x - 490, z - 2923) < 300 ||
+          boudhaDistance(x, z) < 220;
+        if (
+          near &&
+          (!(tag & 31) || (tag & 31) === (hill ? 2 : 3)) &&
+          T.ShapeUtils.area(pts) !== 0
+        ) {
+          let best = Infinity,
+            face = 0,
+            w = 0,
+            d = 0;
+          for (let i = 0; i < 4; i++) {
+            const p = pts[i],
+              q = pts[(i + 1) % 4],
+              l = p.distanceTo(q),
+              depth = p.distanceTo(pts[(i + 3) % 4]);
+            if (
+              l < 5 ||
+              l > 11 ||
+              depth < 4 ||
+              depth > 10 ||
+              Math.abs(Math.abs(T.ShapeUtils.area(pts)) / (l * depth) - 1) >
+                0.06
+            )
+              continue;
+            const ax = (p.x + q.x) / 2 - x,
+              az = (p.y + q.y) / 2 - z;
+            // Match a straight frontage, not a skewed or trapezoidal block.
+            if (
+              Math.abs(ax * (q.x - p.x) + az * (q.y - p.y)) >
+              0.045 * l * depth
+            )
+              continue;
+            for (const [, u, v, s, t] of roads) {
+              const dx = s - u,
+                dz = t - v;
+              const f = T.MathUtils.clamp(
+                ((2 * x - u) * dx + (2 * z - v) * dz) /
+                  (dx * dx + dz * dz || 1),
+                0,
+                1,
+              );
+              const rx = (u + f * dx) / 2 - x,
+                rz = (v + f * dz) / 2 - z;
+              const distance = Math.hypot(rx - ax, rz - az);
+              if (
+                distance > 14 ||
+                distance >= best ||
+                rx * ax + rz * az < Math.hypot(rx, rz) * depth * 0.39
+              )
+                continue;
+              best = distance;
+              face = Math.atan2(ax, az);
+              w = l;
+              d = depth;
+            }
+          }
+          if (w) {
+            const house = group(props, x, 0, z, face);
+            house.scale.set(
+              w / (hill ? 6 : 6.4),
+              hill ? 1.25 : 1.26,
+              d / (hill ? 4.2 : 4.6),
+            );
+            if (hill) hillHouse(house);
+            else newari(house);
+            traditional++;
+            blocks.push({
+              a,
+              x: bb.min.x,
+              z: bb.min.y,
+              X: bb.max.x,
+              Z: bb.max.y,
+            });
+            continue;
+          }
+        }
+      }
       top.add(
         pts.map((p) => [p.x, h, p.y]),
         j ? "#bfa991" : "#83ac54",

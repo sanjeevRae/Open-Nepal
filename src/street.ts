@@ -1,3 +1,4 @@
+import { newari, hillHouse, triplePagoda } from "./nepali";
 import { homes, facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
@@ -38,6 +39,7 @@ const signs = [
   "मोबाइल पसल",
   "KTM  MOTORS",
   "चिया चौतारी",
+  "नेपाली हस्तकला",
 ];
 export const startX = -3658,
   startZ = -1175,
@@ -354,6 +356,21 @@ export function district() {
       const wall = group(root, side * 12, 0, z, (-side * pi) / 2),
         stories = 2 + Math.floor(r() * 3),
         col = colors[Math.floor(r() * 8)];
+      // Two hand-placed examples in the market keep the shopfront interaction lane clear.
+      if (side === -1 && (i === 2 || i === 10)) {
+        const shop = group(wall, 0, 0, -3.68);
+        shop.scale.set(1.72, 1.4, 1.6);
+        newari(shop);
+        frontage(shop, i === 2 ? 17 : 6, 0, 1.42, 2.36, 5.42, 1.96);
+        panel(shop, boards[i === 2 ? 8 : 2], 0, 2.65, 2.64, 4.62, 0.59);
+        continue;
+      }
+      if (side === 1 && i === 7) {
+        const home = group(wall, 0, 0, -4.2);
+        home.scale.set(1.7, 1.43, 1.68);
+        hillHouse(home);
+        continue;
+      }
       box(
         wall,
         i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
@@ -563,8 +580,8 @@ export function district() {
     }),
   });
   panel(root, flag, 10.82, 8.45, -19, 2.18, 2.86);
-  let temple = group(root, -16, 0, -59);
-  pagoda(temple);
+  let temple = group(root, -16, 0, -59, pi / 2);
+  triplePagoda(temple);
   let shrine = group(root, 20, 0, -34);
   stupa(shrine).scale.setScalar(0.81);
   bake(root);

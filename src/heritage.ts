@@ -1,8 +1,22 @@
+import { triplePagoda } from "./nepali";
 import * as T from "three";
 import sites from "./sites.json";
-import { group, G, V, bake, pi, box, cyl, rod, ball } from "./art";
+import {
+  put,
+  painted,
+  panel,
+  group,
+  G,
+  V,
+  bake,
+  pi,
+  box,
+  cyl,
+  rod,
+  ball,
+} from "./art";
 import { flags, pagoda, stupa, tree } from "./street";
-import { stone, lime, goldLeaf } from "./material";
+import { texture, stone, lime, goldLeaf } from "./material";
 import { random } from "./art";
 
 export const destinations = [
@@ -160,46 +174,194 @@ function tower(g: G) {
   cyl(g, lime, 0, 68, 0, 5, 2.6, 0.69, 36);
   cyl(g, goldLeaf, 0, 71.2, 0, 3.62, 4.6, 0.03, 32);
 }
+// Geometry and baked procedural textures adapted from photorealistic_3d_boudhanath_stupa.html.
+// Preserve the game's 40 m kora wall and its existing 45 m checkpoint circle.
+const niches = 147;
+let activeWheel = -1,
+  spinStart = 0;
+export function besideWheels(p: V) {
+  return boudhaDistance(p.x, p.z) < 42.6;
+}
+export function turnWheels(p: V) {
+  activeWheel =
+    (Math.round((Math.atan2(p.x - 4141.6, p.z + 2376.1) * niches) / (2 * pi)) +
+      niches) %
+    niches;
+  spinStart = performance.now();
+}
 function boudha(scene: T.Scene) {
   const g = group(scene, 4141.6, 0, -2376.1);
-  cyl(g, stone, 0, -0.083, 0, 52, 0.24, 1, 96);
-  // The stepped plinth inside the ring of prayer wheels.
-  for (let i = 0; i < 4; i++) {
-    const w = 51 - i * 5;
-    box(g, lime, 0, 0.85 + 1.64 * i, 0, w, 1.68, w);
+  const floor = new T.MeshLambertMaterial({ map: texture("stone", 23, 23) });
+  cyl(g, floor, 0, -0.083, 0, 52, 0.24, 1, 96);
+  const hammered = new T.MeshPhongMaterial({
+    map: texture("hammered"),
+    shininess: 24,
+    specular: 0xe8af5a,
+  });
+  const face = new T.MeshLambertMaterial({
+    map: texture("harmika"),
+    emissive: 0x382514,
+  });
+  // Stretch the upper saffron arches down to the visible part of the hemisphere.
+  const dome = texture("dome", 1, 0.55);
+  dome.offset.y = 0.45;
+  const plaster = new T.MeshLambertMaterial({ map: dome, emissive: 0x302714 });
+  const a = group(g);
+  a.scale.set(0.97, 0.91, 0.97);
+  // Stepped mandala terraces and votive chaityas.
+  for (const [i, [w, projection, depth, y, h]] of [
+    [49, 28, 3.8, 0, 2.35],
+    [41, 23.5, 3.1, 2.35, 2.1],
+    [34.4, 19.8, 2.5, 4.45, 1.85],
+  ].entries()) {
+    box(a, lime, 0, y + h / 2, 0, w, h, w);
+    box(a, "#d4cbb8", 0, y + h, 0, w + 0.2, 0.14, w + 0.2);
     for (let j = 0; j < 4; j++) {
-      const a = group(g, 0, 1.64 * i, 0, (j * pi) / 2);
-      box(a, lime, 0, 0.84, w * 0.5, w * 0.52, 1.66, 5.5);
-      box(a, "#c9bfb3", 0, 1.59, w * 0.5, w * 0.54, 0.13, 5.8);
-      const finial = group(a, w * 0.48, 1.66, w * 0.48);
+      const side = group(a, 0, y, 0, (j * pi) / 2);
+      box(side, lime, 0, h / 2, (w + depth) / 2, projection, h, depth);
+      box(
+        side,
+        "#d4cbb8",
+        0,
+        h,
+        (w + depth) / 2,
+        projection + 0.32,
+        0.14,
+        depth + 0.2,
+      );
+      if (i === 2) continue;
+      const finial = group(side, w * 0.454, h, w * 0.454);
       cyl(finial, lime, 0, 0.83, 0, 1.21, 1.66, 0.73);
       ball(finial, lime, 0, 1.68, 0, 1.93, 1.88, 1.93);
-      cyl(finial, bronze, 0, 3.18, 0, 0.52, 1.71, 0.06);
+      cyl(finial, hammered, 0, 3.18, 0, 0.52, 1.71, 0.06);
     }
   }
-  stupa(group(g, 0, 5.2, 0), 24).scale.set(2.49, 1.6, 2.49);
+  for (let i = 0; i < 12; i++)
+    box(a, lime, 0, 0.26 + i * 0.52, 29.8 - i * 0.86, 5.6, 0.52, 0.92);
+  cyl(a, lime, 0, 7.3, 0, 19, 2, 18.6 / 19, 80);
   for (let i = 0; i < 108; i++) {
-    const a = group(g, 0, 0, 0, (i * pi) / 54);
-    box(a, lime, 0, 1.9, 39, 2.37, 3.8, 1.3);
-    box(a, lime, 0, 3.76, 39, 2.43, 0.28, 1.67);
-    box(a, wood, 0, 1.54, 39.68, 1.38, 1.39, 0.11);
-    cyl(a, bronze, 0, 1.52, 39.74, 0.45, 1.12, 1, 8);
-    box(
-      a,
-      i % 6 ? "#ab371d" : "#ffaf19",
-      0,
-      2.32,
-      39.86,
-      1.64,
-      0.18,
-      0.71,
-    ).rotation.x = 0.29;
-    if (i % 9 === 4) {
-      cyl(a, wood, 0, 6.06, 39, 0.077, 5.1, 1, 6);
-      box(a, i % 2 ? "#962417" : "#c98516", 0, 7.37, 39, 0.81, 2.54, 0.058);
+    const niche = group(a, 0, 0, 0, (i * pi) / 54);
+    box(niche, wood, 0, 7.36, 18.88, 0.76, 1.1, 0.26);
+    box(niche, bronze, 0, 7.95, 18.91, 0.85, 0.1, 0.38);
+  }
+  put(
+    a,
+    new T.SphereGeometry(18.5, 72, 32, 0, 2 * pi, 0, pi / 2),
+    plaster,
+    0,
+    8.15,
+    0,
+    1,
+    0.65,
+    1,
+  );
+  box(a, hammered, 0, 22.16, 0, 6.35, 4.48, 6.35);
+  for (let i = 0; i < 4; i++)
+    panel(group(a, 0, 0, 0, (i * pi) / 2), face, 0, 21.7, 3.182, 6.35, 3.65);
+  const red = "#b92d28",
+    blue = "#213d76";
+  box(a, red, 0, 23.85, 0, 7.45, 0.88, 7.45);
+  box(a, blue, 0, 24.42, 0, 7.25, 0.65, 7.25);
+  for (let i = 0; i < 13; i++) {
+    const w = 5.25 - (i * 3.75) / 12,
+      y = 24.75 + i * 0.56;
+    box(a, hammered, 0, y + 0.24, 0, w, 0.48, w);
+    box(a, "#8a4e14", 0, y + 0.52, 0, w * 0.9, 0.08, w * 0.9);
+  }
+  cyl(a, "#ffb422", 0, 32.39, 0, 2.45, 0.72, 0.94, 24);
+  cyl(a, red, 0, 32.91, 0, 2.52, 0.52, 0.96, 24);
+  cyl(a, blue, 0, 33.28, 0, 2.58, 0.42, 0.97, 24);
+  cyl(a, hammered, 0, 34.04, 0, 2.68, 1.1, 0.92, 28);
+  cyl(a, hammered, 0, 35.04, 0, 2.55, 1.1, 0.01, 28);
+  cyl(a, hammered, 0, 36.89, 0, 0.32, 2.6, 0.01, 12);
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      rod(a, bronze, [1.72 * x, 34.42, 1.72 * z], [0, 37.51, 0], 0.048);
+  const shrine = group(g, -13, 0, 31, -0.4);
+  box(shrine, lime, 0, 2.6, 0, 9.2, 5.2, 6.2);
+  box(shrine, red, 0, 4.95, 0, 9.4, 1.05, 6.4);
+  box(shrine, wood, 0, 1.5, 3.12, 2.2, 3, 0.35);
+  const cap = group(shrine, 0, 6.25, 0);
+  cap.scale.set(1.15, 0.85, 0.78);
+  cyl(cap, "#4e4746", 0, 0, 0, 6.8, 1.8, 0.01, 4).rotation.y = pi / 4;
+  cyl(g, lime, 0, 1.38, 0, 39.44, 2.76, 1, 147);
+  cyl(g, lime, 0, 2.84, 0, 39.79, 0.26, 1, 147);
+  for (let i = 0; i < niches; i++) {
+    const wall = group(g, 0, 0, 0, (i * 2 * pi) / niches);
+    box(wall, "#281915", 0, 1.32, 39.46, 1.41, 1.48, 0.14);
+    box(wall, "#781f17", 0, 2.12, 39.55, 1.55, 0.19, 0.52).rotation.x = 0.18;
+    for (const y of [0.81, 1.79])
+      box(wall, bronze, 0, y, 39.62, 1.41, 0.07, 0.24);
+    if (i % 3 === 0) {
+      cyl(wall, lime, 0, 3.19, 39.44, 0.42, 0.49, 0.63, 8);
+      cyl(wall, lime, 0, 3.72, 39.44, 0.24, 0.69, 0.06, 8);
     }
   }
-  return bake(g);
+  for (let i = 0; i < 24; i++) {
+    const angle = ((i + 0.5) * pi) / 12;
+    const pole = group(g, 0, 0, 0, angle);
+    cyl(pole, wood, 0, 5.25, 39.23, 0.059, 5.25, 1, 6);
+    box(pole, i % 2 ? "#962417" : "#c98516", 0, 6.75, 39.25, 0.69, 2.16, 0.058);
+    flags(
+      g,
+      [Math.sin(angle) * 2.3, 31.3, Math.cos(angle) * 2.3],
+      [Math.sin(angle) * 39.23, 7.82, Math.cos(angle) * 39.23],
+      0.68,
+    );
+  }
+  bake(g);
+  // One draw for all 588 prayer wheels. Only animate the four touched by the player.
+  const brass = painted(128, 128, (c) => {
+    const grad = c.createLinearGradient(0, 0, 128, 0);
+    for (const [i, color] of [
+      "#945319",
+      "#f2c65c",
+      "#b06226",
+      "#ebbb5b",
+      "#945319",
+    ].entries())
+      grad.addColorStop(i / 4, color);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 128, 128);
+    c.fillStyle = "#613513";
+    for (const y of [9, 17, 42, 86, 112, 119]) c.fillRect(0, y, 128, 3);
+    for (let i = 0; i < 6; i++) {
+      c.beginPath();
+      c.arc(11 + i * 21, 65, 8, 0, 2 * pi);
+      c.strokeStyle = "#804620";
+      c.lineWidth = 4;
+      c.stroke();
+    }
+  });
+  const wheels = new T.InstancedMesh(
+    new T.CylinderGeometry(0.138, 0.138, 0.83, 10),
+    new T.MeshPhongMaterial({ map: brass, shininess: 26 }),
+    niches * 4,
+  );
+  const m = new T.Matrix4();
+  const spin = (i: number, t: number) => {
+    const angle = (i * pi * 2) / niches;
+    for (let j = 0; j < 4; j++) {
+      const x = (j - 1.5) * 0.336;
+      m.makeRotationY(angle + t);
+      m.setPosition(
+        Math.sin(angle) * 39.68 + Math.cos(angle) * x,
+        1.3,
+        Math.cos(angle) * 39.68 - Math.sin(angle) * x,
+      );
+      wheels.setMatrixAt(4 * i + j, m);
+    }
+    wheels.instanceMatrix.needsUpdate = true;
+  };
+  for (let i = 0; i < niches; i++) spin(i, 0);
+  wheels.onBeforeRender = () => {
+    if (activeWheel < 0) return;
+    const t = Math.min(1, (performance.now() - spinStart) / 2100);
+    spin(activeWheel, pi * 6 * (1 - (1 - t) ** 3));
+    if (t === 1) activeWheel = -1;
+  };
+  g.add(wheels);
+  return g;
 }
 export const trailPoint = (t: number, dir = 1) => {
   const r = 118 - t * 90,
@@ -328,6 +490,14 @@ export function heritage(scene: T.Scene) {
         shikhara(g);
         size = 14;
         height = Math.max(0.65, s.w / 14);
+      } else if (
+        /Hariti|Taleju Temple|Narayan Mandir|Viswonath|Hari Shankar/.test(
+          s.name,
+        )
+      ) {
+        triplePagoda(g);
+        size = 9.2;
+        height = Math.min(1.54, Math.sqrt(s.w * s.d) / size);
       } else {
         pagoda(g);
         height = Math.min(1.4, Math.sqrt(s.w * s.d) / 12);

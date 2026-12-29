@@ -1,5 +1,11 @@
 import { Foot } from "./foot";
-import { destinations as landmarks, elevation, trailPoint } from "./heritage";
+import {
+  besideWheels,
+  turnWheels,
+  destinations as landmarks,
+  elevation,
+  trailPoint,
+} from "./heritage";
 import { satchel, cargo, flock, foodCart, shadowPaint } from "./market";
 import { Drive } from "./motion";
 import "./style.css";
@@ -715,6 +721,12 @@ async function boot() {
     ][near.i % 3];
   }
   function interact() {
+    if (!ride && besideWheels(player)) {
+      turnWheels(player);
+      sound.bell();
+      msg("Prayer wheels · माने");
+      return;
+    }
     if (hike && distance() < 9) {
       hikeProgress();
       return;
@@ -1820,15 +1832,17 @@ async function boot() {
       !waypoint && dist < reach()
         ? "E · " +
           ((job === 3 || job === 5) && ride ? "Get off" : j.actions[step])
-        : !ride && nearbySite()
-          ? "E · Inspect landmark"
-          : (nearVendor() ?? -1) >= 0
-            ? "E · Order food"
-            : locals.some(
-                  (n) => n.g.visible && n.g.position.distanceTo(player) < 4,
-                )
-              ? "E · Talk"
-              : "";
+        : !ride && besideWheels(player)
+          ? "E · Turn prayer wheels"
+          : !ride && nearbySite()
+            ? "E · Inspect landmark"
+            : (nearVendor() ?? -1) >= 0
+              ? "E · Order food"
+              : locals.some(
+                    (n) => n.g.visible && n.g.position.distanceTo(player) < 4,
+                  )
+                ? "E · Talk"
+                : "";
     let v = Math.round(Math.abs(speed) * 3.6);
     $("speed").hidden = !ride;
     $("value").textContent = String(v);
