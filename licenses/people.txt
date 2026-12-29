@@ -1,0 +1,20 @@
+The fitted clothing and head meshes in people.bin are derived from the
+MakeHuman community base mesh and macro targets. The four source assets
+were explicitly released under CC0 1.0 in September 2020.
+https://creativecommons.org/publicdomain/zero/1.0/
+Original contributors include Manuel Bastioni, Data Collection AB, Joel
+Palmius and Jonas Hauquier. The rig, texture mapping, weighting and
+animations are specific to Open Nepal. The following source files are
+inputs to tools/figure.py. Store all four in one directory.
+
+https://cdn.jsdelivr.net/gh/makehumancommunity/makehuman@master/makehuman/data/3dobjs/base.obj
+SHA256 8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c
+
+https://cdn.jsdelivr.net/gh/makehumancommunity/makehuman@master/makehuman/data/targets/macrodetails/asian-female-young.target
+SHA256 095fe79694fa19e1fe98d93009ec116199bd524e081c640351a10eccf2cca1eb
+
+https://cdn.jsdelivr.net/gh/makehumancommunity/makehuman@master/makehuman/data/targets/macrodetails/asian-male-old.target
+SHA256 36dc5a3a135ded33885e814806b0e3668ca5bf44bddcebdee48ae75ae68bc3d3
+
+https://cdn.jsdelivr.net/gh/makehumancommunity/makehuman@master/makehuman/data/targets/macrodetails/asian-male-young.target
+SHA256 ed2e8c191cb6b87b4a2d97c80486acb2604fa549316c7aa2a738a5d5a14334dc
