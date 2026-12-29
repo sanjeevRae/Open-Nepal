@@ -37,6 +37,14 @@ try {
     () => document.getElementById("place").textContent === "Koteshwor",
   );
   await capture("east");
+  await page.keyboard.press("v");
+  await page.locator("#radar").click();
+  await page.getByText("Travel to district").click();
+  await page.getByRole("button", { name: "Chabahil" }).click();
+  await page.waitForFunction(
+    () => document.getElementById("place").textContent === "Chabahil",
+  );
+  await capture("shrine");
   await page.keyboard.down("w");
   await page.waitForFunction(
     () => Number(document.getElementById("value").textContent) > 6,

@@ -1,3 +1,4 @@
+import { Routes } from "./route";
 import { V, pi } from "./art";
 import { places, Path } from "./world";
 export type Link = {
@@ -11,11 +12,12 @@ export type Link = {
 };
 export class MapView {
   links: Link[] = [];
+  routes: Routes;
   atlas = document.createElement("canvas");
   constructor(paths: Path[]) {
     const c = this.atlas.getContext("2d")!;
     const n = (this.atlas.width = this.atlas.height = 3072);
-    c.fillStyle = "#263037";
+    c.fillStyle = "#262322";
     c.fillRect(0, 0, n, n);
     c.translate(n / 2, n / 2);
     c.scale(n / 11000, n / 11000);
@@ -30,15 +32,15 @@ export class MapView {
           : w == 16
             ? "#e4e6dc"
             : w >= 7
-              ? "#a1a59f"
-              : "#505a5c";
+              ? "#a79d84"
+              : "#655e56";
       c.lineWidth = w === 22 ? 39 : w === 16 ? 35 : w > 6 ? 17 : 7;
       c.beginPath();
       c.moveTo(a[0] / 2, a[1] / 2);
       for (let i = 2; i < a.length; i += 2) {
         let [x, z, X, Z] = a.slice(i - 2, i + 2).map((t) => t / 2);
         c.lineTo(X, Z);
-        if (w >= 5 && w < 22 && Math.hypot(X - x, Z - z) > 0.4)
+        if (w >= 3 && w < 22 && Math.hypot(X - x, Z - z) > 0.4)
           this.links.push({
             x,
             z,
@@ -51,6 +53,7 @@ export class MapView {
       }
       c.stroke();
     }
+    this.routes = new Routes(this.links);
   }
   near(p: V, ring = false) {
     let best = Infinity,
@@ -98,6 +101,18 @@ export class MapView {
     c.rotate(-dir);
     if (!big) c.translate(-p.x * s, -p.z * s);
     c.drawImage(this.atlas, -5500 * s, -5500 * s, 11000 * s, 11000 * s);
+    const path = this.routes.route(p, target, (t) => this.near(t));
+    c.beginPath();
+    c.moveTo(p.x * s, p.z * s);
+    for (let node of path) c.lineTo(node.x * s, node.z * s);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.lineWidth = big ? 14 : 18;
+    c.strokeStyle = "#3a2a1c";
+    c.stroke();
+    c.lineWidth = big ? 8 : 11;
+    c.strokeStyle = "#ffb739";
+    c.stroke();
     if (big) {
       c.font = "600 24px Barlow";
       c.lineWidth = 6;
@@ -105,8 +120,12 @@ export class MapView {
       c.fillStyle = "#fff";
       c.textAlign = "center";
       for (let [name, x, z] of places) {
-        c.strokeText(name, x * s, z * s - 10);
-        c.fillText(name, x * s, z * s - 10);
+        c.beginPath();
+        c.arc(x * s, z * s, 7, 0, pi * 2);
+        c.stroke();
+        c.fill();
+        c.strokeText(name, x * s, z * s - 14);
+        c.fillText(name, x * s, z * s - 14);
       }
     }
     c.translate(p.x * s, p.z * s);

@@ -12,7 +12,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text().slice(0, 120));
+    if (m.type() === "error") errors.push(m.text().slice(0, 1500));
   });
   const state = () => page.evaluate(() => window.inspectGame());
   const run = (n) => page.evaluate((n) => window.advance(n), n);

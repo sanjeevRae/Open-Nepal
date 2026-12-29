@@ -1,6 +1,7 @@
 import * as T from "three";
 import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
-import { along, district, tree, stupa, pagoda } from "./street";
+import { road, texture } from "./material";
+import { courtyard, along, district, tree, stupa, pagoda } from "./street";
 export type Path = number[];
 export async function data(k: string) {
   const r = await fetch("./map/" + k + ".bin");
@@ -10,20 +11,6 @@ export async function data(k: string) {
   ).json();
 }
 const rng = random(399);
-const road = new T.MeshLambertMaterial({
-  map: painted(512, 512, (c) => {
-    for (let j = 0; j < 512; j++)
-      for (let i = 0; i < 512; i++) {
-        let v = 80 + rng() * 34 + rng() * 11;
-        c.fillStyle = "rgb(" + v + "," + (v + 1) + "," + (v + 5) + ")";
-        c.fillRect(i, j, 1, 1);
-      }
-    for (let i = 0; i < 690; i++) {
-      c.fillStyle = rng() < 0.5 ? "#00000006" : "#ffffff04";
-      c.fillRect(rng() * 512, rng() * 512, 2 + rng() * 42, 2 + rng() * 42);
-    }
-  }),
-});
 const walls = new T.MeshLambertMaterial({
   side: T.DoubleSide,
   vertexColors: true,
@@ -186,6 +173,7 @@ function tile(
       let bb = new T.Box2().setFromPoints(pts),
         x = (bb.min.x + bb.max.x) / 2,
         z = (bb.min.y + bb.max.y) / 2;
+      if (j && Math.hypot(x - 2551.44, z + 1758.98) < 9) continue;
       if (!j && full) {
         for (let i = 0; i < 6; i++)
           tree(props, x + r() * 24 - 12, z + r() * 24 - 12, r);
@@ -238,7 +226,7 @@ export const places: [string, number, number][] = [
   ["Swayambhu", -3658, -1175],
   ["Balaju", -1530, -3000],
   ["Maharajgunj", 168, -4070],
-  ["Chabahil", 2635, -1945],
+  ["Chabahil", 2551, -1759],
   ["Gaushala", 2530, -850],
   ["Koteshwor", 2940, 2310],
   ["Satdobato", 490, 4600],
@@ -253,7 +241,7 @@ export const places: [string, number, number][] = [
 ];
 export function environment(scene: T.Scene) {
   scene.background = new T.Color("#a9d8f6");
-  scene.fog = new T.FogExp2("#f2e6d7", 0.0058);
+  scene.fog = new T.FogExp2("#efdac2", 0.0064);
   let sky = new T.Mesh(
     new T.CylinderGeometry(660, 660, 830, 96, 1, true),
     new T.MeshBasicMaterial({
@@ -266,10 +254,27 @@ export function environment(scene: T.Scene) {
       depthWrite: false,
     }),
   );
+  sky.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+ float disc=dot(normalize(vSunDir),normalize(vec3(.34,.43,-.74)));
+ float haze = pow(max(0.,disc),6.);
+ outgoingLight=mix(outgoingLight,vec3(1.,.65,.33),haze*.54)+vec3(1.,.74,.41)*pow(max(0.,disc),96.)*.72;
+ #include <opaque_fragment>`,
+    );
+    shader.vertexShader =
+      "varying vec3 vSunDir;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n vSunDir=mat3(modelMatrix)*position;",
+      );
+    shader.fragmentShader = "varying vec3 vSunDir;\n" + shader.fragmentShader;
+  };
   sky.renderOrder = -100;
   sky.rotation.y = 0.24;
   scene.add(sky);
-  const sun = new T.DirectionalLight("#fff0d2", 2.32);
+  const sun = new T.DirectionalLight("#ffdcaa", 2.9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
@@ -282,9 +287,16 @@ export function environment(scene: T.Scene) {
   });
   sun.shadow.normalBias = 0.041;
   sun.shadow.bias = -0.00021;
-  scene.add(sun, sun.target, new T.HemisphereLight("#fffaff", "#d8c1bc", 1.85));
-  let field = box(scene, "#b2a284", 0, -0.245, 0, 16000, 0.3, 16000);
+  scene.add(sun, sun.target, new T.HemisphereLight("#ebefff", "#ddc1b2", 1.31));
+  const field = new T.Mesh(
+    new T.PlaneGeometry(1200, 1200, 48, 48),
+    new T.MeshLambertMaterial({ map: texture("stone", 200), color: "#e2d2be" }),
+  );
+  field.rotation.x = -pi / 2;
+  field.receiveShadow = true;
+  scene.add(field);
   field.castShadow = false;
+  let shrine = courtyard(scene);
   let start = district();
   scene.add(start);
   let hill = group(scene, -2918, 0, -1650);
@@ -303,8 +315,14 @@ export function environment(scene: T.Scene) {
   bake(tower);
   return (p: V) => {
     sky.position.set(p.x, 343, p.z);
+    field.position.set(
+      Math.floor(p.x / 60) * 60,
+      -0.09,
+      Math.floor(p.z / 60) * 60,
+    );
     sun.target.position.copy(p);
-    sun.position.set(p.x + 54, 79, p.z + 34);
+    sun.position.set(p.x + 34, 43, p.z - 74);
+    shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
   };
 }
@@ -378,6 +396,7 @@ export class World {
         Math.abs(x - 477 - Math.round((x - 477) / 28) * 28) < 5)
     )
       return true;
+    if (Math.hypot(x - 2551.44, z + 1758.98) < 8.1) return true;
     if (Math.hypot(x + 2918, z + 1650) < 142) return true;
     for (let { blocks, full } of this.loaded.values())
       if (full)

@@ -545,3 +545,60 @@ dialog button:first-of-type {
     bottom: 12%;
   }
 }
+dialog p {
+  font-family: Barlow, "Noto Sans Devanagari", sans-serif;
+}
+#directory {
+  margin-top: 14px;
+  border-top: 1px solid #ffffff36;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding-top: 12px;
+}
+#directory button {
+  font-size: 14px;
+  padding: 9px 6px;
+  margin: 0;
+  background: #283545;
+  color: #edebe7;
+  font-weight: 600;
+}
+#directory button:hover {
+  background: #455569;
+}
+@media (min-width: 870px) and (min-height: 560px) {
+  dialog:has(#city) {
+    width: min(95vw, 1030px);
+  }
+  #content:has(#city) {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) min(53vw, 70vh, 600px);
+    grid-template-rows: auto auto repeat(4, auto) 1fr;
+    column-gap: 24px;
+  }
+  #city {
+    grid-column: 2;
+    grid-row: 1/9;
+    align-self: center;
+  }
+  #content:has(#city) p {
+    font-size: 15px;
+    margin: 0 0 6px;
+  }
+  #directory {
+    align-content: start;
+  }
+}
+@media (max-width: 380px) {
+  nav button {
+    height: 30px;
+    width: 30px;
+  }
+  #cash {
+    font-size: 11px;
+  }
+  #brand {
+    font-size: 22px;
+  }
+}

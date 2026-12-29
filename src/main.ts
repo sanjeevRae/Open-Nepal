@@ -343,14 +343,12 @@ async function boot() {
     } else msg("Job complete  •  + Rs. " + j.reward);
   }
   function interact() {
-    if (waypoint) {
-      if (distance() < 9) {
-        select(job);
-        msg("Destination reached");
-      }
+    if (waypoint && distance() < 9) {
+      select(job);
+      msg("Destination reached");
       return;
     }
-    if (distance() > (job === 3 ? 3.7 : 7)) {
+    if (waypoint || distance() > (job === 3 ? 3.7 : 7)) {
       let person = locals.find(
         (a) => a.g.visible && a.g.position.distanceTo(player) < 4,
       );
@@ -359,9 +357,9 @@ async function boot() {
           ["Aarav", "Maya", "Rajan"][person.i % 3],
           "<p>" +
             [
-              "Namaste, Bhattay Dai! Looking for work?",
-              "The best momos are just up the road. Can you deliver an order?",
-              "Keep left, dai! Need help finding your way around?",
+              "नमस्ते भट्टे दाइ!<br>Namaste, Bhattay Dai! Looking for work?",
+              "तातो म:म तयार छ!<br>The best momos are just up the road. Can you deliver an order?",
+              "बायाँबाट जानुस् दाइ!<br>Keep left, dai! Need help finding your way around?",
             ][person.i % 3] +
             "</p>",
           [
@@ -492,6 +490,7 @@ async function boot() {
     modal.scrollTop = 0;
   }
   function warp(p: V, a: number) {
+    $("toast").textContent = "";
     bootArea = true;
     waitingSince = performance.now();
     locationTime = -1;
@@ -536,6 +535,12 @@ async function boot() {
           name,
           () => {
             select(0);
+            if (name === "Chabahil") {
+              waypoint = local(-2, -1);
+              warp(new V(2569, 0, -1757), -1.44);
+              msg("Chabahil Stupa · चारुमती विहार");
+              return;
+            }
             const { link, p } = map.near(
               new V(x, 0, z),
               places.findIndex((p) => p[0] === name) < 10,
@@ -552,7 +557,7 @@ async function boot() {
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p>Tap a road to set a destination and end the current job. The gold marker points directly to your destination.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p>Tap a road to set a destination and end the current job. Gold lines follow mapped streets where connected. The pin marks your destination.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -566,6 +571,30 @@ async function boot() {
         ["Jobs", jobsPanel],
       ],
     );
+    const directory = document.createElement("div");
+    directory.id = "directory";
+    const destinations = [0, 3, 5, 9, 10, 11, 12];
+    for (let id of destinations) {
+      const [name, x, z] = places[id];
+      const b = document.createElement("button");
+      const dist = Math.hypot(x - player.x, z - player.z);
+      b.textContent =
+        (id === 3 ? "Chabahil Stupa" : name) +
+        " · " +
+        (dist < 1000
+          ? Math.round(dist) + " m"
+          : (dist / 1000).toFixed(1) + " km");
+      b.onclick = () => {
+        const destination = map.near(new V(x, 0, z), id < 10).p;
+        select(job);
+        waypoint = destination;
+        refresh();
+        resume();
+        msg("Heading to " + name);
+      };
+      directory.append(b);
+    }
+    $("content").append(directory);
     map.draw(canvas("city"), player, 0, target(), true);
     $("city").onclick = (e) => {
       const r = $("city").getBoundingClientRect(),
@@ -847,11 +876,12 @@ async function boot() {
       npc.limbs[0].rotation.x = 0;
       npc.g.rotation.x = 0;
     }
-    const a = heading + look,
+    const a =
+        heading + look + (ride && cam !== 2 ? motor.rotation.z * 0.31 : 0),
       d =
         cam === 2
           ? -0.32
-          : (cam ? 9.7 : ride && inCar() ? 7 : 5.35) *
+          : (cam ? 9.7 : ride && inCar() ? 7 : 5.85) *
             (ride ? 1 : 0.82) *
             (camera.aspect < 1 ? 1.25 : 1);
     let back = new V(-Math.sin(a), 0, Math.cos(a)),
@@ -863,14 +893,31 @@ async function boot() {
       }
     camera.position.copy(player).addScaledVector(back, range);
     camera.position.y =
-      (cam === 2 ? 1.78 : cam ? 4.8 : ride && inCar() ? 3.21 : 2.72) +
+      (cam === 2 ? 1.78 : cam ? 4.8 : ride && inCar() ? 3.21 : 2.87) +
       impact * Math.sin(clock * 70);
     camera.lookAt(
       player
         .clone()
         .addScaledVector(back, -(cam === 2 ? 10 : cam ? 9 : 7))
-        .setY(cam === 2 ? 1.29 : cam ? 0.58 : 0.88),
+        .setY(
+          cam === 2
+            ? 1.29
+            : cam
+              ? 0.58
+              : 0.88 +
+                0.92 *
+                  Math.max(
+                    0,
+                    1 -
+                      Math.abs(
+                        Math.hypot(player.x - 2551, player.z + 1759) - 19,
+                      ) /
+                        18,
+                  ),
+        ),
     );
+    if (ride && !inCar() && cam !== 2)
+      camera.rotateZ(-motor.rotation.z * 0.116);
     sky(player);
     renderer.render(scene, camera);
     sound.engine(Math.abs(speed), ride);
@@ -887,7 +934,7 @@ async function boot() {
           : 9
         : 50 + projected.x * 50) + "%";
     $("pin").style.top =
-      (off ? 49 : Math.min(70, Math.max(39, 50 - projected.y * 50))) + "%";
+      (off ? 57 : Math.min(70, Math.max(39, 50 - projected.y * 50))) + "%";
     $("pin").hidden = dist < 7;
     $("distance").textContent =
       dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1) + " km";

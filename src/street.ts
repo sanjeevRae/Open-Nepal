@@ -1,3 +1,4 @@
+import { lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
   painted,
@@ -149,8 +150,22 @@ function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
 export function stupa(g: T.Object3D) {
   let t = group(g);
   for (let i = 0; i < 4; i++)
-    cyl(t, ivory, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
-  ball(t, "#fff9e7", 0, 2.66, 0, 13, 12, 13);
+    cyl(t, lime, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
+  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), goldLeaf);
+  dome.position.set(0, 2.66, 0);
+  dome.scale.set(6.5, 6, 6.5);
+  t.add(dome);
+  for (let i = 0; i < 32; i++) {
+    const q = group(t, 0, 0, 0, (i * pi) / 16);
+    box(q, lime, 0, 1.11, 8.63, 1.76, 2.221, 0.53);
+    box(q, "#453328", 0, 1.09, 8.932, 1.284, 1.046, 0.078);
+    box(q, "#a2341d", 0, 1.714, 9.04, 1.46, 0.139, 0.589).rotation.x = 0.29;
+    box(q, ivory, 0, 2.19, 8.71, 1.794, 0.112, 0.761);
+    for (let j = -1; j <= 1; j++) {
+      cyl(q, "#ab7129", j * 0.388, 1.1, 9, 0.161, 0.738);
+      for (let h of [0.822, 1.34]) cyl(q, gold, j * 0.388, h, 9, 0.166, 0.036);
+    }
+  }
   cyl(t, gold, 0, 8.26, 0, 2.9, 0.49, 0.74, 32);
   box(t, ivory, 0, 9.5, 0, 3.45, 2.28, 3.45);
   let eyes = new T.MeshBasicMaterial({
@@ -283,9 +298,12 @@ export function district() {
           }),
         }),
     );
+  const plaster = colors.map(
+    (color) => new T.MeshLambertMaterial({ color, map: lime.map }),
+  );
   for (let side of [-1, 1]) {
     let edge = group(root, side * 8, 0, 0);
-    box(edge, "#c6b4a0", side * 2.1, 0.015, -80, 4.3, 0.242, 240);
+    box(edge, paving, side * 2.1, 0.015, -80, 4.3, 0.242, 240);
     for (let k = -18; k < 96; k++)
       box(edge, k % 2 ? "#302e30" : ivory, 0, 0.076, -2 * k, 0.3, 0.222, 2);
     for (let i = -2; i < 16; i++) {
@@ -297,7 +315,7 @@ export function district() {
         col = colors[Math.floor(r() * 8)];
       box(
         wall,
-        i % 3 == 0 ? brickwork : col,
+        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
         0,
         stories * 1.62,
         -5.9,
@@ -341,7 +359,41 @@ export function district() {
         for (let y = 0.4; y < 2.4; y += 0.17)
           box(wall, "#504e48", j, y, 0.201, 1.9, 0.028, 0.03);
       }
+      if (i % 2 === 0) {
+        let stall = group(wall, 3.2, 0, 1.06);
+        box(stall, "#633920", 0, 0.564, 0, 2.4, 0.875, 0.874);
+        for (let u = -2; u <= 2; u++) {
+          box(stall, "#ae743d", u * 0.458, 1.02, 0, 0.431, 0.191, 0.813);
+          for (let v = 0; v < 8; v++)
+            ball(
+              stall,
+              ["#b22317", "#ed9e24", "#7e953c", "#cd5e13", "#a9b146"][u + 2],
+              u * 0.458 + 0.17 * (v % 2) - 0.085,
+              1.139,
+              (v % 4) * 0.182 - 0.29 + (v > 3 ? 0.06 : 0),
+              0.173,
+              0.18,
+              0.186,
+              true,
+            );
+        }
+      }
       let idx = ((i + 8) * 3 + (side == 1 ? 2 : 0)) % 8;
+      if (i % 3 === 1) {
+        const blade = group(wall, 4.53, 5.19, 1.48, (side * pi) / 2);
+        box(blade, metal, 0, 0, 0, 2.95, 1.22, 0.16);
+        for (let dir of [-1, 1])
+          panel(
+            blade,
+            boards[(idx + 2) % 8],
+            0,
+            0,
+            dir * 0.09,
+            2.93,
+            1.153,
+            dir < 0 ? pi : 0,
+          );
+      }
       panel(wall, boards[idx], 0, 3.05, 0.35, 9.05, 1.39);
       for (let j = 0; j < 18; j++)
         box(
@@ -381,7 +433,7 @@ export function district() {
       box(wall, ivory, 0, stories * 3.24, 0, 11.56, 0.29, 1.6);
       box(
         wall,
-        i % 3 == 0 ? brickwork : col,
+        i % 3 == 0 ? brickwork : plaster[colors.indexOf(col)],
         0,
         stories * 3.24 + 0.456,
         -0.22,
@@ -454,5 +506,61 @@ export function district() {
   pagoda(temple);
   let shrine = group(root, 20, 0, -34);
   stupa(shrine).scale.setScalar(0.81);
+  return bake(root);
+}
+
+export function courtyard(parent: T.Scene) {
+  // Centroid of the named OSM Chabahil Stupa polygon.
+  const root = group(parent, 2551.44, 0, -1758.98);
+  const plaza = cyl(root, stone, 0, -0.07, 0, 19, 0.188, 1, 48);
+  plaza.receiveShadow = true;
+  stupa(root).scale.setScalar(0.86);
+  for (let i = 0; i < 8; i++) {
+    const a = group(root, 0, 0, 0, (pi * (i + 0.5)) / 4);
+    box(a, stone, 0, 0.26, 10.5, 1.72, 0.52, 1.69);
+    box(a, lime, 0, 0.66, 10.5, 1.412, 0.321, 1.393);
+    if (i % 2 === 0) {
+      ball(a, lime, 0, 0.906, 10.5, 1.402, 1.28, 1.42);
+      box(a, gold, 0, 1.574, 10.5, 0.45, 0.38, 0.45);
+      cyl(a, gold, 0, 2.21, 10.5, 0.384, 1.07, 0.02);
+    } else {
+      // Cast bronze figures in arched niches
+      box(a, "#642825", 0, 1.42, 10.234, 1.424, 1.382, 0.212);
+      cyl(a, "#642825", 0, 2.09, 10.234, 0.71, 0.221, 1, 24).rotation.x =
+        pi / 2;
+      let body = group(a, 0, 0.94, 10.64);
+      ball(body, "#c88428", 0, 0.41, 0, 0.612, 0.883, 0.436);
+      ball(body, gold, 0, 1, 0.025, 0.426, 0.511, 0.427);
+      ball(body, "#302421", 0, 1.187, 0, 0.44, 0.28, 0.42);
+      ball(body, gold, 0, 1.326, 0, 0.225, 0.189, 0.234);
+      for (let s of [-1, 1]) {
+        rod(
+          body,
+          "#c4833b",
+          [s * 0.249, 0.665, 0.03],
+          [s * 0.406, 0.29, 0.038],
+          0.117,
+        );
+        rod(
+          body,
+          gold,
+          [s * 0.406, 0.29, 0.038],
+          [s * 0.042, 0.25, 0.28],
+          0.096,
+          0.77,
+        );
+        ball(body, "#cc852a", s * 0.235, 0.085, 0.08, 0.71, 0.304, 0.483);
+      }
+    }
+  }
+  for (let j of [-1, 1]) {
+    let cart = group(root, 6, 0, j * 10, 0.3);
+    box(cart, "#822a25", 0, 0.58, 0, 1.7, 0.965, 0.78);
+    box(cart, "#412a1d", 0, 1.09, 0, 1.92, 0.11, 0.92);
+    cyl(cart, dark, 0, 1.95, 0, 0.037, 1.83);
+    cyl(cart, "#a32d23", 0, 2.74, 0, 1.48, 0.46, 0.15, 12);
+    for (let k = -3; k <= 3; k++)
+      cyl(cart, gold, k * 0.233, 1.216, 0.153, 0.066, 0.17, 1.55);
+  }
   return bake(root);
 }
