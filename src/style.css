@@ -878,3 +878,25 @@ body:has(#panel.portrait) #hud {
     transform: none;
   }
 }
+/* Keep interaction prompts outside the on-foot camera's central sight line. */
+@media (min-width: 680px) and (max-width: 889px),
+  (min-width: 680px) and (max-height: 499px) {
+  .walking #action {
+    left: calc(50% - 48px);
+    transform: translateX(-100%);
+    bottom: 84px;
+  }
+}
+@media (pointer: coarse) and (min-width: 560px) and (max-height: 490px) {
+  .walking #action {
+    left: 122px;
+    transform: none;
+    bottom: 29px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 679px) and (min-height: 491px) {
+  .walking #action {
+    bottom: 52%;
+  }
+}
