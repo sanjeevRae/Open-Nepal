@@ -1,0 +1,195 @@
+import { V, pi } from "./art";
+import { places, Path } from "./world";
+export type Link = {
+  x: number;
+  z: number;
+  X: number;
+  Z: number;
+  w: number;
+  len: number;
+  angle: number;
+};
+export class MapView {
+  links: Link[] = [];
+  atlas = document.createElement("canvas");
+  constructor(paths: Path[]) {
+    const c = this.atlas.getContext("2d")!;
+    const n = (this.atlas.width = this.atlas.height = 3072);
+    c.fillStyle = "#263037";
+    c.fillRect(0, 0, n, n);
+    c.translate(n / 2, n / 2);
+    c.scale(n / 11000, n / 11000);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    for (let [w, ...a] of paths.sort((a, b) =>
+      b[0] === 22 ? 1 : a[0] === 22 ? -1 : a[0] - b[0],
+    )) {
+      c.strokeStyle =
+        w === 22
+          ? "#3d8ba9"
+          : w == 16
+            ? "#e4e6dc"
+            : w >= 7
+              ? "#a1a59f"
+              : "#505a5c";
+      c.lineWidth = w === 22 ? 39 : w === 16 ? 35 : w > 6 ? 17 : 7;
+      c.beginPath();
+      c.moveTo(a[0] / 2, a[1] / 2);
+      for (let i = 2; i < a.length; i += 2) {
+        let [x, z, X, Z] = a.slice(i - 2, i + 2).map((t) => t / 2);
+        c.lineTo(X, Z);
+        if (w >= 5 && w < 22 && Math.hypot(X - x, Z - z) > 0.4)
+          this.links.push({
+            x,
+            z,
+            X,
+            Z,
+            w,
+            len: Math.hypot(X - x, Z - z),
+            angle: Math.atan2(X - x, z - Z),
+          });
+      }
+      c.stroke();
+    }
+  }
+  near(p: V, ring = false) {
+    let best = Infinity,
+      t = 0,
+      link = this.links[0];
+    for (let l of this.links) {
+      if (ring && l.w !== 16) continue;
+      let dx = l.X - l.x,
+        dz = l.Z - l.z,
+        u = Math.max(
+          0,
+          Math.min(1, ((p.x - l.x) * dx + (p.z - l.z) * dz) / l.len ** 2),
+        );
+      let d = (p.x - l.x - u * dx) ** 2 + (p.z - l.z - u * dz) ** 2;
+      if (d < best) {
+        best = d;
+        t = u;
+        link = l;
+      }
+    }
+    return {
+      p: new V(
+        link.x + (link.X - link.x) * t,
+        0,
+        link.z + (link.Z - link.z) * t,
+      ),
+      link,
+    };
+  }
+  draw(
+    el: HTMLCanvasElement,
+    p: V,
+    dir: number,
+    target: V,
+    big = false,
+    bike?: V,
+  ) {
+    const n = big ? 880 : 440;
+    if (el.width !== n) el.width = el.height = n;
+    const c = el.getContext("2d")!,
+      s = big ? n / 11000 : 0.61,
+      h = n / 2;
+    c.save();
+    c.translate(h, h);
+    c.rotate(-dir);
+    if (!big) c.translate(-p.x * s, -p.z * s);
+    c.drawImage(this.atlas, -5500 * s, -5500 * s, 11000 * s, 11000 * s);
+    if (big) {
+      c.font = "600 24px Barlow";
+      c.lineWidth = 6;
+      c.strokeStyle = "#202632";
+      c.fillStyle = "#fff";
+      c.textAlign = "center";
+      for (let [name, x, z] of places) {
+        c.strokeText(name, x * s, z * s - 10);
+        c.fillText(name, x * s, z * s - 10);
+      }
+    }
+    c.translate(p.x * s, p.z * s);
+    function point(x: number, y: number, r: number, col: string) {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(x, y, r, 0, 2 * pi);
+      c.fill();
+      c.lineWidth = 4;
+      c.strokeStyle = "#141921";
+      c.stroke();
+    }
+    let dx = (target.x - p.x) * s,
+      dz = (target.z - p.z) * s,
+      k = big ? 1 : Math.min(1, 190 / Math.hypot(dx, dz));
+    if (!big) {
+      point(0, -176, 25, "#17232e");
+      c.save();
+      c.translate(0, -176);
+      c.rotate(dir);
+      c.fillStyle = "white";
+      c.font = "800 32px Barlow";
+      c.textAlign = "center";
+      c.fillText("N", 0, 11);
+      c.restore();
+    }
+    if (bike) point((bike.x - p.x) * s, (bike.z - p.z) * s, 13, "#ee4343");
+    point(dx * k, dz * k, 17, "#ffbf2c");
+    c.rotate(dir);
+    c.beginPath();
+    c.moveTo(0, -30);
+    c.lineTo(23, 24);
+    c.lineTo(0, 15);
+    c.lineTo(-23, 24);
+    c.closePath();
+    c.fillStyle = "#33d7ff";
+    c.strokeStyle = "#112f41";
+    c.lineWidth = 12;
+    c.stroke();
+    c.fill();
+    c.lineWidth = 4;
+    c.strokeStyle = "white";
+    c.stroke();
+    c.restore();
+  }
+}
+export function speedometer(el: HTMLCanvasElement, v: number) {
+  const c = el.getContext("2d")!;
+  c.save();
+  c.clearRect(0, 0, 400, 400);
+  c.translate(200, 200);
+  const start = pi * 0.75,
+    sweep = pi * 1.5;
+  function arc(r: number, end: number, col: string, w: number, s = start) {
+    c.beginPath();
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.arc(0, 0, r, s, end);
+    c.stroke();
+  }
+  let g = c.createRadialGradient(0, 0, 15, 0, 0, 200);
+  g.addColorStop(0, "#0e151ed9");
+  g.addColorStop(0.8, "#0e151ec9");
+  g.addColorStop(1, "#0e151e00");
+  c.fillStyle = g;
+  c.fillRect(-200, -200, 400, 400);
+  arc(174, start + sweep, "#fff5", 8);
+  arc(174, start + sweep, "#ff3546", 9, start + sweep * 0.79);
+  for (let i = 0; i <= 50; i++) {
+    let a = start + (i * sweep) / 50;
+    c.save();
+    c.rotate(a);
+    c.fillStyle = i >= 40 ? "#ff4453" : "white";
+    c.fillRect(160, i % 5 ? -1.3 : -2.5, i % 5 ? -10 : -20, i % 5 ? 2.6 : 5);
+    c.restore();
+  }
+  if (v) arc(174, start + (sweep * v) / 120, "#fff", 9);
+  c.rotate(start + (sweep * v) / 120);
+  c.fillStyle = "#ff3647";
+  c.beginPath();
+  c.moveTo(112, 0);
+  c.lineTo(183, -9);
+  c.lineTo(183, 9);
+  c.fill();
+  c.restore();
+}

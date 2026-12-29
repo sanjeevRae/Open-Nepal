@@ -1,0 +1,547 @@
+@import "@fontsource/barlow/latin-600.css";
+@import "@fontsource/barlow/latin-800.css";
+@import "@fontsource/barlow-condensed/latin-800-italic.css";
+@import "@fontsource/noto-sans-devanagari/devanagari-700.css";
+* {
+  box-sizing: border-box;
+  user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:root {
+  --glass: #0e151fde;
+  --gold: #ffca43;
+  --gap: clamp(16px, 2.3vw, 40px);
+  --edge: 1px solid #ffffff3d;
+}
+body {
+  background: #122339;
+  color: white;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  margin: 0;
+  overflow: hidden;
+}
+#game,
+#hud,
+#loading {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#hud {
+  pointer-events: none;
+  background: linear-gradient(
+    #10203748,
+    transparent 24%,
+    transparent 74%,
+    #0f172042
+  );
+}
+button,
+a {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button,
+#cash,
+#keys {
+  background: var(--glass);
+  border: var(--edge);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 0 16px;
+  box-shadow: 0 3px 9px #0002;
+}
+button:hover {
+  background: #263744;
+}
+button:active {
+  transform: scale(0.97);
+}
+svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.4;
+}
+header,
+nav,
+#job,
+#radar,
+#keys,
+#speed,
+#action,
+#toast,
+#credit,
+#pin,
+#touch {
+  position: absolute;
+}
+header {
+  left: var(--gap);
+  top: var(--gap);
+  filter: drop-shadow(1px 2px 2px #091526a8);
+}
+#brand,
+#loading {
+  display: flex;
+  align-items: center;
+  font: italic 800 40px/0.95 "Barlow Condensed";
+  letter-spacing: -1px;
+}
+#brand svg {
+  height: 44px;
+  width: 48px;
+  margin-right: 9px;
+}
+em {
+  color: #ff3944;
+}
+#location {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 3px;
+  font-size: 16px;
+  letter-spacing: 0.25px;
+  text-shadow: 0 1px 3px #0009;
+}
+#location svg {
+  width: 17px;
+  height: 17px;
+}
+#location b {
+  opacity: 0.7;
+}
+nav {
+  right: var(--gap);
+  top: var(--gap);
+  display: flex;
+  gap: 10px;
+}
+nav button {
+  height: 46px;
+  width: 46px;
+  padding: 0;
+}
+#cash {
+  font-weight: 800;
+  gap: 5px;
+  font-size: 18px;
+  margin-right: 5px;
+}
+#cash svg {
+  color: var(--gold);
+  margin-right: 5px;
+}
+#job {
+  top: calc(var(--gap) + 95px);
+  left: var(--gap);
+  padding: 12px 14px;
+  gap: 12px;
+  text-align: left;
+}
+#job > svg {
+  margin-left: 10px;
+  width: 17px;
+  opacity: 0.7;
+}
+#title {
+  font-size: 18px;
+  font-weight: 800;
+}
+#task {
+  font-size: 14px;
+  color: #e0e5ea;
+  margin-top: 2px;
+}
+.badge {
+  color: var(--gold);
+  display: grid;
+  place-items: center;
+  background: #ffc94025;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+}
+.badge svg {
+  width: 26px;
+  height: 26px;
+}
+#radar {
+  bottom: 34px;
+  left: var(--gap);
+  border-radius: 50%;
+  width: clamp(152px, 15vw, 210px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 4px solid #18202b;
+  box-shadow:
+    0 0 0 2px #ffffffa8,
+    0 4px 12px #0006;
+}
+#mini {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+#radar svg {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  background: var(--glass);
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+}
+#credit {
+  bottom: 8px;
+  left: var(--gap);
+  font-size: 11px;
+  text-decoration: none;
+  text-shadow: 0 1px 3px #000;
+}
+#keys,
+#action,
+#toast {
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#keys {
+  font-size: 14px;
+  gap: 5px;
+  padding: 10px 16px;
+  background: #121a23b8;
+}
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  padding: 3px 6px;
+  border: 1px solid #ffffff77;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fff2;
+  font: 800 12px Barlow;
+}
+kbd:not(:first-child):not(:nth-child(-n + 4)) {
+  margin-left: 10px;
+}
+#speed {
+  bottom: 20px;
+  right: var(--gap);
+  width: clamp(158px, 15vw, 218px);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 3px #0006);
+}
+#dial {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+#value {
+  font: italic 800 clamp(55px, 5.3vw, 76px)/1 "Barlow Condensed";
+}
+#speed small {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+#gear {
+  position: absolute;
+  bottom: 7%;
+  color: white;
+  background: #ea3341;
+  min-width: 27px;
+  border-radius: 6px;
+  padding: 3px;
+  text-align: center;
+}
+#pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 2px 4px #0006);
+}
+#distance {
+  background: #10161be6;
+  color: var(--gold);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.diamond {
+  background: var(--gold);
+  border: 2px solid #fff9dd;
+  width: 35px;
+  height: 35px;
+  transform: rotate(45deg);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  margin: 10px;
+}
+.diamond svg {
+  transform: rotate(-45deg);
+  color: #302616;
+}
+#beam {
+  width: 4px;
+  height: 50px;
+  background: linear-gradient(#ffdf63, #ffda5700);
+}
+#action,
+#toast {
+  bottom: 110px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--gold);
+  color: #161e29;
+  font-weight: 800;
+}
+#toast {
+  bottom: auto;
+  top: 22%;
+  background: var(--glass);
+  color: white;
+  white-space: normal;
+  width: max-content;
+  max-width: 80vw;
+  text-align: center;
+}
+#toast:empty,
+#action:empty,
+#touch,
+[hidden] {
+  display: none !important;
+}
+dialog {
+  width: min(92vw, 460px);
+  max-height: 90dvh;
+  background: #111d2cf7;
+  color: white;
+  border: var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 12px 60px #0005;
+  padding: 24px;
+  touch-action: pan-y;
+}
+dialog * {
+  touch-action: pan-y;
+}
+dialog::backdrop {
+  background: #0a131a80;
+  backdrop-filter: blur(5px);
+}
+h2 {
+  margin: 0 0 16px;
+  font: italic 800 34px "Barlow Condensed";
+  text-transform: uppercase;
+}
+dialog p {
+  line-height: 1.5;
+  color: #c8d2dd;
+}
+dialog button {
+  width: 100%;
+  padding: 12px;
+  margin-top: 9px;
+  background: #ffffff12;
+}
+dialog button:first-of-type {
+  background: var(--gold);
+  color: #181e25;
+}
+#city {
+  width: 100%;
+  border-radius: 10px;
+  cursor: crosshair;
+}
+#loading {
+  justify-content: center;
+  background: #122339;
+  gap: 6px;
+}
+#loading small {
+  position: absolute;
+  top: 56%;
+  font: 600 15px Barlow;
+  letter-spacing: 1px;
+}
+@media (max-width: 890px) {
+  #keys {
+    display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 680px) {
+  :root {
+    --gap: 12px;
+  }
+  #keys {
+    display: none;
+  }
+  #touch {
+    display: flex !important;
+    justify-content: space-between;
+    left: 14px;
+    right: 14px;
+    bottom: max(15px, env(safe-area-inset-bottom));
+  }
+  #touch div {
+    display: flex;
+    gap: 7px;
+    align-items: end;
+  }
+  #touch button {
+    height: 58px;
+    width: 55px;
+    background: #101921ae;
+    border-radius: 18px;
+  }
+  #touch button:last-child[data-key="w"] {
+    height: 77px;
+    background: #e9313add;
+  }
+  #touch button:active {
+    background: #fff6;
+  }
+  #touch button[data-key="f"] {
+    width: 39px;
+    height: 39px;
+  }
+  #touch svg {
+    flex-shrink: 0;
+  }
+  #brand {
+    font-size: 26px;
+  }
+  #brand svg {
+    width: 29px;
+    height: 27px;
+    margin-right: 4px;
+  }
+  #location {
+    font-size: 12px;
+    gap: 3px;
+    margin: 3px 0;
+  }
+  #location svg {
+    height: 13px;
+  }
+  nav {
+    gap: 5px;
+  }
+  nav button {
+    width: 35px;
+    height: 35px;
+    border-radius: 9px;
+  }
+  nav svg {
+    width: 17px;
+  }
+  #cash {
+    font-size: 13px;
+    padding: 0 8px;
+    gap: 3px;
+    margin: 0;
+  }
+  #cash svg {
+    display: none;
+  }
+  #job {
+    top: 68px;
+    padding: 7px;
+    gap: 7px;
+  }
+  #title {
+    font-size: 14px;
+  }
+  #task {
+    font-size: 11px;
+  }
+  .badge {
+    width: 30px;
+    height: 30px;
+  }
+  .badge svg {
+    width: 21px;
+  }
+  #job > svg {
+    margin: 0;
+    width: 12px;
+  }
+  #radar {
+    width: 108px;
+    bottom: 102px;
+  }
+  #radar svg {
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+  }
+  #credit {
+    bottom: 82px;
+    font-size: 9px;
+  }
+  #speed {
+    width: 111px;
+    bottom: 99px;
+  }
+  #value {
+    font-size: 38px;
+  }
+  #gear {
+    font-size: 11px;
+    padding: 1px;
+    min-width: 18px;
+  }
+  #speed small {
+    font-size: 9px;
+  }
+  #action {
+    bottom: 28%;
+    font-size: 14px;
+  }
+  #pin {
+    scale: 0.8;
+    transform-origin: 0 0;
+  }
+  #toast {
+    font-size: 14px;
+  }
+}
+@media (max-height: 490px) {
+  #radar {
+    width: 85px;
+  }
+  #speed {
+    width: 90px;
+  }
+  #value {
+    font-size: 28px;
+  }
+  #toast {
+    top: 5%;
+  }
+  #action {
+    bottom: 12%;
+  }
+}
