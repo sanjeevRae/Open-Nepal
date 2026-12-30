@@ -42,13 +42,15 @@ try {
     () => Number(document.querySelector("#value").textContent) > 5,
   );
   await p.keyboard.up("w");
-  const destinations = process.argv.includes("--patan")
-    ? [
-        "Chha Baha Jagmadu Pukhu Marg",
-        "Mahabouddha Temple",
-        "Rudra Varna Mahavihar",
-      ]
-    : ["Shahid Gate", "Nyatapola Temple"];
+  const destinations = process.argv.includes("--swayambhu")
+    ? ["Swayambhunath", "Buddha Park"]
+    : process.argv.includes("--patan")
+      ? [
+          "Chha Baha Jagmadu Pukhu Marg",
+          "Mahabouddha Temple",
+          "Rudra Varna Mahavihar",
+        ]
+      : ["Shahid Gate", "Nyatapola Temple"];
   for (const name of destinations) {
     await p.locator("#radar").tap();
     await p.getByText("Travel to district").tap();

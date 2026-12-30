@@ -1,3 +1,4 @@
+import { parkX, parkZ } from "./buddhaPark";
 import { patanShrine } from "./patan";
 import { fit } from "./survey";
 import { nyatapola, shahidGate } from "./squares";
@@ -12,6 +13,7 @@ import { elevation } from "./relief";
 // Site centres in projected OSM coordinates. Radii are gameplay clearances.
 export const sites: [string, number, number, number, string][] = [
   ["Boudhanath Stupa", 4138.4, -2380, 35, "boudha"],
+  ["Buddha Park", parkX, parkZ, 11, "park"],
   ["Swayambhunath", -2919.4, -1654.4, 13, "stupa"],
   ["Pashupatinath Temple", 2826.4, -1159.5, 11, "gold"],
   ["Mahabouddha Temple", 704.2, 3435, 5, "terracotta"],
@@ -82,9 +84,11 @@ export function loadSites(points: Point[]) {
 }
 // Prefer the interactive journal models where the two datasets overlap.
 export const additional = sites.filter(
-  ([, x, z]) =>
-    x > 5000 ||
-    (!detailed.some((s) => Math.hypot(x - s.x, z - s.z) < 10) && x !== 4138.4),
+  ([, x, z, , type]) =>
+    type !== "park" &&
+    (x > 5000 ||
+      (!detailed.some((s) => Math.hypot(x - s.x, z - s.z) < 10) &&
+        x !== 4138.4)),
 );
 const brass = "#bd8541",
   timber = "#40261e";

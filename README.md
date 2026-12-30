@@ -51,6 +51,12 @@ The database includes 445,393 building footprints, 18,752 tagged heights or leve
 
 Nyatapola, Changu Narayan and other valley locations complement the heritage walks. No Google geometry or imagery is bundled.
 
+### Swayambhu
+
+Open **Map → Travel to district → Swayambhunath** to orbit the stupa. Press **F** to dismount and walk towards the prayer wheels. Use **E** or tap **Turn prayer wheels**. Choose **Harati Shrine** to walk in past the guardian lions. **Swayambhu East Gate** starts on foot at the entrance. For the guided climb, open **Heritage → Climb the 365 steps**. **Buddha Park** takes you to the three statues west of the hill.
+
+The summit, gate and park adapt the two supplied Swayambhunath HTML scenes. Their models use the game's coordinates, lighting, movement and collision system. The hill keeps the original climb and forest routes. The summit and park models are scaled to the available terrain and the mapped statue footprints. This is an illustrative reconstruction.
+
 ### Patan
 
 Open **Map → Travel to district**. Start on **Chha Baha Jagmadu Pukhu Marg** to ride along the pond, or choose Mahapal Road, Mangalbazar Marg, Okubahal · Rudrabarna Road, Sundhara Okubhal Street or Mahabouddha Marga. Press **T** twice from the initial lighting to see the streetlights at twilight. For a closer look at Mahabouddha Temple, Rudra Varna Mahavihar or the Yog Narendra Malla Column, choose the landmark directly and press **F** to walk.

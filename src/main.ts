@@ -94,6 +94,22 @@ const icons = () =>
       Flag,
     },
   });
+// Arrival camera presets. Rise and target are fractions of the landmark height.
+const scenicViews: Record<
+  string,
+  { height: number; yaw?: number; rise?: number; target?: number }
+> = {
+  park: { height: 16, yaw: 1.46, target: 0.59 },
+  stupa: { height: 29, yaw: 1.42, rise: 0.7, target: 0.3 },
+  column: { height: 15, yaw: 1.4 },
+  vihara: { height: 19, yaw: -1.43 },
+  terracotta: { height: 26, yaw: 1.05 },
+  gate: { height: 16, yaw: -0.16 },
+  tower: { height: 84 },
+  five: { height: 33.23, yaw: -0.24, rise: 0.69, target: 0.43 },
+  boudha: { height: 39 },
+  stone: { height: 23, target: 0.46 },
+};
 async function boot() {
   const [[keys, paths, outline], points, campuses, tags, survey] =
     await Promise.all([
@@ -1661,6 +1677,18 @@ async function boot() {
           name,
           () => {
             select(0);
+            if (name === "Harati Shrine") {
+              waypoint = roam;
+              warp(new V(x, 0, z), 0, true);
+              tilt = 0.09;
+              return;
+            }
+            if (name === "Swayambhu East Gate") {
+              waypoint = roam;
+              warp(new V(x, 0, z), -pi / 2, true);
+              tilt = 0.21;
+              return;
+            }
             const lane = patanStops.find(([n]) => n === name);
             if (lane) {
               waypoint = roam;
@@ -1680,9 +1708,11 @@ async function boot() {
               );
               const [X, Z] =
                 ref?.approach ??
-                (view[4] === "five"
-                  ? [x - 8.17, z + 22.57]
-                  : [x, z + view[3] + 10]);
+                (view[4] === "park"
+                  ? [x + 13.3, z + 1.66]
+                  : view[4] === "five"
+                    ? [x - 8.17, z + 22.57]
+                    : [x, z + view[3] + 10]);
               warp(new V(X, 0, Z), Math.atan2(x - X, Z - z));
               arrival = view;
               scenic = true;
@@ -2708,58 +2738,22 @@ async function boot() {
     if (ride && !inCar() && cam !== 2) camera.rotateZ(-drive.lean * 0.09);
     if (scenic && arrival) {
       const [, x, z, r, type] = arrival;
-      const h =
-        type === "column"
-          ? 15
-          : type === "vihara"
-            ? 19
-            : type === "terracotta"
-              ? 26
-              : type === "gate"
-                ? 16
-                : type === "tower"
-                  ? 84
-                  : type === "five"
-                    ? 33.23
-                    : type === "boudha"
-                      ? 39
-                      : type === "stupa"
-                        ? 29
-                        : 23;
+      const view = scenicViews[type],
+        h = view?.height ?? 23;
       const dist = (r + h * 0.88) * (camera.aspect < 1 ? 1.65 : 1.06);
       const yaw =
-          (type === "campus"
-            ? Math.atan2(player.x - x, player.z - z) + 0.28
-            : type === "vihara"
-              ? -1.43
-              : type === "column"
-                ? 1.4
-                : type === "terracotta"
-                  ? 1.05
-                  : type === "gate"
-                    ? -0.16
-                    : type === "five"
-                      ? -0.24
-                      : type === "stupa"
-                        ? -0.35
-                        : 0.45) + look,
-        base = elevation(x, z);
+        (type === "campus"
+          ? Math.atan2(player.x - x, player.z - z) + 0.28
+          : (view?.yaw ?? 0.45)) + look;
+      const rise =
+        type === "campus" ? h * 0.9 + r * 0.35 : h * (view?.rise ?? 0.86);
+      const base = elevation(x, z);
       camera.position.set(
         x + Math.sin(yaw) * dist,
-        base +
-          (type === "campus"
-            ? h * 0.9 + r * 0.35
-            : type === "five"
-              ? h * 0.69
-              : h * 0.86) +
-          h * tilt * 0.52,
+        base + rise + h * tilt * 0.52,
         z + Math.cos(yaw) * dist,
       );
-      camera.lookAt(
-        x,
-        base + h * (type === "five" ? 0.43 : type === "stone" ? 0.46 : 0.36),
-        z,
-      );
+      camera.lookAt(x, base + h * (view?.target ?? 0.36), z);
     }
     sky(player, heading, period, ride);
     renderer.render(scene, camera);
@@ -2964,6 +2958,7 @@ async function boot() {
       arrival &&
       arrival[4] !== "campus" &&
       arrival[4] !== "stupa" &&
+      arrival[4] !== "park" &&
       arrival[4] !== "boudha"
     ) {
       const site = arrival;

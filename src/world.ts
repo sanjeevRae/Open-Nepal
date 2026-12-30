@@ -1,3 +1,4 @@
+import { inPark } from "./buddhaPark";
 import {
   patanTiles,
   patanShop,
@@ -241,6 +242,8 @@ function tile(
       Math.hypot(px + 495.6, pz - 45.9) < 17 ||
       boudhaDistance(px, pz) < 52 ||
       radius(px, pz) < 118 ||
+      inPark(px, pz, 17) ||
+      Math.hypot(px + 2792, pz + 1654.4) < 15 ||
       Math.hypot(px - 2551.44, pz + 1758.98) < 19
     )
       return true;
@@ -425,6 +428,7 @@ function tile(
         j &&
         (boudhaDistance(x, z) < 48 ||
           specialBuilding(x, z) ||
+          inPark(x, z) ||
           radius(x, z) < 115)
       )
         continue;
@@ -847,6 +851,7 @@ function tile(
       const d = Math.hypot(x + 2919, z + 1654);
       if (
         d < 125 ||
+        Math.hypot(x + 2792, z + 1654.4) < 15 ||
         d > 260 ||
         blocks.some(
           (b) => x > b.x - 1 && x < b.X + 1 && z > b.z - 1 && z < b.Z + 1,
@@ -873,7 +878,7 @@ function tile(
       canopy(props, x, z, seed);
     }
   }
-  if (full) for (const p of poi) feature(props, p);
+  if (full) for (const p of poi) if (!inPark(p[0], p[1])) feature(props, p);
   if (full) boards(props, k);
   if (full) streetscape(props, k, mesh.userData.lamps);
   reflection.build(mesh, pond);
@@ -913,7 +918,9 @@ export const places: [string, number, number][] = [
   ["Baneshwor", 1950, 1240],
   ["Boudha", 4142, -2376],
   ["Basantapur", -1401, -443],
-  ["Swayambhunath", -2919, -1654],
+  ["Swayambhunath", -2919.4, -1654.4],
+  ["Swayambhu East Gate", -2789.4, -1654.4],
+  ["Harati Shrine", -2934.04, -1665.4],
   ["Northern Ashok Stupa", 747, 2533],
   ["Pashupatinath", 2826, -1160],
   ["Narayanhiti Palace Museum", 12, -1730],
@@ -1238,7 +1245,7 @@ export class World {
       return true;
     }
     if (
-      monumentHit(x, z) ||
+      monumentHit(x, z, clearance) ||
       additional.some(([, a, b, r, type]) => {
         const dx = x - a,
           dz = z - b;

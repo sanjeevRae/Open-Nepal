@@ -30,3 +30,9 @@ Run `node squares-check.mjs [URL]` after `npm run build`. The default target is 
 With the development server on port 5173, run `node patan.mjs`. This selects each of the six street stops and three heritage stops via the map, checks arrival clearance, rides at least ten metres at each road start and tests dismounting and walking at each landmark. Review qa-output/patan-*.jpg for camera framing, pond reflections and lighting. These short tests cover the starts and do not establish that every road is passable.
 
 After building, run `node squares-check.mjs https://sanjeevrae.github.io/Open-Nepal/ --patan` for a mobile browser check at the pond and two temples on the published version. Substitute a local preview URL to check a build before publication.
+
+## Swayambhu
+
+Run `node swayambhu.mjs` with the development server on port 5173. The test uses the travel menu, dismounts at Buddha Park and Swayambhunath, checks the prayer wheel action, walks inside Harati Shrine and through the eastern gate, then completes the stair climb and checks its reward. Inspect qa-output/sway-*.jpg for framing, visibility and surface problems.
+
+After building, run `node squares-check.mjs http://127.0.0.1:4173/ --swayambhu` against the preview or supply the public game URL. This checks the release script, touch navigation to both scenic views, dismounting, walking and material requests.

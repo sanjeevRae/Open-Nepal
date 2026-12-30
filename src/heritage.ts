@@ -1,3 +1,5 @@
+import { buddhaPark, parkX, parkZ, inPark } from "./buddhaPark";
+import { swayambhu, summitHit, summitWheel } from "./swayambhu";
 import { kasthamandap, krishna, dharahara } from "./squares";
 import { elevation as terrain } from "./relief";
 import { goldenTemple, civic } from "./monuments";
@@ -104,8 +106,8 @@ export const destinations = [
     local: "स्वयम्भूनाथ",
     x: -2919.4,
     z: -1654.4,
-    approach: [-2895, -1648],
-    note: "The hilltop stupa looks out over the Kathmandu Valley. The gilded towers on the terrace are called shikharas.",
+    approach: [-2895.5, -1648.9],
+    note: "The eastern stairway leads past the Vajra, between the Pratapur and Anantapur towers. Walk clockwise around the stupa to turn the prayer wheels.",
   },
   {
     name: "Kasthamandap",
@@ -163,7 +165,9 @@ export function specialBuilding(x: number, z: number) {
 }
 export const boudhaDistance = (x: number, z: number) =>
   Math.hypot(x - 4141.6, z + 2376.1);
-export function monumentHit(x: number, z: number) {
+export function monumentHit(x: number, z: number, clearance = 0) {
+  if (inPark(x, z, clearance)) return true;
+  if (radius(x, z) < 130) return summitHit(x + 2919.4, z + 1654.4, clearance);
   if (boudhaDistance(x, z) < 40) return true;
   for (const s of sites) {
     const a = x - s.x,
@@ -227,9 +231,12 @@ const niches = 147;
 let activeWheel = -1,
   spinStart = 0;
 export function besideWheels(p: V) {
-  return boudhaDistance(p.x, p.z) < 42.6;
+  return (
+    boudhaDistance(p.x, p.z) < 42.6 || summitWheel(p.x + 2919.4, p.z + 1654.4)
+  );
 }
 export function turnWheels(p: V) {
+  if (summitWheel(p.x + 2919.4, p.z + 1654.4, true)) return;
   activeWheel =
     (Math.round((Math.atan2(p.x - 4141.6, p.z + 2376.1) * niches) / (2 * pi)) +
       niches) %
@@ -415,11 +422,18 @@ export const trailPoint = (t: number, dir = 1) => {
     a = dir * (1 - t) * 2.57;
   return new V(-2919.4 + r * Math.cos(a), t * 36, -1654.4 + r * Math.sin(a));
 };
+const courtyardStone = new T.MeshLambertMaterial({
+  map: texture("stone", 15, 15),
+});
+const hillGrass = new T.MeshLambertMaterial({
+  map: texture("surfaces/grass_ground_Diffuse", 45, 10),
+  color: 0xadb774,
+});
 function hill(scene: T.Scene) {
   const g = group(scene, -2919.4, 0, -1654.4),
     rng = random(24);
-  cyl(g, "#6a7546", 0, 17.91, 0, 118, 36, 28 / 118, 128);
-  cyl(g, stone, 0, 35.87, 0, 28, 0.29, 1, 80);
+  cyl(g, hillGrass, 0, 17.91, 0, 118, 36, 28 / 118, 128);
+  cyl(g, courtyardStone, 0, 35.87, 0, 28, 0.29, 1, 80);
   for (let j = 0; j < 365; j++)
     box(
       g,
@@ -498,18 +512,25 @@ function hill(scene: T.Scene) {
         );
     }
   }
-  return bake(g);
+  bake(g);
+  swayambhu(g);
+  return g;
 }
 export function heritage(scene: T.Scene) {
+  let park: T.Group | undefined;
   let bauddha: T.Object3D | undefined, terrace: T.Object3D | undefined;
   const models = new Map<(typeof sites)[number], T.Object3D>();
   return (p: V) => {
+    const nearPark = Math.hypot(p.x - parkX, p.z - parkZ) < 320;
+    if (nearPark && !park) park = buddhaPark(scene);
+    if (park) park.visible = nearPark;
     if (boudhaDistance(p.x, p.z) < 355 && !bauddha) bauddha = boudha(scene);
     if (bauddha) bauddha.visible = boudhaDistance(p.x, p.z) < 355;
     if (radius(p.x, p.z) < 420 && !terrace) terrace = hill(scene);
     if (terrace) terrace.visible = radius(p.x, p.z) < 420;
     let built = 0;
     for (const s of sites) {
+      if (radius(s.x, s.z) < 28) continue; // Replaced by the supplied summit models.
       const distance = Math.hypot(p.x - s.x, p.z - s.z);
       const existing = models.get(s);
       if (existing) {
