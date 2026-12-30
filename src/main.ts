@@ -113,13 +113,14 @@ const scenicViews: Record<
   stone: { height: 23, target: 0.46 },
 };
 async function boot() {
-  const [[keys, paths, outline], points, campuses, tags, survey] =
+  const [[keys, paths, outline], points, campuses, tags, survey, footways] =
     await Promise.all([
       data("index"),
       data("places"),
       data("campuses"),
       data("tags"),
       data("detail"),
+      data("walk"),
       loadRelief(),
     ]);
   registerSurvey(survey);
@@ -139,13 +140,32 @@ async function boot() {
       antialias: !isMobile,
       powerPreference: "high-performance",
     });
-  let low = isMobile,
-    quality = low ? "Eco" : "High";
+  type Tier = "High" | "Eco" | "Lite";
+  const preference = localStorage.getItem("graphicsTier");
+  let autoQuality = !preference;
+  let quality: Tier =
+    preference === "High" || preference === "Eco" || preference === "Lite"
+      ? preference
+      : isMobile
+        ? "Eco"
+        : "High";
+  let low = quality !== "High";
+  function setTier(next: Tier) {
+    quality = next;
+    low = next !== "High";
+    ecoRatio = 1;
+    resize();
+  }
   renderer.shadowMap.type = T.PCFShadowMap;
   let ecoRatio = 1;
   function resize() {
     renderer.shadowMap.enabled = !low;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? ecoRatio : 1.5));
+    renderer.setPixelRatio(
+      Math.min(
+        devicePixelRatio,
+        quality === "Lite" ? 0.6 : low ? ecoRatio : 1.5,
+      ),
+    );
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 72 : 59;
@@ -153,7 +173,7 @@ async function boot() {
   }
   resize();
   addEventListener("resize", resize);
-  const map = new MapView(paths, boundary),
+  const map = new MapView(paths.concat(footways), boundary),
     world = new World(scene, new Set(keys)),
     sky = environment(scene);
   registerFacilities(campuses, map);
@@ -1631,7 +1651,7 @@ async function boot() {
     traffic.forEach((t) => (t.car.userData = {}));
     resume();
     refresh();
-    world.update(player, low);
+    world.update(player, low, quality === "Lite");
   }
   function reset() {
     let { p, link } = map.near(player);
@@ -1779,7 +1799,7 @@ async function boot() {
   }
   function gridMenu() {
     panel("Explore Kathmandu", explorePanel, []);
-    showGrid(map, player, visitDistrict, city, resume);
+    showGrid(map, player, visitDistrict, city, resume, ride);
   }
   function city() {
     panel(
@@ -1864,6 +1884,7 @@ async function boot() {
         undefined,
         waypoint !== roam,
         hike?.points.slice(hike.index),
+        !ride,
       );
     map.center.set(2500, 0, 1500);
     map.span = 26000;
@@ -2054,7 +2075,7 @@ async function boot() {
         return;
       }
       select(job);
-      waypoint = map.near(pt).p;
+      waypoint = map.near(pt, false, false, !ride).p;
       if (!contains(boundary, waypoint.x, waypoint.z))
         waypoint = map.near(pt, true).p;
       refresh();
@@ -2125,9 +2146,11 @@ async function boot() {
         [
           "Graphics: " + quality,
           () => {
-            low = !low;
-            quality = low ? "Eco" : "High";
-            resize();
+            autoQuality = false;
+            setTier(
+              quality === "High" ? "Eco" : quality === "Eco" ? "Lite" : "High",
+            );
+            localStorage.setItem("graphicsTier", quality);
             pause();
           },
         ],
@@ -2789,7 +2812,7 @@ async function boot() {
       );
       camera.lookAt(x, base + h * (view?.target ?? 0.36), z);
     }
-    sky(player, heading, period, ride);
+    sky(player, heading, period, ride, quality === "Lite");
     renderer.render(scene, camera);
     $("speech").hidden = true;
     if (speaker && chatUntil > clock && speaker.g.visible) {
@@ -2905,10 +2928,11 @@ async function boot() {
         ride ? undefined : motor.position,
         waypoint !== roam,
         hike?.points.slice(hike.index),
+        !ride,
       );
     }
     if (clock > locationTime) {
-      const line = map.routes.line;
+      const line = waypoint === roam || hike ? [] : map.routes.line;
       let turnText = "";
       for (let i = 1; i < line.length; i++) {
         const prev = line[i - 2] ?? player,
@@ -2927,6 +2951,8 @@ async function boot() {
           break;
         }
       }
+      if (ride && waypoint && waypoint !== roam && !line.length && !hike)
+        turnText = "No road route · F to walk";
       $("cue").textContent = dist > 15 ? turnText : "";
 
       locationTime = clock + 0.6;
@@ -2966,7 +2992,13 @@ async function boot() {
       }
       return;
     }
-    if (low && frames > 60 && frames < 210 && ecoRatio === 1) {
+    if (
+      autoQuality &&
+      quality === "Eco" &&
+      frames > 60 &&
+      frames < 210 &&
+      ecoRatio === 1
+    ) {
       if (dt > 0.043) slow++;
       if (slow > 56) {
         ecoRatio = 0.78;
@@ -2974,16 +3006,14 @@ async function boot() {
         slow = 0;
       }
     }
-    if (!low && frames > 30 && frames < 200) {
+    if (autoQuality && !low && frames > 30 && frames < 200) {
       if (dt > 0.04) slow++;
       if (slow > 60) {
         slow = 0;
-        low = true;
-        quality = "Eco";
-        resize();
+        setTier("Eco");
       }
     }
-    world.update(player, low);
+    world.update(player, low, quality === "Lite");
     world.tick();
     const loading = [...world.want].some(
       ([k, near]) => near && !world.loaded.get(k)?.full,
@@ -3065,13 +3095,16 @@ async function boot() {
   }
   if (import.meta.env.DEV)
     Object.assign(window, {
+      gameMap: map,
       advance: (n: number) => {
         for (let i = 0; i < n && !paused; i++) tick(1 / 60);
         render();
       },
       inspectGame: () => ({
+        quality,
         district: districtAt(player.x, player.z)?.id,
         ready: !bootArea,
+        routeNodes: map.routes.line.length,
         pending: world.pending.size,
         loadedKeys: [...world.loaded.keys()],
         renderFrame: renderer.info.render.frame,

@@ -1113,6 +1113,16 @@ export function environment(scene: T.Scene) {
       "#include <specularmap_fragment>\n specularStrength*=1.-.96*turfWeight;",
     );
   };
+  // Lite uses every second vertex of the same height field. A 20 m sample
+  // remains finer than the 40 m source grid. The 60 m recenter step stays exact.
+  const dense = field.geometry.index!;
+  const stepIndices: number[] = [];
+  for (let row = 0; row < 120; row += 2)
+    for (let col = 0; col < 120; col += 2) {
+      const i = row * 121 + col;
+      stepIndices.push(i, i + 242, i + 2, i + 242, i + 244, i + 2);
+    }
+  const sparse = new T.Uint16BufferAttribute(stepIndices, 1);
   field.rotation.x = -pi / 2;
   field.receiveShadow = true;
   scene.add(field);
@@ -1133,7 +1143,17 @@ export function environment(scene: T.Scene) {
     return l;
   });
 
-  return (p: V, heading: number, mode: number, mounted: boolean) => {
+  return (
+    p: V,
+    heading: number,
+    mode: number,
+    mounted: boolean,
+    lite = false,
+  ) => {
+    if (field.geometry.index !== (lite ? sparse : dense)) {
+      field.geometry.setIndex(lite ? sparse : dense);
+      field.userData.ready = false;
+    }
     if (active !== mode) {
       glow.opacity = [0.32, 0.03, 1][mode];
       storefront.emissiveIntensity = mode === 2 ? 3.3 : 1;
@@ -1214,6 +1234,24 @@ export function environment(scene: T.Scene) {
 }
 export class World {
   private district = -1;
+  private blocks = new Map<number, Set<Block>>();
+  // Insert into every touched bucket, including footprints across cell seams.
+  private indexBlocks(blocks: Block[], add: boolean) {
+    for (const b of blocks) {
+      for (let x = Math.floor(b.x / 32); x <= Math.floor(b.X / 32); x++)
+        for (let z = Math.floor(b.z / 32); z <= Math.floor(b.Z / 32); z++) {
+          const key = x * 4096 + z;
+          if (add) {
+            if (!this.blocks.has(key)) this.blocks.set(key, new Set());
+            this.blocks.get(key)!.add(b);
+          } else {
+            const bucket = this.blocks.get(key);
+            bucket?.delete(b);
+            if (!bucket?.size) this.blocks.delete(key);
+          }
+        }
+    }
+  }
   loaded = new Map<string, ReturnType<typeof tile>>();
   pending = new Set<string>();
   want = new Map<string, boolean>();
@@ -1222,7 +1260,7 @@ export class World {
     public scene: T.Scene,
     public keys: Set<string>,
   ) {}
-  update(p: V, low: boolean) {
+  update(p: V, low: boolean, lite = false) {
     const d = districtAt(p.x, p.z);
     if (this.district !== (d?.index ?? -1)) {
       this.district = d?.index ?? -1;
@@ -1240,16 +1278,16 @@ export class World {
         for (let j = -radius; j <= radius; j++) {
           let k = a + i + "_" + (b + j);
           if (next.has(k) || (!this.keys.has(k) && !coverage.has(k))) continue;
-          const near = radius <= 1;
-          // Tiles completely obscured by the distance haze need no geometry.
-          if (
-            !near &&
-            Math.hypot(
-              Math.max(0, Math.abs((a + i + 0.5) * 240 - p.x) - 120),
-              Math.max(0, Math.abs((b + j + 0.5) * 240 - p.z) - 120),
-            ) > 335
-          )
-            continue;
+          const distance = Math.hypot(
+            Math.max(0, Math.abs((a + i + 0.5) * 240 - p.x) - 120),
+            Math.max(0, Math.abs((b + j + 0.5) * 240 - p.z) - 120),
+          );
+          // Retain full facades where they can be inspected. A hysteresis
+          // band prevents constant rebuilding near the transition.
+          const near =
+            radius <= 1 &&
+            (!lite || distance < (this.loaded.get(k)?.full ? 126 : 94));
+          if (!near && distance > (lite ? 235 : 335)) continue;
           next.set(k, near);
           if (this.loaded.get(k)?.full === near || this.pending.has(k))
             continue;
@@ -1286,6 +1324,7 @@ export class World {
   remove(k: string) {
     const old = this.loaded.get(k);
     if (old) {
+      this.indexBlocks(old.blocks, false);
       this.scene.remove(old.mesh);
       old.mesh.traverse((m) => {
         if (m instanceof T.Mesh) {
@@ -1308,6 +1347,7 @@ export class World {
       this.remove(k);
       let item = tile(k, d, this.want.get(k)!);
       this.loaded.set(k, item);
+      this.indexBlocks(item.blocks, true);
       this.scene.add(item.mesh);
       break;
     }
@@ -1368,17 +1408,13 @@ export class World {
       return true;
     if (Math.hypot(x - 2551.44, z + 1758.98) < 8.1) return true;
 
-    for (let { blocks, full } of this.loaded.values())
-      if (full)
-        for (let b of blocks)
-          if (
-            x >= b.x &&
-            x <= b.X &&
-            z >= b.z &&
-            z <= b.Z &&
-            contains(b.a, x, z)
-          )
-            return true;
+    const bucket = this.blocks.get(
+      Math.floor(x / 32) * 4096 + Math.floor(z / 32),
+    );
+    if (bucket)
+      for (const b of bucket)
+        if (x >= b.x && x <= b.X && z >= b.z && z <= b.Z && contains(b.a, x, z))
+          return true;
     return false;
   }
 }

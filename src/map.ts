@@ -60,7 +60,7 @@ export class MapView {
       for (let i = 2; i < a.length; i += 2) {
         let [x, z, X, Z] = a.slice(i - 2, i + 2).map((t) => t / 2);
         c.lineTo(X, Z);
-        if (w >= 3 && w < 22 && Math.hypot(X - x, Z - z) > 0.4)
+        if (w >= 2 && w < 22 && Math.hypot(X - x, Z - z) > 0.4)
           this.links.push({
             x,
             z,
@@ -93,7 +93,7 @@ export class MapView {
     }
     this.main = this.links.filter((l) => l.w >= 7);
   }
-  near(p: V, ring = false, major = false) {
+  near(p: V, ring = false, major = false, walking = false) {
     let best = Infinity,
       t = 0,
       link = this.links[0];
@@ -104,7 +104,8 @@ export class MapView {
           let cell = this.cells.get(
             (Math.floor(p.x / 200) + x) * 1024 + Math.floor(p.z / 200) + z,
           );
-          if (cell) nearby.push(...cell);
+          if (cell)
+            for (const l of cell) if (walking || l.w > 2) nearby.push(l);
         }
     }
     const candidates = major ? nearby.filter((l) => l.w >= 7) : nearby;
@@ -115,6 +116,7 @@ export class MapView {
         : major
           ? this.main
           : this.links) {
+      if (!walking && l.w === 2) continue;
       let dx = l.X - l.x,
         dz = l.Z - l.z,
         u = Math.max(
@@ -146,6 +148,7 @@ export class MapView {
     bike?: V,
     guided = true,
     trail?: V[],
+    walking = false,
   ) {
     const n = big ? 880 : 440;
     if (el.width !== n) el.width = el.height = n;
@@ -176,8 +179,15 @@ export class MapView {
           const cell = this.cells.get(i * 1024 + j);
           if (!cell) continue;
           for (const l of cell) {
+            if (!walking && l.w === 2) continue;
             c.strokeStyle =
-              l.w === 16 ? "#ece5d7" : l.w >= 7 ? "#b5a58d" : "#786e65";
+              l.w === 2
+                ? "#61a08f"
+                : l.w === 16
+                  ? "#ece5d7"
+                  : l.w >= 7
+                    ? "#b5a58d"
+                    : "#786e65";
             c.lineWidth = Math.max(2.2, l.w * s);
             c.beginPath();
             c.moveTo(l.x * s, l.z * s);
@@ -228,7 +238,14 @@ export class MapView {
     }
     const path =
       trail ??
-      (guided ? this.routes.route(p, target, (t) => this.near(t)) : []);
+      (guided
+        ? this.routes.route(
+            p,
+            target,
+            (t) => this.near(t, false, false, walking),
+            walking,
+          )
+        : []);
     c.beginPath();
     c.moveTo(p.x * s, p.z * s);
     for (let node of path) c.lineTo(node.x * s, node.z * s);

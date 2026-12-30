@@ -4,11 +4,13 @@ type Node = {
   x: number;
   z: number;
   edges: Map<Node, number>;
+  paths?: Map<Node, number>;
   next?: Node;
   distance: number;
 };
 export class Routes {
   nodes = new Map<number, Node>();
+  walking = false;
   goal?: Link;
   end?: V;
   start?: V;
@@ -20,9 +22,14 @@ export class Routes {
     return this.nodes.get(id)!;
   }
   constructor(paths: Link[]) {
-    for (const { x, z, X, Z, len } of paths) {
+    for (const { x, z, X, Z, len, w } of paths) {
       const a = this.node(x, z),
         b = this.node(X, Z);
+      if (w === 2) {
+        (a.paths ??= new Map()).set(b, len);
+        (b.paths ??= new Map()).set(a, len);
+        continue;
+      }
       a.edges.set(b, len);
       b.edges.set(a, len);
     }
@@ -63,11 +70,17 @@ export class Routes {
         }
         heap[i] = last;
       }
-      if (cost === n.distance)
-        for (const [neighbor, w] of n.edges) push(neighbor, cost + w, n);
+      if (cost !== n.distance) continue;
+      for (const [neighbor, w] of n.edges) push(neighbor, cost + w, n);
+      if (this.walking && n.paths)
+        for (const [neighbor, w] of n.paths) push(neighbor, cost + w, n);
     }
   }
-  route(p: V, to: V, near: (p: V) => { p: V; link: Link }) {
+  route(p: V, to: V, near: (p: V) => { p: V; link: Link }, walking = false) {
+    if (walking !== this.walking) {
+      this.end = undefined;
+      this.walking = walking;
+    }
     if (this.end?.equals(to) && this.start && this.start.distanceTo(p) < 6)
       return this.line;
     this.start = p.clone();

@@ -34,6 +34,7 @@ export function explore(
   go: (d: District, mode: "walk" | "ride" | "route") => void,
   back: () => void,
   close: () => void,
+  riding: boolean,
 ) {
   const $ = (id: string) => document.getElementById(id)!;
   const cv = $("gridCanvas") as HTMLCanvasElement,
@@ -140,9 +141,18 @@ export function explore(
     $("gridInfo").textContent =
       (Math.hypot(d.x - player.x, d.z - player.z) / 1000).toFixed(1) +
       " km away · " +
-      (d.width === 16 ? "Ring Road" : d.width ? "Road access" : "Open ground");
+      (d.width === 16
+        ? "Ring Road"
+        : d.connected
+          ? "Road access"
+          : d.width
+            ? "Isolated road"
+            : "Open ground");
     $("gridRide").textContent = d.width ? "Drive here" : "Off-road start";
-    $("gridRoute").hidden = !d.width;
+    $("gridRoute").hidden = !d.width || (riding && !d.connected);
+    $("gridRoute").textContent = riding ? "Set route" : "Walking route";
+    if (riding && d.width && !d.connected)
+      $("gridInfo").textContent += " · Get off for walking directions";
   }
   function pick(d: District) {
     input.value = "";

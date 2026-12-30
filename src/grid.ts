@@ -2,12 +2,13 @@ import data from "./grid.json";
 
 export const { xs, zs } = data;
 export const districts = data.tiles.map((row, index) => {
-  const [x, z, angle, width, names] = row as [
+  const [x, z, angle, width, names, connected] = row as [
     number,
     number,
     number,
     number,
     string,
+    boolean,
   ];
   const r = index >> 5,
     c = index % 32;
@@ -17,6 +18,7 @@ export const districts = data.tiles.map((row, index) => {
     z,
     angle,
     width,
+    connected,
     names,
     id,
     index,
