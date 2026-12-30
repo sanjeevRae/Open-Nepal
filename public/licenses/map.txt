@@ -36,3 +36,8 @@ src/patan.json derives street-facing edges and scenic prop placements from
 the Geofabrik Nepal extract and packed buildings. The shops, utility poles
 and flowering trees are illustrative and do not represent surveyed businesses
 or the exact locations of street furniture.
+
+src/grid.json contains 1,024 travel starts in the same local projection.
+Starts were selected from packed OSM roads and open ground with footprint and
+water clearance checks. Grid boundaries and neighbourhood labels come from
+the supplied tile inventory. Road width classes are approximate.

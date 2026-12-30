@@ -1084,3 +1084,197 @@ body:has(#panel.portrait) #hud {
     grid-row: 1/13;
   }
 }
+#tileLabel {
+  position: absolute;
+  left: 50%;
+  bottom: 3%;
+  transform: translateX(-50%);
+  background: #101c2cef;
+  color: #b7f0ff;
+  letter-spacing: 1px;
+  font-weight: 800;
+  padding: 3px 9px;
+  font-size: 13px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+#tileLabel:empty {
+  display: none;
+}
+#openGrid {
+  margin: 0 0 10px;
+}
+dialog:has(#gridLayout) {
+  width: min(96vw, 1060px);
+  padding: clamp(12px, 2vw, 24px);
+  background: #101b29;
+}
+#gridLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+#gridCanvas {
+  display: block;
+  width: 100%;
+  max-height: calc(89dvh - 150px);
+  aspect-ratio: 1120/1250;
+  height: auto;
+  max-width: calc((89dvh - 150px) * 0.896);
+  margin: auto;
+  cursor: crosshair;
+  border-radius: 10px;
+}
+.gridLegend,
+.gridButtons {
+  display: flex;
+  gap: 8px;
+}
+.gridLegend {
+  margin-top: 8px;
+  justify-content: space-evenly;
+  color: #b6c5d1;
+  font-size: 14px;
+}
+.gridLegend span:first-child {
+  color: #47dcff;
+}
+.gridLegend span:nth-child(2) {
+  color: var(--gold);
+}
+.gridHead {
+  font-size: 13px;
+  color: #91ddec;
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  margin-bottom: 16px;
+}
+#gridQuery {
+  width: 100%;
+  background: #08111d;
+  color: white;
+  border: 1px solid #577281;
+  border-radius: 9px;
+  padding: 11px;
+  margin-top: 8px;
+  font: inherit;
+  user-select: text;
+}
+#gridHits {
+  max-height: 122px;
+  overflow-y: auto;
+}
+#gridCard {
+  background: #1c3043;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px 0 5px;
+  overflow-wrap: anywhere;
+}
+#gridCode {
+  display: inline-block;
+  background: #ffc74b;
+  color: #132133;
+  padding: 4px 9px;
+  border-radius: 5px;
+  margin-right: 10px;
+}
+#gridPlace {
+  font-size: 21px;
+}
+#gridInfo {
+  color: #9ed8ea;
+}
+.gridSide p {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.gridSide button,
+.gridSide button:first-of-type {
+  background: #25394b;
+  color: white;
+  font-size: 15px;
+  padding: 11px 6px;
+}
+#gridRide,
+#gridWalk {
+  background: var(--gold);
+  color: #14202b;
+  font-weight: 800;
+}
+#gridWalk {
+  background: #b1e4ef;
+}
+#gridHits button {
+  justify-content: flex-start;
+  padding: 7px 10px;
+  text-align: left;
+}
+.gridSide button:hover {
+  filter: brightness(1.14);
+}
+.gridSide button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 720px), (max-height: 530px) {
+  #gridLayout {
+    gap: 12px;
+  }
+  #gridCanvas {
+    max-height: none;
+    max-width: none;
+  }
+  .gridHead {
+    display: none;
+  }
+  .gridLegend {
+    font-size: 12px;
+  }
+}
+@media (max-width: 670px) {
+  #gridLayout {
+    grid-template-columns: 1fr;
+  }
+  .gridView {
+    grid-row: 2;
+  }
+  #gridCard {
+    margin-top: 10px;
+    padding: 12px;
+  }
+  .gridSide p {
+    margin: 5px 0;
+  }
+}
+#place {
+  max-width: min(28vw, 220px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 670px) {
+  dialog:has(#gridLayout) h2 {
+    font-size: 25px;
+    margin-bottom: 10px;
+  }
+  #gridCanvas {
+    max-width: min(100%, 33dvh);
+  }
+  #gridLayout {
+    gap: 8px;
+  }
+  .gridSide button,
+  .gridSide button:first-of-type {
+    padding: 9px 4px;
+    margin-top: 7px;
+  }
+  .gridSide p {
+    font-size: 13px;
+  }
+  #gridQuery {
+    margin-top: 4px;
+    padding: 8px;
+  }
+}

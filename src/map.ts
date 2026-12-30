@@ -1,3 +1,4 @@
+import { xs, zs } from "./grid";
 import { facilities, medical } from "./campus";
 import { destinations } from "./heritage";
 import { Routes } from "./route";
@@ -184,6 +185,26 @@ export class MapView {
             c.stroke();
           }
         }
+    }
+    if (!big || this.span <= 2000) {
+      // Keep the grid georeferenced as the radar rotates and crosses cell edges.
+      c.save();
+      c.strokeStyle = "#a9edf780";
+      c.lineWidth = 2;
+      c.setLineDash([8, 9]);
+      c.beginPath();
+      for (const x of xs)
+        if (Math.abs(x - origin.x) * s < n) {
+          c.moveTo(x * s, zs[0] * s);
+          c.lineTo(x * s, zs[32] * s);
+        }
+      for (const z of zs)
+        if (Math.abs(z - origin.z) * s < n) {
+          c.moveTo(xs[0] * s, z * s);
+          c.lineTo(xs[32] * s, z * s);
+        }
+      c.stroke();
+      c.restore();
     }
     if (big && this.span < 7000) {
       for (const [kind, , x, z, poly] of facilities) {

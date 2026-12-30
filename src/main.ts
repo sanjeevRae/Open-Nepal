@@ -1,3 +1,5 @@
+import { explore as showGrid, explorePanel } from "./explore";
+import { districtAt, type District } from "./grid";
 import { lanes as patanStops } from "./patan";
 import { registerSurvey } from "./survey";
 import { registerFacilities, facilities } from "./campus";
@@ -1749,10 +1751,40 @@ async function boot() {
       ],
     );
   }
+  function visitDistrict(d: District, mode: "walk" | "ride" | "route") {
+    select(0);
+    const dest = new V(d.x, 0, d.z);
+    if (mode === "route") {
+      waypoint = dest;
+      refresh();
+      resume();
+      msg("Route to " + d.id + " · " + d.name);
+      return;
+    }
+    waypoint = roam;
+    cam = 0;
+    // Keep a previously parked vehicle from occupying the requested spawn.
+    const parked = inCar() ? bikeRoot : sedan;
+    if (groundDistance(parked.position, dest) < 6) {
+      parked.position.set(
+        d.x - 5 * Math.sin(d.angle),
+        0,
+        d.z + 5 * Math.cos(d.angle),
+      );
+      parked.position.y = pavement(parked.position);
+      parked.rotation.y = -d.angle;
+    }
+    warp(dest, d.angle, mode === "walk");
+    msg(d.id + " · " + d.name + (d.width ? "" : " · Open ground"));
+  }
+  function gridMenu() {
+    panel("Explore Kathmandu", explorePanel, []);
+    showGrid(map, player, visitDistrict, city, resume);
+  }
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p>Tap a gold diamond to visit a landmark or a road to set a destination. Starting a route ends your job. The dashed border marks the playable area.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p><button id="openGrid">Explore 1,024 tiles · G</button>Tap a gold diamond to visit a landmark or a road to set a destination. Starting a route ends your job. The dashed border marks the playable area.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -1768,6 +1800,7 @@ async function boot() {
     );
     const directory = document.createElement("div");
     directory.id = "directory";
+    $("openGrid").onclick = gridMenu;
     const search = document.createElement("input");
     search.placeholder =
       "Search " + streets.length.toLocaleString("en-US") + " streets";
@@ -2032,7 +2065,7 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
         ["Meet locals", directory],
@@ -2118,6 +2151,7 @@ async function boot() {
     if (k === "p") directory();
     if (k === " " && !ride) foot.jump();
     if (k == "n") greet();
+    if (k == "g") gridMenu();
     if (k == "tab") city();
     if (k == "f") dismount();
     if (k == "e") interact();
@@ -2860,6 +2894,7 @@ async function boot() {
       lastDial = v;
     }
     if (clock >= nextMap || locationTime < 0) {
+      $("tileLabel").textContent = districtAt(player.x, player.z)?.id ?? "";
       nextMap = clock + (low ? 0.1 : 0.05);
       map.draw(
         canvas("mini"),
@@ -2898,12 +2933,18 @@ async function boot() {
       let { p } = map.near(player, true);
       $("roadName").textContent =
         p.distanceTo(player) < 28 ? "Ring Road" : "Kathmandu Valley";
-      $("place").textContent = places.reduce((a, b) =>
+      const nearest = places.reduce((a, b) =>
         Math.hypot(player.x - a[1], player.z - a[2]) <
         Math.hypot(player.x - b[1], player.z - b[2])
           ? a
           : b,
-      )[0];
+      );
+      const district = districtAt(player.x, player.z);
+      $("place").textContent =
+        district &&
+        Math.hypot(player.x - nearest[1], player.z - nearest[2]) > 95
+          ? district.name
+          : nearest[0];
     }
   }
   refresh();
@@ -2945,7 +2986,7 @@ async function boot() {
     world.update(player, low);
     world.tick();
     const loading = [...world.want].some(
-      ([k, near]) => near && !world.loaded.has(k),
+      ([k, near]) => near && !world.loaded.get(k)?.full,
     );
     if (
       (frames === 0 || bootArea) &&
@@ -3029,7 +3070,12 @@ async function boot() {
         render();
       },
       inspectGame: () => ({
+        district: districtAt(player.x, player.z)?.id,
         ready: !bootArea,
+        pending: world.pending.size,
+        loadedKeys: [...world.loaded.keys()],
+        renderFrame: renderer.info.render.frame,
+        resolution: [renderer.domElement.width, renderer.domElement.height],
         blocked: world.blocked(player.x, player.z),
         ride,
         energy: foot.energy,

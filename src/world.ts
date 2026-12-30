@@ -1,3 +1,4 @@
+import { coverage, districtAt, districtKeys } from "./grid";
 import { inPark } from "./buddhaPark";
 import {
   patanTiles,
@@ -297,7 +298,7 @@ function tile(
         col,
       );
     if (wi < 0) {
-      strip(0, w, -0.025, "#528995", top, -3, len + 3);
+      strip(0, w, -0.025, "#528995", reflection, -3, len + 3);
       continue;
     }
     const paving = surface ? ground(surface) : w < 5 ? lanes : asphalt;
@@ -842,6 +843,31 @@ function tile(
         );
       }
     }
+  // Sparse cells still need a landscape. Keep growth away from seams, travel
+  // starts and the edges of river corridors, including in unbundled cells.
+  if (
+    coverage.has(k) &&
+    houses.length < 8 &&
+    !rivers.length &&
+    !parks.some((p) => p[0] === 1)
+  ) {
+    const rng = random(67289 + ii * 951 + jj);
+    for (let i = 0; i < 54; i++) {
+      const x = ii * 240 + 26 + rng() * 188,
+        z = jj * 240 + 26 + rng() * 188;
+      const d = districtAt(x, z);
+      if (
+        !d ||
+        Math.hypot(d.x - x, d.z - z) < 20 ||
+        avoidTree(x, z) ||
+        blocks.some(
+          (b) => x > b.x - 3 && x < b.X + 3 && z > b.z - 3 && z < b.Z + 3,
+        )
+      )
+        continue;
+      canopy(props, x, z, rng);
+    }
+  }
   // Keep the forest outside temple courts, roads and mapped buildings.
   if (Math.hypot(ii * 240 + 120 + 2919, jj * 240 + 120 + 1654) < 460) {
     const seed = random(ii * 357 + jj);
@@ -1057,6 +1083,36 @@ export function environment(scene: T.Scene) {
       shininess: 14,
     }),
   );
+  // Use world-anchored samples so terrain texture does not slide on recenter.
+  const biome = new T.BufferAttribute(
+    new Float32Array(field.geometry.attributes.position.count),
+    1,
+  );
+  field.geometry.setAttribute("meadow", biome);
+  field.material.onBeforeCompile = (shader) => {
+    shader.uniforms.turf = { value: grass.map };
+    shader.vertexShader =
+      "attribute float meadow; varying float turfWeight;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n turfWeight=meadow;",
+      );
+    shader.fragmentShader =
+      "uniform sampler2D turf; varying float turfWeight;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+      #include <map_fragment>
+      vec3 blades=texture2D(turf,vMapUv*2.).rgb*vec3(.86,1.12,.75);
+      float clumps=texture2D(turf,vMapUv*.1).g;
+      diffuseColor.rgb=mix(diffuseColor.rgb,blades*(.83+clumps*.85),turfWeight);
+    `,
+      );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <specularmap_fragment>",
+      "#include <specularmap_fragment>\n specularStrength*=1.-.96*turfWeight;",
+    );
+  };
   field.rotation.x = -pi / 2;
   field.receiveShadow = true;
   scene.add(field);
@@ -1129,8 +1185,22 @@ export function environment(scene: T.Scene) {
       field.userData.ready = true;
       field.position.set(x, -0.17, z);
       const a = field.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++)
-        a.setZ(i, terrain(x + a.getX(i), z - a.getY(i)));
+      for (let i = 0; i < a.count; i++) {
+        const px = x + a.getX(i),
+          pz = z - a.getY(i);
+        const y = terrain(px, pz);
+        a.setZ(i, y);
+        const outer = T.MathUtils.smoothstep(
+          Math.max(Math.abs(px), Math.abs(pz)),
+          3700,
+          5500,
+        );
+        const hill = 1 - T.MathUtils.smoothstep(radius(px, pz), 205, 315);
+        const noise = 0.13 * Math.sin(px * 0.044) + 0.11 * Math.sin(pz * 0.023);
+        biome.setX(i, Math.min(1, Math.max(outer, hill) * (1.23 + noise)));
+      }
+      biome.needsUpdate = true;
+      field.geometry.computeVertexNormals();
       a.needsUpdate = true;
       field.geometry.computeBoundingSphere();
     }
@@ -1143,6 +1213,7 @@ export function environment(scene: T.Scene) {
   };
 }
 export class World {
+  private district = -1;
   loaded = new Map<string, ReturnType<typeof tile>>();
   pending = new Set<string>();
   want = new Map<string, boolean>();
@@ -1152,6 +1223,15 @@ export class World {
     public keys: Set<string>,
   ) {}
   update(p: V, low: boolean) {
+    const d = districtAt(p.x, p.z);
+    if (this.district !== (d?.index ?? -1)) {
+      this.district = d?.index ?? -1;
+      // Warm shared bundles once per district. Detailed geometry follows the player.
+      if (d)
+        for (const k of districtKeys(d))
+          if (this.keys.has(k) && !this.cache.has(k))
+            void chunk(k).catch(() => {});
+    }
     let next = new Map<string, boolean>(),
       a = Math.floor(p.x / 240),
       b = Math.floor(p.z / 240);
@@ -1159,7 +1239,7 @@ export class World {
       for (let i = -radius; i <= radius; i++)
         for (let j = -radius; j <= radius; j++) {
           let k = a + i + "_" + (b + j);
-          if (!this.keys.has(k) || next.has(k)) continue;
+          if (next.has(k) || (!this.keys.has(k) && !coverage.has(k))) continue;
           const near = radius <= 1;
           // Tiles completely obscured by the distance haze need no geometry.
           if (
@@ -1174,11 +1254,27 @@ export class World {
           if (this.loaded.get(k)?.full === near || this.pending.has(k))
             continue;
           this.pending.add(k);
-          (this.cache.has(k) ? Promise.resolve(this.cache.get(k)!) : chunk(k))
+          const empty: TileData = [[], [], [], [], []];
+          (this.cache.has(k)
+            ? Promise.resolve(this.cache.get(k)!)
+            : this.keys.has(k)
+              ? chunk(k)
+              : Promise.resolve(empty)
+          )
             .then((d) => {
+              if (!this.want.has(k) || !d) {
+                this.pending.delete(k);
+                return;
+              }
+              this.cache.delete(k);
               this.cache.set(k, d);
-              if (this.cache.size > 54)
-                this.cache.delete(this.cache.keys().next().value!);
+              if (this.cache.size > 54) {
+                for (const old of this.cache.keys())
+                  if (!this.pending.has(old)) {
+                    this.cache.delete(old);
+                    break;
+                  }
+              }
             })
             .catch(() => {
               this.pending.delete(k);
