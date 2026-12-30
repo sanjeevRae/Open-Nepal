@@ -1,6 +1,6 @@
 Map database © OpenStreetMap contributors
 https://www.openstreetmap.org/copyright
-The adapted database (map/*.bin and src/sites.json in the source repository) is available under the Open Database License v1.0:
+The adapted database (map/*.bin and src/{sites,commons}.json in the source repository) is available under the Open Database License v1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
 Input: Nepal extract distributed by Geofabrik https://download.geofabrik.de/asia/nepal.html
 SHA256 59c7ffd2fdc8438ef9c1c0cfe5f129e7e0094248bc8946fab86aa4e4a3ce3af6
@@ -14,8 +14,20 @@ Terrain data sources include SRTM (NASA/USGS). See https://github.com/tilezen/jo
 Elevation is filtered and vertically compressed for gameplay.
 
 Asphalt 02, Poly Haven, CC0 https://polyhaven.com/a/asphalt_02
-1k diffuse, OpenGL normal and roughness maps. Other surface maps are procedural or original generated artwork.
+1k diffuse, OpenGL normal and roughness maps.
 No Street View, Google Maps, Google Earth or third-party game imagery is included in this database.
 
 Core city heritage sites, streets and matched building attributes use adapted OpenStreetMap data distributed by osmnepaldata (Kathmandu and Lalitpur GeoJSON archives dated September 2023). Geometry simplified, clipped and projected. Heights, facades and game set pieces are illustrative.
 Source, format and pipeline https://github.com/sanjeevRae/Open-Nepal
+
+Additional Poly Haven CC0 surfaces https://polyhaven.com/license
+Each pair under surfaces/ includes a 1K diffuse and OpenGL normal texture transcoded to WebP.
+red_brick_pavers by Amal Kumar https://polyhaven.com/a/red_brick_pavers
+red_bricks_04 by Rob Tuytel https://polyhaven.com/a/red_bricks_04
+concrete_pavement by Charlotte Baglioni https://polyhaven.com/a/concrete_pavement
+grass_ground by Charlotte Baglioni https://polyhaven.com/a/grass_ground
+gravel by Dimitrios Savva https://polyhaven.com/a/gravel
+
+detail.bin contains OSM-derived road and building attributes, plaza polygons,
+crossings, traffic signals and temple footprint measurements. The coordinates
+and shape of Kasthamandap in src/sites.json use the newer Nepal extract.
