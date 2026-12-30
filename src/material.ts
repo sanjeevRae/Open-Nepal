@@ -117,3 +117,22 @@ facades.onBeforeCompile = (shader) => {
 `,
     );
 };
+
+// The street mesh uses world-space UVs at eight metres per repeat.
+export function scanned(name: string, x: number, y = x, tint = 0xffffff) {
+  const map = texture("surfaces/" + name + "_Diffuse", x, y);
+  const normalMap = texture("surfaces/" + name + "_nor_gl", x, y);
+  normalMap.colorSpace = T.NoColorSpace;
+  return new T.MeshPhongMaterial({
+    map,
+    normalMap,
+    normalScale: new T.Vector2(0.64, 0.64),
+    specular: 0x151312,
+    shininess: 11,
+    color: tint,
+    side: T.DoubleSide,
+  });
+}
+export const pavers = scanned("red_brick_pavers", 8 / 1.8);
+export const gravel = scanned("gravel", 3.4);
+export const pavement = scanned("concrete_pavement", 3.7);

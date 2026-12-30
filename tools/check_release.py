@@ -15,6 +15,26 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
         return json.loads(gzip.decompress(release.read(name)))
 
     keys, paths, border = load("map/index.bin")
+    detail, temples = load("map/detail.bin")
+    assert detail and set(detail).issubset(keys)
+    assert temples and all(w > 0 and d > 0 for angle, w, d in temples.values())
+    for kind in (
+        "grass_ground",
+        "red_brick_pavers",
+        "red_bricks_04",
+        "concrete_pavement",
+        "gravel",
+    ):
+        for layer in ("Diffuse", "nor_gl"):
+            assert release.read(f"surfaces/{kind}_{layer}.webp")[8:12] == b"WEBP"
+    print(
+        "Road segments with attributes",
+        sum(len(q[0]) for q in detail.values()),
+        "building records",
+        sum(len(q[1]) for q in detail.values()),
+        "site fits",
+        len(temples),
+    )
     streets = load("map/streets.bin")
     tags = load("map/tags.bin")
     assert streets and all(len(s) == 3 and s[0] for s in streets)
@@ -46,6 +66,7 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
                 "map/campuses.bin",
                 "map/tags.bin",
                 "map/streets.bin",
+                "map/detail.bin",
             )
             or not name.endswith(".bin")
         ):
@@ -59,6 +80,32 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
                 )
             seen.add(k)
             assert len(tile) == 5 and len(tile[1]) == len(tile[4])
+            if k in detail:
+                roads, buildings, plazas, nodes = detail[k]
+                for index, (
+                    width,
+                    surface,
+                    lanes,
+                    foot,
+                    bridge,
+                    direction,
+                ) in roads.items():
+                    assert 0 <= int(index) < len(tile[0])
+                    assert (
+                        0 <= width <= 280 and surface in range(5) and lanes in range(9)
+                    )
+                    assert foot in range(5) and bridge in (0, 1) and direction in (0, 1)
+                for index, (roof, use, wall, cap, overhang) in buildings.items():
+                    assert 0 <= int(index) < len(tile[1])
+                    assert roof in range(6) and use in range(5) and overhang in range(3)
+                for surface, *ring in plazas:
+                    assert (
+                        len(ring) >= 6 and len(ring) % 2 == 0 and surface in range(1, 5)
+                    )
+                for index, end, kind in nodes:
+                    assert (
+                        0 <= index < len(tile[0]) and end in (0, 1) and kind in (1, 2)
+                    )
             for index, tag in tags.get(k, {}).items():
                 assert 0 <= int(index) < len(tile[1]) and 0 < tag < 512
             for i in (0, 2):

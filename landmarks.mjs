@@ -35,6 +35,8 @@ try {
   for (const name of [
     "Boudhanath Stupa",
     "Nyatapola Temple",
+    "Dharahara",
+    "Shahid Gate",
     "Pashupatinath Temple",
     "Swayambhunath",
     "Krishna Mandir",
@@ -49,6 +51,19 @@ try {
     await page.waitForFunction(() => window.inspectGame().ready);
     await snap(name.split(" ")[0]);
     assert(!(await page.evaluate(() => window.inspectGame().blocked)));
+    if (name === "Nyatapola Temple") {
+      await page.locator("#radar").click();
+      const [maps, pano, earth] = await page
+        .locator("#compare a")
+        .evaluateAll((items) => items.map((a) => a.href));
+      const site =
+        (27.7 - 3167.8 / 110800).toFixed(6) +
+        "," +
+        (85.32 + 10784.1 / 98600).toFixed(6);
+      assert.ok(maps.endsWith(site) && earth.includes(site + ",0a,135d,"));
+      assert.notEqual(new URL(pano).searchParams.get("viewpoint"), site);
+      await page.keyboard.press("Escape");
+    }
     await page.keyboard.press("f");
     assert(!(await page.evaluate(() => window.inspectGame())).ride);
     await page.keyboard.down("w");

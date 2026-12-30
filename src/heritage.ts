@@ -1,3 +1,4 @@
+import { kasthamandap, krishna, dharahara } from "./squares";
 import { elevation as terrain } from "./relief";
 import { goldenTemple, civic } from "./monuments";
 import { triplePagoda } from "./nepali";
@@ -109,8 +110,8 @@ export const destinations = [
   {
     name: "Kasthamandap",
     local: "काष्ठमण्डप",
-    x: -1401.4,
-    z: -443.1,
+    x: -1402.2,
+    z: -435.9,
     approach: [-1378, -439],
     note: "Kathmandu takes its name from this timber pavilion. The square has long been a crossroads for traders.",
   },
@@ -219,30 +220,6 @@ function shikhara(g: G) {
   for (let i = 0; i < 9; i++)
     cyl(g, carved, 0, 12 + i * 0.99, 0, 3.33 - i * 0.282, 1.03, 0.89, 12);
   cyl(g, goldLeaf, 0, 21.95, 0, 0.87, 2.6, 0.05);
-}
-function tower(g: G) {
-  cyl(g, lime, 0, 32, 0, 6.6, 64, 0.71, 40);
-  for (let i = 0; i < 12; i++) {
-    const y = 2 + i * 5.25,
-      r = 6.6 - y * 0.03;
-    cyl(g, "#c1aca0", 0, y, 0, r + 0.16, 0.32, 1, 36);
-    for (let j = 0; j < 8; j++) {
-      const slot = group(g, 0, y, 0, (j * pi) / 4);
-      box(slot, "#e0cbaf", 0, 2.32, r - 0.03, 1.51, 2.9, 0.18);
-      box(slot, "#213345", 0, 2.32, r + 0.09, 1.16, 2.56, 0.09);
-      box(slot, "#d9c9b8", 0, 2.36, r + 0.15, 0.068, 2.51, 0.05);
-    }
-  }
-  for (let y of [61, 62, 63.5, 67])
-    cyl(g, lime, 0, y, 0, y < 65 ? 7 : 5.2, 0.37, 1, 36);
-  cyl(g, "#3c4954", 0, 65, 0, 4.88, 4, 1, 40);
-  for (let i = 0; i < 40; i++) {
-    const f = group(g, 0, 0, 0, (i * pi) / 20);
-    cyl(f, "white", 0, 64, 4.91, 0.14, 6);
-    cyl(f, wood, 0, 62.75, 6.89, 0.065, 1.6);
-  }
-  cyl(g, lime, 0, 68, 0, 5, 2.6, 0.69, 36);
-  cyl(g, goldLeaf, 0, 71.2, 0, 3.62, 4.6, 0.03, 32);
 }
 // Geometry and baked procedural textures adapted from photorealistic_3d_boudhanath_stupa.html.
 // Preserve the game's 40 m kora wall and its existing 45 m checkpoint circle.
@@ -569,8 +546,14 @@ export function heritage(scene: T.Scene) {
         models.set(s, bake(g));
         continue;
       } else if (s.name === "Dharahara") {
-        tower(g);
+        dharahara(g);
         size = 13.2;
+      } else if (s.name === "Kasthamandap") {
+        kasthamandap(g);
+        size = 21.6;
+      } else if (s.name === "Krishna Mandir" && s.w > 10) {
+        krishna(g);
+        size = 14;
       } else if (s.name === "Taleju Bell") {
         for (const i of [-1, 1]) box(g, wood, i * 3.2, 3, 0, 0.54, 6, 0.55);
         box(g, wood, 0, 6, 0, 8, 0.54, 0.54);

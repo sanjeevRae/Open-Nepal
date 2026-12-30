@@ -1,4 +1,6 @@
-import { guardian, statue } from "./sculpture";
+import { fit } from "./survey";
+import { nyatapola, shahidGate } from "./squares";
+import { statue } from "./sculpture";
 import * as T from "three";
 import { group, box, cyl, rod, ball, pi, V, bake, G } from "./art";
 import { stupa, tieredTemple as pagoda } from "./street";
@@ -12,7 +14,9 @@ export const sites: [string, number, number, number, string][] = [
   ["Swayambhunath", -2919.4, -1654.4, 13, "stupa"],
   ["Pashupatinath Temple", 2826.4, -1159.5, 11, "gold"],
   ["Nyatapola Temple", 10784.1, 3167.8, 14, "five"],
-  ["Kasthamandap", -1402.2, -435.9, 11, "hall"],
+  ["Kasthamandap", -1402.2, -435.9, 12, "hall"],
+  ["Shahid Gate", -495.6, 45.9, 13, "gate"],
+  ["Dharahara", -771.5, -60.1, 9, "tower"],
   ["Changu Narayan", 10638.6, -1811.2, 8, "double"],
   ["Krishna Mandir", 489.5, 2922.6, 7, "stone"],
   ["Taleju Bhawani", -1187.4, -543.2, 15, "triple"],
@@ -45,11 +49,12 @@ export function loadSites(points: Point[]) {
       !p[12] &&
       !p[13] &&
       l !== "street_lamp" &&
-      !["temple", "stupa", "shrine"].includes(b) &&
+      !["temple", "stupa", "shrine", "pagoda"].includes(b) &&
       m !== "stupa" &&
       h !== "monument"
     )
       continue;
+    if (Math.hypot(x + 495.6, z - 45.9) < 1) continue;
     if (
       (!p[12] &&
         sites.some(([, a, d, r]) => Math.hypot(a - x, d - z) < r + 2)) ||
@@ -150,38 +155,32 @@ function build(g: G, type: string, r: number) {
     stupa(group(g, 0, 6.84, 0), 8).scale.set(2.18, 1.54, 2.18);
   } else if (type === "stupa") stupa(g, 8).scale.setScalar(r / 9);
   else {
-    const tall = type === "five",
-      hall = type === "hall";
-    if (tall) {
-      for (let j = 0; j < 5; j++) {
-        box(g, "#945341", 0, 1 + j * 2, 0, 27 - 2.8 * j, 2, 27 - 2.8 * j);
-        box(g, stone, 0, 1.9 + j * 2, 0, 27.3 - 2.8 * j, 0.23, 27.3 - 2.8 * j);
-        for (let sign of [-1, 1]) {
-          const f = group(g, sign * 3.6, 2 + j * 2, 12.45 - j * 1.4);
-          box(f, stone, 0, 0.28, 0, 1.45, 0.56, 1.53);
-          guardian(f, j);
-        }
-      }
-      for (let j = 0; j < 50; j++)
-        box(g, stone, 0, 0.1 + 0.2 * j, 17 - 0.22 * j, 5, 0.23, 0.28);
+    if (type === "five") {
+      nyatapola(g);
+      return;
     }
-    const q = group(g, 0, tall ? 10 : 0, 0);
-    q.scale.set(
-      tall ? 1.32 : r / 5.7,
-      hall ? 0.89 : tall ? 0.89 : type === "gold" ? 1.78 : 1.31,
-      tall ? 1.32 : r / 5.7,
-    );
-    pagoda(
-      q,
-      tall ? 5 : ["gold", "double"].includes(type) ? 2 : 3,
-      type === "gold",
-    );
+    const hall = type === "hall";
+    const q = group(g, 0, 0, 0);
+    q.scale.set(r / 5.7, hall ? 0.89 : type === "gold" ? 1.78 : 1.31, r / 5.7);
+    pagoda(q, ["gold", "double"].includes(type) ? 2 : 3, type === "gold");
   }
 }
 export function monuments(scene: T.Scene) {
   const roots = additional.map(([, x, z, r, type]) => {
     const g = group(scene, x, elevation(x, z), z);
-    cyl(g, stone, 0, -1.95, 0, r * 1.25, 4, 1, 48);
+    if (type === "gate") {
+      shahidGate(g);
+      bake(g);
+      return g;
+    }
+    if (type === "five") {
+      g.rotation.y = -0.3474;
+      g.scale.set(21.7 / 27, 1, 26.7 / 27);
+      box(g, stone, 0, -1.99, 0, 27.2, 4, 27.2);
+    } else {
+      if (type === "double") g.rotation.y = -0.252;
+      cyl(g, stone, 0, -1.95, 0, r * 1.25, 4, 1, 48);
+    }
     build(g, type, r);
     bake(g);
     return g;
@@ -218,9 +217,20 @@ export function feature(g: G, p: Point) {
     ball(q, lime, 0, 2, 0, 13, 12, 13);
     box(q, "#f9da91", 0, 9, 0, 3, 3, 3);
     cyl(q, goldLeaf, 0, 14, 0, 2.8, 8, 0.04, 16);
-  } else if (b === "temple" || b === "shrine") {
-    q.scale.setScalar(s / 12);
-    pagoda(q, w > 10 ? 2 : 1);
+  } else if (b === "temple" || b === "shrine" || b === "pagoda") {
+    const dims = fit[Math.round(10 * x) + ":" + Math.round(10 * z)];
+    if (dims) {
+      q.rotation.y = dims[0];
+      q.scale.set(
+        dims[1] / 12,
+        Math.min(1.62, Math.sqrt(dims[1] * dims[2]) / 12),
+        dims[2] / 12,
+      );
+    } else q.scale.setScalar(s / 12);
+    pagoda(
+      q,
+      name === "Bhairabnath Temple" || b === "pagoda" ? 3 : w > 10 ? 2 : 1,
+    );
   } else if (h === "monument") {
     box(q, stone, 0, 0.42, 0, 2, 0.86, 2);
     box(q, timber, 0, 1.7, 0, 1.36, 1.88, 1.36);

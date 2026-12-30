@@ -51,6 +51,16 @@ The database includes 445,393 building footprints, 18,752 tagged heights or leve
 
 Nyatapola, Changu Narayan and other valley locations complement the heritage walks. No Google geometry or imagery is bundled.
 
+### Streets and heritage squares
+
+Open **Map → Travel to district** and choose Nyatapola Temple, Kasthamandap, Krishna Mandir, Dharahara or Shahid Gate. Drag to orbit. Press F to get off the bike and walk. In the arrival view, the external Google Earth link targets the site and the Street View link requests a nearby panorama looking toward it. Availability depends on Google's coverage. [Google's guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) restrict using their imagery to create game geometry.
+
+The original meshes in src/squares.ts use architectural references for [Nyatapola](https://en.wikipedia.org/wiki/Nyatapola), [Kasthamandap](https://en.wikipedia.org/wiki/Kasthamandap), [Krishna Mandir](https://en.wikipedia.org/wiki/Krishna_Mandir,_Patan), [Dharahara](https://en.wikipedia.org/wiki/Dharahara) and [Shahid Gate](https://en.wikipedia.org/wiki/Shahid_Gate). Proportions, statue design, courtyard paving and decorative details are approximations. The model of Nyatapola follows the 33.23 m reference height and its rotated OSM footprint. The OSM way for Kasthamandap (183558418) replaces an older narrow rectangle.
+
+The 124 additional mapped open spaces in src/commons.json include Tundikhel and Khula Manch. The game splits them at tile boundaries so adjacent streets load independently.
+
+The additional gzip JSON file public/map/detail.bin contains attributes for 89,467 road segments and 29,169 building records, 28 plaza outlines, 565 crossings, 48 signal locations and 92 oriented rectangles for religious structures. Each record is keyed by the source tile and the feature index within that tile. Road geometry and building rings must match the packed coordinates. Rebuild this file whenever you change the tile data. The schema is in src/survey.ts. Missing attributes use the legacy tags and procedural fallbacks. Signal lights are scenery. Widths change the visible road, with the scripted starting market kept at its existing width. Vehicle routing still uses road classes.
+
 ### Rebuilding data
 
 From this folder, with Python packages osmium, shapely, numpy and scipy installed, provide a Geofabrik Nepal PBF and the compressed AWS elevation tile named in the credits. Use a fresh scratch directory for raw tiles. The following optional pipeline replaces the bundled map. Use a clean checkout without stale output files.
@@ -59,6 +69,9 @@ From this folder, with Python packages osmium, shapely, numpy and scipy installe
 python tools/valley.py /tmp/nepal.pbf /tmp/valley
 python tools/points.py /tmp/nepal.pbf
 python tools/pack.py /tmp/valley
+python tools/commons.py /tmp/nepal.pbf
+python tools/survey.py /tmp/nepal.pbf /tmp/valley-attributes.jsonl.gz
+python tools/detail.py /tmp/valley-attributes.jsonl.gz
 python tools/relief.py /tmp/dem.gz
 mkdir -p /tmp/core-city
 git archive 08a7bf1 public/map | tar -x -C /tmp/core-city

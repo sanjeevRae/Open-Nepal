@@ -1,3 +1,4 @@
+import { registerSurvey } from "./survey";
 import { registerFacilities, facilities } from "./campus";
 import { loadRelief } from "./relief";
 import { setTags } from "./world";
@@ -93,13 +94,16 @@ const icons = () =>
     },
   });
 async function boot() {
-  const [[keys, paths, outline], points, campuses, tags] = await Promise.all([
-    data("index"),
-    data("places"),
-    data("campuses"),
-    data("tags"),
-    loadRelief(),
-  ]);
+  const [[keys, paths, outline], points, campuses, tags, survey] =
+    await Promise.all([
+      data("index"),
+      data("places"),
+      data("campuses"),
+      data("tags"),
+      data("detail"),
+      loadRelief(),
+    ]);
+  registerSurvey(survey);
   loadSites(points);
   setTags(tags);
   let boundary = outline.map((v: number) => v / 2);
@@ -1666,7 +1670,11 @@ async function boot() {
                   (name === "Pashupatinath Temple" &&
                     o.name === "Pashupatinath"),
               );
-              const [X, Z] = ref?.approach ?? [x, z + view[3] + 10];
+              const [X, Z] =
+                ref?.approach ??
+                (view[4] === "five"
+                  ? [x - 8.17, z + 22.57]
+                  : [x, z + view[3] + 10]);
               warp(new V(X, 0, Z), Math.atan2(x - X, Z - z));
               arrival = view;
               scenic = true;
@@ -1903,31 +1911,42 @@ async function boot() {
       tools.append(b);
     }
     directory.before(tools);
-    const lat = (27.7 - player.z / 110800).toFixed(6),
-      lon = (85.32 + player.x / 98600).toFixed(6);
+    // Earth orbits the selected site. Start Street View from the approach so
+    // Google can choose the nearest panorama, facing toward the landmark.
+    const focus = scenic ? arrival : undefined;
+    const x = focus?.[1] ?? player.x,
+      z = focus?.[2] ?? player.z;
+    const coordinates = (east: number, south: number) =>
+      (27.7 - south / 110800).toFixed(6) +
+      "," +
+      (85.32 + east / 98600).toFixed(6);
+    const center = coordinates(x, z);
+    const bearing = focus ? Math.atan2(x - player.x, player.z - z) : heading;
+    const degrees = ((((bearing * 180) / pi) % 360) + 360) % 360;
+    const range = focus ? Math.max(135, focus[3] * 5) : 450;
     const links = document.createElement("div");
     links.id = "compare";
     for (const [label, url] of [
       [
         "Google Maps",
-        "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lon,
+        "https://www.google.com/maps/search/?api=1&query=" + center,
       ],
       [
         "Street View",
         "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" +
-          lat +
-          "," +
-          lon +
+          coordinates(player.x, player.z) +
           "&heading=" +
-          (((((heading * 180) / pi) % 360) + 360) % 360),
+          degrees.toFixed(1),
       ],
       [
         "Google Earth",
         "https://earth.google.com/web/@" +
-          lat +
-          "," +
-          lon +
-          ",1350a,450d,55y,0h,60t,0r",
+          center +
+          ",0a," +
+          range +
+          "d,55y," +
+          degrees.toFixed(1) +
+          "h,60t,0r",
       ],
     ]) {
       const a = document.createElement("a");
@@ -2682,29 +2701,45 @@ async function boot() {
     if (scenic && arrival) {
       const [, x, z, r, type] = arrival;
       const h =
-        type === "five"
-          ? 35
-          : type === "boudha"
-            ? 39
-            : type === "stupa"
-              ? 29
-              : 23;
+        type === "gate"
+          ? 16
+          : type === "tower"
+            ? 84
+            : type === "five"
+              ? 33.23
+              : type === "boudha"
+                ? 39
+                : type === "stupa"
+                  ? 29
+                  : 23;
       const dist = (r + h * 0.88) * (camera.aspect < 1 ? 1.65 : 1.06);
       const yaw =
           (type === "campus"
             ? Math.atan2(player.x - x, player.z - z) + 0.28
-            : type === "stupa"
-              ? -0.35
-              : 0.45) + look,
+            : type === "gate"
+              ? -0.16
+              : type === "five"
+                ? -0.24
+                : type === "stupa"
+                  ? -0.35
+                  : 0.45) + look,
         base = elevation(x, z);
       camera.position.set(
         x + Math.sin(yaw) * dist,
         base +
-          (type === "campus" ? h * 0.9 + r * 0.35 : h * 0.86) +
+          (type === "campus"
+            ? h * 0.9 + r * 0.35
+            : type === "five"
+              ? h * 0.69
+              : h * 0.86) +
           h * tilt * 0.52,
         z + Math.cos(yaw) * dist,
       );
-      camera.lookAt(x, base + h * 0.36, z);
+      camera.lookAt(
+        x,
+        base + h * (type === "five" ? 0.43 : type === "stone" ? 0.46 : 0.36),
+        z,
+      );
     }
     sky(player, heading, period, ride);
     renderer.render(scene, camera);
@@ -2917,7 +2952,7 @@ async function boot() {
       let score = -1;
       for (let j = 0; j < 4; j++)
         for (let i = 0; i < 48; i++) {
-          const a = (i * pi) / 24,
+          const a = (i * pi) / 24 + (site[4] === "five" ? -0.3474 : 0),
             dx = Math.sin(a),
             dz = Math.cos(a),
             d = r * 1.21 + 7 + j * 4;
