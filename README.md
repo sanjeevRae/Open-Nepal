@@ -4,6 +4,18 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## Explore the Kathmandu grid
+
+Press **G**, or tap the minimap and choose **Explore 1,024 tiles**. Select a square, move with the arrow keys on the grid, or search by neighbourhood or tile ID. Try I19 for Ring Road, O09 for Swayambhu, B02 for open ground and Z19 for Patan. **Walk here** parks your current vehicle nearby. **Drive here** brings it with you. **Set route** leaves you in place with directions. Each option switches the current job to free roam. Outside the grid, the surrounding valley remains accessible.
+
+The 32 × 32 reference grid spans about 12.0 × 13.7 game km. Its boundaries use midpoints between supplied coordinates. The imagery is offset, so the game draws the map from OSM. The grid shares 2,958 existing 240 m cells. It preloads each district's bundles and builds nearby geometry in detail. It also generates terrain cover for cells without a bundle. There are 981 road starts and 43 off-road starts. A road start requires a suitable clear segment inside the tile. Some areas have paths or narrow lanes only.
+
+The new travel menu needs no screenshot archives. To rebuild the inventory, use Python 3 with NumPy and Shapely 2 to run `python tools/grid.py /path/to/report/tiles.csv` alongside the Phase 0 streaming.json file. Keep the grid labels and IDs stable when adding references. The generator checks each launch lane against building and water geometry. The game also checks for blocked positions after loading nearby geometry.
+
+### Phase 1 checks
+
+Run the dev server on port 5173, then run `npm test`, `node grid-check.mjs` and `TOUCH=1 node grid-check.mjs`. The grid suite checks each ID, coordinate, ground elevation and permanent collision mask, followed by sample journeys in Chromium. It writes screenshots and a start ledger to qa-output/grid. Run `python tools/ring_check.py` with NetworkX, Shapely 2 and Node 24 for the separate steering test. It derives an undirected circuit from the packed Ring Road segments, follows it with the vehicle model at 4 m/s, and checks the resulting traces against building footprints. This simulation excludes live traffic, props, road rules and rendering.
+
 ## Street encounters
 
 Press **P** or choose **Meet locals** from the job or pause menu. Selecting a name ends your job and takes you to the market on foot. Press **E** or tap the name beside you to talk. Each resident has a different spoken introduction and return greeting. Ask the follow-up question for another spoken response in Nepali with English context. You can also walk up to residents during play.
