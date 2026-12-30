@@ -51,6 +51,12 @@ The database includes 445,393 building footprints, 18,752 tagged heights or leve
 
 Nyatapola, Changu Narayan and other valley locations complement the heritage walks. No Google geometry or imagery is bundled.
 
+### Patan
+
+Open **Map → Travel to district**. Start on **Chha Baha Jagmadu Pukhu Marg** to ride along the pond, or choose Mahapal Road, Mangalbazar Marg, Okubahal · Rudrabarna Road, Sundhara Okubhal Street or Mahabouddha Marga. Press **T** twice from the initial lighting to see the streetlights at twilight. For a closer look at Mahabouddha Temple, Rudra Varna Mahavihar or the Yog Narendra Malla Column, choose the landmark directly and press **F** to walk.
+
+The Patan scenery uses mapped street lines, building edges and the pond boundary. Shop names, merchandise, lamps, cable runs and trees are illustrative. The three landmark models approximate their real counterparts. Rebuild src/patan.json when changing the map tiles. The generator uses way IDs and directions from the Nepal extract listed in the credits.
+
 ### Streets and heritage squares
 
 Open **Map → Travel to district** and choose Nyatapola Temple, Kasthamandap, Krishna Mandir, Dharahara or Shahid Gate. Drag to orbit. Press F to get off the bike and walk. In the arrival view, the external Google Earth link targets the site and the Street View link requests a nearby panorama looking toward it. Availability depends on Google's coverage. [Google's guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) restrict using their imagery to create game geometry.
@@ -63,7 +69,7 @@ The additional gzip JSON file public/map/detail.bin contains attributes for 89,4
 
 ### Rebuilding data
 
-From this folder, with Python packages osmium, shapely, numpy and scipy installed, provide a Geofabrik Nepal PBF and the compressed AWS elevation tile named in the credits. Use a fresh scratch directory for raw tiles. The following optional pipeline replaces the bundled map. Use a clean checkout without stale output files.
+From this folder, with Python packages osmium, shapely (2.x), numpy and scipy installed, provide a Geofabrik Nepal PBF and the compressed AWS elevation tile named in the credits. Use a fresh scratch directory for raw tiles. The following optional pipeline replaces the bundled map. Use a clean checkout without stale output files.
 
 ```
 python tools/valley.py /tmp/nepal.pbf /tmp/valley
@@ -72,6 +78,7 @@ python tools/pack.py /tmp/valley
 python tools/commons.py /tmp/nepal.pbf
 python tools/survey.py /tmp/nepal.pbf /tmp/valley-attributes.jsonl.gz
 python tools/detail.py /tmp/valley-attributes.jsonl.gz
+python tools/patan.py /tmp/valley-attributes.jsonl.gz
 python tools/relief.py /tmp/dem.gz
 mkdir -p /tmp/core-city
 git archive 08a7bf1 public/map | tar -x -C /tmp/core-city

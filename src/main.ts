@@ -1,3 +1,4 @@
+import { lanes as patanStops } from "./patan";
 import { registerSurvey } from "./survey";
 import { registerFacilities, facilities } from "./campus";
 import { loadRelief } from "./relief";
@@ -1660,6 +1661,13 @@ async function boot() {
           name,
           () => {
             select(0);
+            const lane = patanStops.find(([n]) => n === name);
+            if (lane) {
+              waypoint = roam;
+              warp(new V(x, 0, z), lane[3]);
+              msg(name + " · Patan");
+              return;
+            }
             const view = sites.find(([n]) => n === name);
             if (view) {
               waypoint = roam;
@@ -2701,28 +2709,40 @@ async function boot() {
     if (scenic && arrival) {
       const [, x, z, r, type] = arrival;
       const h =
-        type === "gate"
-          ? 16
-          : type === "tower"
-            ? 84
-            : type === "five"
-              ? 33.23
-              : type === "boudha"
-                ? 39
-                : type === "stupa"
-                  ? 29
-                  : 23;
+        type === "column"
+          ? 15
+          : type === "vihara"
+            ? 19
+            : type === "terracotta"
+              ? 26
+              : type === "gate"
+                ? 16
+                : type === "tower"
+                  ? 84
+                  : type === "five"
+                    ? 33.23
+                    : type === "boudha"
+                      ? 39
+                      : type === "stupa"
+                        ? 29
+                        : 23;
       const dist = (r + h * 0.88) * (camera.aspect < 1 ? 1.65 : 1.06);
       const yaw =
           (type === "campus"
             ? Math.atan2(player.x - x, player.z - z) + 0.28
-            : type === "gate"
-              ? -0.16
-              : type === "five"
-                ? -0.24
-                : type === "stupa"
-                  ? -0.35
-                  : 0.45) + look,
+            : type === "vihara"
+              ? -1.43
+              : type === "column"
+                ? 1.4
+                : type === "terracotta"
+                  ? 1.05
+                  : type === "gate"
+                    ? -0.16
+                    : type === "five"
+                      ? -0.24
+                      : type === "stupa"
+                        ? -0.35
+                        : 0.45) + look,
         base = elevation(x, z);
       camera.position.set(
         x + Math.sin(yaw) * dist,

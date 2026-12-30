@@ -1,6 +1,13 @@
+import {
+  patanTiles,
+  patanShop,
+  streetscape,
+  pondMaterial,
+  lanes as patanStops,
+} from "./patan";
 import openGrounds from "./commons.json";
 import { survey, signal } from "./survey";
-import { scanned, pavers, gravel, pavement } from "./material";
+import { scanned, pavers, gravel, pavement, stone } from "./material";
 import { institution, boards, campusWall, medical } from "./campus";
 import {
   features,
@@ -80,6 +87,7 @@ const cobbles = new T.MeshLambertMaterial({
   side: T.DoubleSide,
   vertexColors: true,
 });
+let pond: T.ShaderMaterial;
 class Faces {
   p: number[] = [];
   u: number[] = [];
@@ -137,6 +145,7 @@ function tile(
   const [ii, jj] = k.split("_").map(Number),
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
+  const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
   const asphalt = new Faces(),
     brickLane = new Faces(),
@@ -144,6 +153,8 @@ function tile(
     concrete = new Faces();
   // Brick paving in traditional pedestrian courts. The surrounding lot geometry stays intact.
   for (const [cx, cz, yaw, w, d] of [
+    [704.2, 3435, -0.55, 18, 17],
+    [713.1, 3521, -0.55, 23, 23],
     [10777, 3185, -0.3474, 44, 44],
     [-1401, -436, -0.2, 42, 44],
     [496, 2920, -0.262, 33, 69],
@@ -198,6 +209,7 @@ function tile(
   let mesh = new G(),
     publicFront = new Faces(),
     patterned = new Faces(),
+    reflection = new Faces(),
     lawns = new Faces(),
     top = new Faces(),
     front = new Faces(),
@@ -477,12 +489,15 @@ function tile(
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
+      const shop = j && !school && shops?.[index];
+      if (shop && h >= 2.9) patanShop(props, shop, h, style);
       // Fit the showcase houses only to rectangular lots around old squares and the hill.
       // Shortlist a few per tile, face the nearest street, retain the original collider.
       if (
         j &&
         full &&
         !school &&
+        !shop &&
         traditional < 4 &&
         !form &&
         !facadeTone &&
@@ -573,7 +588,23 @@ function tile(
           }
         }
       }
-      (j || water ? top : lawns).add(
+      const pool = water && Math.hypot(x - 91, z - 2665) < 22;
+      if (pool) {
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i],
+            q = pts[(i + 1) % pts.length];
+          const side = group(
+            props,
+            (p.x + q.x) / 2,
+            0,
+            (p.y + q.y) / 2,
+            Math.atan2(p.y - q.y, q.x - p.x),
+          );
+          box(side, stone, 0, 0.085, 0, p.distanceTo(q) + 0.1, 0.29, 0.5);
+        }
+        blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
+      }
+      (pool ? reflection : j || water ? top : lawns).add(
         pts.map((p) => [p.x, h, p.y]),
         j ? cap || "#bfa991" : water ? "#427e82" : "#c2e28e",
         [],
@@ -741,7 +772,7 @@ function tile(
           continue;
         }
         const len = p.distanceTo(u);
-        if (full && len > 4.5) {
+        if (full && !shop && len > 4.5) {
           // Slabs, projecting fabric shades and railings follow the actual wall.
           const dx = (u.x - p.x) / len,
             dz = (u.y - p.y) / len;
@@ -844,6 +875,8 @@ function tile(
   }
   if (full) for (const p of poi) feature(props, p);
   if (full) boards(props, k);
+  if (full) streetscape(props, k, mesh.userData.lamps);
+  reflection.build(mesh, pond);
   publicFront.build(mesh, campusWall, true);
   patterned.build(mesh, walls, true);
   brickLane.build(mesh, pavers);
@@ -888,6 +921,7 @@ export const places: [string, number, number][] = [
   ...valleySites
     .filter(([n]) => n !== "Swayambhunath" && n !== "Dharahara")
     .map(([n, x, z]): [string, number, number] => [n, x, z]),
+  ...patanStops.map(([name, x, z]): [string, number, number] => [name, x, z]),
   ["Kirtipur", -4117, 2586],
   ["Budhanilkantha", 4175, -8656],
   ["Bhaktapur", 10620, 2975],
@@ -923,6 +957,7 @@ export function environment(scene: T.Scene) {
     dusk = { value: 0 },
     warmth = { value: 0 };
   // Sky colors follow the actual key light, including when turning away from the sun.
+  pond = pondMaterial(sky.material.map!, sunDir, dusk);
   sky.material.map!.wrapS = T.MirroredRepeatWrapping;
   sky.material.map!.repeat.x = 2;
   sky.material.map!.offset.x = 0.45;

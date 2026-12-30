@@ -42,12 +42,21 @@ try {
     () => Number(document.querySelector("#value").textContent) > 5,
   );
   await p.keyboard.up("w");
-  for (const name of ["Shahid Gate", "Nyatapola Temple"]) {
+  const destinations = process.argv.includes("--patan")
+    ? [
+        "Chha Baha Jagmadu Pukhu Marg",
+        "Mahabouddha Temple",
+        "Rudra Varna Mahavihar",
+      ]
+    : ["Shahid Gate", "Nyatapola Temple"];
+  for (const name of destinations) {
     await p.locator("#radar").tap();
     await p.getByText("Travel to district").tap();
     await p.getByRole("button", { name, exact: true }).tap();
     await p.waitForFunction(
-      (site) => document.getElementById("title").textContent === site,
+      (site) =>
+        document.getElementById(site.endsWith("Marg") ? "place" : "title")
+          .textContent === site,
       name,
     );
     await p.waitForTimeout(1300);

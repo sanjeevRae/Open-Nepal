@@ -314,7 +314,7 @@ const faces = Array.from({ length: 16 }, (_, i) => {
     );
   return b;
 });
-function frontage(
+export function frontage(
   g: G,
   i: number,
   x: number,

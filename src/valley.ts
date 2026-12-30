@@ -1,3 +1,4 @@
+import { patanShrine } from "./patan";
 import { fit } from "./survey";
 import { nyatapola, shahidGate } from "./squares";
 import { statue } from "./sculpture";
@@ -13,6 +14,9 @@ export const sites: [string, number, number, number, string][] = [
   ["Boudhanath Stupa", 4138.4, -2380, 35, "boudha"],
   ["Swayambhunath", -2919.4, -1654.4, 13, "stupa"],
   ["Pashupatinath Temple", 2826.4, -1159.5, 11, "gold"],
+  ["Mahabouddha Temple", 704.2, 3435, 5, "terracotta"],
+  ["Rudra Varna Mahavihar", 713.1, 3521, 7, "vihara"],
+  ["Yog Narendra Malla Column", 494.6, 2959.1, 1.6, "column"],
   ["Nyatapola Temple", 10784.1, 3167.8, 14, "five"],
   ["Kasthamandap", -1402.2, -435.9, 12, "hall"],
   ["Shahid Gate", -495.6, 45.9, 13, "gate"],
@@ -168,6 +172,11 @@ function build(g: G, type: string, r: number) {
 export function monuments(scene: T.Scene) {
   const roots = additional.map(([, x, z, r, type]) => {
     const g = group(scene, x, elevation(x, z), z);
+    if (["terracotta", "vihara", "column"].includes(type)) {
+      patanShrine(g, type);
+      bake(g);
+      return g;
+    }
     if (type === "gate") {
       shahidGate(g);
       bake(g);
