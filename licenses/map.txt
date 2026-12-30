@@ -1,6 +1,6 @@
 Map database © OpenStreetMap contributors
 https://www.openstreetmap.org/copyright
-The adapted database (map/*.bin and src/{sites,commons}.json in the source repository) is available under the Open Database License v1.0:
+The adapted database (map/*.bin and src/{sites,commons,patan}.json in the source repository) is available under the Open Database License v1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
 Input: Nepal extract distributed by Geofabrik https://download.geofabrik.de/asia/nepal.html
 SHA256 59c7ffd2fdc8438ef9c1c0cfe5f129e7e0094248bc8946fab86aa4e4a3ce3af6
@@ -31,3 +31,8 @@ gravel by Dimitrios Savva https://polyhaven.com/a/gravel
 detail.bin contains OSM-derived road and building attributes, plaza polygons,
 crossings, traffic signals and temple footprint measurements. The coordinates
 and shape of Kasthamandap in src/sites.json use the newer Nepal extract.
+
+src/patan.json derives street-facing edges and scenic prop placements from
+the Geofabrik Nepal extract and packed buildings. The shops, utility poles
+and flowering trees are illustrative and do not represent surveyed businesses
+or the exact locations of street furniture.
