@@ -189,8 +189,32 @@ try {
     await steps(1);
     assert((await state()).dist > 1000);
   } else {
+    await act("#pause");
+    await page.getByText("Graphics: Eco", { exact: true }).tap();
+    assert.equal((await state()).quality, "Lite");
+    await press("Escape");
     await travel("AF32", false);
     await move(44, 0.5);
+    await travel("I19", false);
+    await act("#radar");
+    await act("#openGrid");
+    await page.fill("#gridQuery", "H02");
+    assert.equal(await page.textContent("#gridRoute"), "Walking route");
+    await act("#gridRoute");
+    await steps(2);
+    assert((await state()).routeNodes > 1);
+    await press("f");
+    await steps(10);
+    assert((await state()).ride);
+    assert.equal((await state()).routeNodes, 0);
+    await press("f");
+    await steps(10);
+    assert((await state()).routeNodes > 1);
+    await act("#pause");
+    await page.getByText("Graphics: Lite", { exact: true }).tap();
+    assert.equal((await state()).quality, "High");
+    await press("Escape");
+    await steps(1);
   }
   assert.deepEqual(errs, []);
   console.log("Passed", desktop ? "desktop" : "touch");

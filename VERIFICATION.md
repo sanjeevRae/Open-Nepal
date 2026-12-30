@@ -36,3 +36,13 @@ After building, run `node squares-check.mjs https://sanjeevrae.github.io/Open-Ne
 Run `node swayambhu.mjs` with the development server on port 5173. The test uses the travel menu, dismounts at Buddha Park and Swayambhunath, checks the prayer wheel action, walks inside Harati Shrine and through the eastern gate, then completes the stair climb and checks its reward. Inspect qa-output/sway-*.jpg for framing, visibility and surface problems.
 
 After building, run `node squares-check.mjs http://127.0.0.1:4173/ --swayambhu` against the preview or supply the public game URL. This checks the release script, touch navigation to both scenic views, dismounting, walking and material requests.
+
+## Phase 1 · Kathmandu grid
+
+With the first two reference archives available, the game uses their complete 32 × 32 coordinate inventory and bundled OSM data. Screenshots remain outside the game. The production build succeeded with Vite's bundle size warning.
+
+- The grid sweep loaded nearby geometry and checked every start. All 1,024 had ground, a loaded local cell, and clearance for the first second of walking and forward vehicle acceleration. It also checked collision bucket cleanup. It uses a separate scene in the browser with the game's loading and movement code. Rendering, traffic and player input were checked on a smaller sample.
+- The in-game route solver connected 967 starts to I19 by road and 981 with paths enabled. The remaining 43 have open-ground starts. The test checks paths on the game's undirected graph. It does not establish a safe or legal real-world route.
+- Headless Chromium at 1120 × 760 and touch emulation at 390 × 844 covered travel, searches, changing vehicles, a return trip, switching between a walking and unavailable driving route, and graphics switching. The desktop run crossed F06 to E06 in 52.0 game metres. The existing job and control suite passed. The zipped release passed the city search, location link, map scale and acceleration test on loopback.
+- The 27.395 km ring simulation passed at 4 m/s for a bike and hatchback with zero building-footprint conflicts. Peak centreline offsets were 3.04 and 4.77 m respectively. This was a separate steering simulation without traffic, props or rendering.
+- At I19 in the production build, three 12-frame timing windows using Chromium software WebGL at a 640 × 430 viewport gave median rates of 3.55 FPS in Eco (640 × 430 buffer, 101 calls, 135,472 triangles) and 5.00 FPS in Lite (384 × 258, 93 calls, 106,196 triangles). The longest sampled intervals were 700 ms and 400 ms. The software renderer was slow in both modes. These short measurements cannot predict physical GPU or phone performance.
