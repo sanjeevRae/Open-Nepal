@@ -41,3 +41,10 @@ src/grid.json contains 1,024 travel starts in the same local projection.
 Starts were selected from packed OSM roads and open ground with footprint and
 water clearance checks. Grid boundaries and neighbourhood labels come from
 the supplied tile inventory. Road width classes are approximate.
+
+src/west.json is part of the ODbL database. It contains road-aligned stops,
+street-facing edges, kerb spans and approximate decorations derived from
+the same Nepal extract. Three building edges are trimmed where the road
+centreline entered the footprint. Shop names, market stalls, parked scooters
+and utility placements are illustrative. See swayambhu-eye.txt for the
+separate photo credit and license.
