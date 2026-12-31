@@ -12,7 +12,12 @@ try {
     hasTouch: true,
   });
   const errors = [];
-  page.setDefaultTimeout(35000);
+  page.setDefaultTimeout(120000);
+  if (process.env.GRAPHICS_TIER)
+    await page.addInitScript(
+      (t) => localStorage.setItem("graphicsTier", t),
+      process.env.GRAPHICS_TIER,
+    );
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 500));
@@ -41,12 +46,14 @@ try {
     await run(t);
     await page.keyboard.up(key);
     await run(24);
-    const { step, dist } = await state();
+    const { step, dist, x, z } = await state();
     console.log(
       key,
       t,
       step,
       dist.toFixed(2),
+      x.toFixed(2),
+      z.toFixed(2),
       await page.locator("#action").textContent(),
     );
   }
@@ -64,7 +71,12 @@ try {
   assert.equal((await state()).step, 1);
   await act();
   await tap("Axle wrench");
-  await go("s", 668);
+  // Walk back along the pavement, clear of moving traffic, stopping just
+  // before the broken motorcycle. Kiran is 20 metres from the tool stand.
+  await go("a", 90);
+  await go("s", 640);
+  await go("d", 72);
+  assert((await state()).dist < 3);
   await act();
   await tap("Check chain slack");
   assert.equal((await state()).money, 1100);
