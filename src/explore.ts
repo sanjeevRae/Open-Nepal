@@ -23,7 +23,7 @@ export const explorePanel = `
 <div id="gridHits"></div>
 <div id="gridCard" aria-live="polite"><strong id="gridCode"></strong><b id="gridPlace"></b><p id="gridNames"></p><div id="gridInfo"></div></div>
 <div class="gridButtons"><button id="gridRide">Drive here</button><button id="gridWalk">Walk here</button></div>
-<button id="gridRoute">Set route</button>
+<div class="gridButtons"><button id="gridRoute">Set route</button><button id="gridWest">West tour · L</button></div>
 <p>Travel starts free roam and ends your current job. Your vehicle comes with you.</p>
 <div class="gridButtons"><button id="gridBack">City map</button><button id="gridClose">Resume</button></div>
 </div></div>`;

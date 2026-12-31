@@ -1,3 +1,6 @@
+import { loadHarmika } from "./swayambhu";
+import { showWest, westPanel } from "./westTour";
+import { loadWest, westStops } from "./west";
 import { explore as showGrid, explorePanel } from "./explore";
 import { districtAt, type District } from "./grid";
 import { lanes as patanStops } from "./patan";
@@ -122,6 +125,8 @@ async function boot() {
       data("detail"),
       data("walk"),
       loadRelief(),
+      loadWest(),
+      loadHarmika(),
     ]);
   registerSurvey(survey);
   loadSites(points);
@@ -533,6 +538,7 @@ async function boot() {
     hp = 3,
     nextHit = 0,
     waypoint: V | null = null;
+  let westIndex = -1;
   let hike: { name: string; points: V[]; index: number } | null = null;
   function startWalk(kind: number) {
     select(0);
@@ -610,7 +616,9 @@ async function boot() {
   function enterSite(s: (typeof landmarks)[number]) {
     select(0);
     waypoint = roam;
-    let [x, z] = s.approach;
+    // Walkers face the central Vajra between the two lions. The district
+    // vehicle arrival stays offset so riders can walk directly to the wheels.
+    let [x, z] = s.name === "Swayambhunath" ? [-2893.6, -1654.4] : s.approach;
     if (world.blocked(x, z)) {
       const road = map.near(new V(x, 0, z)).p;
       x = road.x;
@@ -618,7 +626,8 @@ async function boot() {
     }
     warp(new V(x, 0, z), Math.atan2(s.x - x, z - s.z), true);
     selectedSite = s;
-    tilt = s.name === "Boudha" ? 0.219 : 0.146;
+    tilt =
+      s.name === "Boudha" ? 0.219 : s.name === "Swayambhunath" ? 0.28 : 0.146;
     msg(s.name + " · " + s.local);
   }
   function journal() {
@@ -722,11 +731,13 @@ async function boot() {
     locationTime = -1;
     let j = jobs[job];
     $("title").textContent =
-      waypoint === roam && !ride
-        ? "Free roam"
-        : waypoint
-          ? "Free Ride"
-          : j.name;
+      westIndex >= 0
+        ? "West Kathmandu"
+        : waypoint === roam && !ride
+          ? "Free roam"
+          : waypoint
+            ? "Free Ride"
+            : j.name;
     $("symbol").innerHTML =
       '<i data-lucide="' + (waypoint ? "flag" : j.icon) + '"></i>';
     $("audio").innerHTML =
@@ -767,6 +778,7 @@ async function boot() {
     icons();
   }
   function select(i: number) {
+    westIndex = -1;
     scenic = false;
     arrival = undefined;
     hike = null;
@@ -1335,6 +1347,20 @@ async function boot() {
       return;
     }
     if (waypoint && waypoint !== roam && distance() < 9) {
+      if (westIndex >= 0) {
+        const stop = westStops[westIndex][0];
+        if (++westIndex < westStops.length) {
+          waypoint = westPoint(westIndex);
+          refresh();
+          sound.beep(730, 0.08);
+          msg(stop + " · Next up, " + westStops[westIndex][0]);
+        } else {
+          explore();
+          sound.bell();
+          msg("West Kathmandu complete · " + stop);
+        }
+        return;
+      }
       explore();
       msg("Destination reached");
       return;
@@ -1797,9 +1823,35 @@ async function boot() {
     warp(dest, d.angle, mode === "walk");
     msg(d.id + " · " + d.name + (d.width ? "" : " · Open ground"));
   }
+  function westPoint(i: number) {
+    return new V(westStops[i][1], 0, westStops[i][2]);
+  }
+  function westMenu() {
+    panel("West Kathmandu", westPanel, []);
+    function visitWest(i: number, walking: boolean) {
+      const [name, x, z, angle] = westStops[i];
+      visitDistrict(
+        { ...districtAt(x, z)!, x, z, angle, name },
+        walking ? "walk" : "ride",
+      );
+    }
+    showWest(map, visitWest);
+    $("westStart").onclick = () => {
+      visitWest(0, false);
+      westIndex = 1;
+      waypoint = westPoint(1);
+      refresh();
+      msg("Machha Pokhari · Follow the gold route");
+    };
+    $("westSummit").onclick = () =>
+      enterSite(landmarks.find((l) => l.name === "Swayambhunath")!);
+    $("westBack").onclick = gridMenu;
+    $("westClose").onclick = resume;
+  }
   function gridMenu() {
     panel("Explore Kathmandu", explorePanel, []);
     showGrid(map, player, visitDistrict, city, resume, ride);
+    $("gridWest").onclick = westMenu;
   }
   function city() {
     panel(
@@ -2175,6 +2227,7 @@ async function boot() {
     if (k === " " && !ride) foot.jump();
     if (k == "n") greet();
     if (k == "g") gridMenu();
+    if (k === "l") westMenu();
     if (k == "tab") city();
     if (k == "f") dismount();
     if (k == "e") interact();
@@ -2861,7 +2914,14 @@ async function boot() {
           ? "Explore Kathmandu"
           : "Explore on foot · J for heritage"
         : waypoint
-          ? "Reach the marker"
+          ? westIndex >= 0
+            ? westIndex +
+              1 +
+              "/" +
+              westStops.length +
+              " · " +
+              westStops[westIndex][0]
+            : "Reach the marker"
           : job === 3 && step
             ? "Hits " +
               hits +
@@ -3117,6 +3177,7 @@ async function boot() {
         visited: visited.size,
         fallen,
         hike: hike?.index,
+        westIndex,
         car: inCar(),
         period,
         heading,

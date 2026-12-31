@@ -21,6 +21,12 @@ const PI = Math.PI,
   scale = 0.61,
   vertical = 0.69;
 const masonry = scanned("red_bricks_04", 2.4, 1.4);
+let photo: T.Texture;
+export async function loadHarmika() {
+  photo = await new T.TextureLoader().loadAsync("./swayambhu-eye.jpg");
+  photo.colorSpace = T.SRGBColorSpace;
+  photo.anisotropy = 8;
+}
 const walls: number[][] = [];
 const angles = Array.from(
   { length: 72 },
@@ -337,41 +343,6 @@ export function swayambhu(parent: T.Object3D) {
       g.stroke();
     }
     stains(g, w, h, 50, "rgba(160,140,110,.16)");
-  });
-  const texEyes = cnv(512, 384, (g, w, h) => {
-    g.fillStyle = "#c9962b";
-    g.fillRect(0, 0, w, h);
-    grain(g, w, h, 4000, ["#e8bc58", "#a87a20"], 0.3, 4);
-    for (const cx of [w * 0.28, w * 0.72]) {
-      g.fillStyle = "#fff";
-      g.beginPath();
-      g.ellipse(cx, h * 0.44, 86, 52, 0, 0, 7);
-      g.fill();
-      g.strokeStyle = "#1a2a6e";
-      g.lineWidth = 13;
-      g.beginPath();
-      g.ellipse(cx, h * 0.44, 86, 52, 0, Math.PI * 1.08, Math.PI * 1.92);
-      g.stroke();
-      g.fillStyle = "#1a2a6e";
-      g.beginPath();
-      g.arc(cx, h * 0.46, 27, 0, 7);
-      g.fill();
-      g.fillStyle = "#fff";
-      g.beginPath();
-      g.arc(cx - 8, h * 0.4, 8, 0, 7);
-      g.fill();
-    }
-    g.strokeStyle = "#8a1c1c";
-    g.lineWidth = 15;
-    g.beginPath();
-    g.moveTo(w * 0.5 - 26, h * 0.62);
-    g.quadraticCurveTo(w * 0.5, h * 0.86, w * 0.5 + 30, h * 0.6);
-    g.quadraticCurveTo(w * 0.5 + 6, h * 0.72, w * 0.5 - 8, h * 0.66);
-    g.stroke();
-    g.fillStyle = "#8a1c1c";
-    g.beginPath();
-    g.arc(w * 0.5, h * 0.16, 17, 0, 7);
-    g.fill();
   });
   const lotusG = lathe(
       [
@@ -897,14 +868,62 @@ export function swayambhu(parent: T.Object3D) {
     11.5,
     15,
   );
-  const eyes = new T.MeshLambertMaterial({ map: texEyes, emissive: 0x241500 });
-  for (let i = 0; i < 4; i++) {
-    const a = (i * PI) / 2;
-    panel(scene, eyes, Math.sin(a) * 4.06, 65.1, Math.cos(a) * 4.06, 8, 4.9, a);
+  // Sample the actual goldwork on the harmika. UVs follow the sloping edges
+  // of Kabinder Magar's photograph. See public/licenses/swayambhu-eye.txt.
+  const eyes = new T.MeshPhongMaterial({
+    map: photo,
+    specular: 0x513519,
+    shininess: 18,
+    emissive: 0x110c06,
+  });
+  const face = new T.PlaneGeometry(1, 1, 4, 3),
+    uv = face.getAttribute("uv");
+  for (let j = 0; j < uv.count; j++) {
+    const u = uv.getX(j),
+      v = uv.getY(j);
+    uv.setXY(
+      j,
+      (435 + 192 * u - 3 * v) / 1080,
+      1 - (614 - 9 * u - v * (132 + 5 * u)) / 1080,
+    );
   }
+  const relief = new T.BufferGeometry();
+  relief.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [-3.2, 0, 0, 3.2, 0, 0, 3.2, 1.7, 0, 0, 4.15, 0, -3.2, 1.7, 0],
+      3,
+    ),
+  );
+  relief.setIndex([0, 1, 2, 0, 2, 4, 2, 3, 4]);
+  relief.setAttribute(
+    "uv",
+    new T.Float32BufferAttribute(
+      [457, 446, 604, 437, 604, 380, 529, 320, 457, 394].map((t, i) =>
+        i % 2 ? 1 - t / 1080 : t / 1080,
+      ),
+      2,
+    ),
+  );
+  relief.computeVertexNormals();
   box(0, 61.8, 0, 8, 6.7, 8, gold);
-  box(0, 66.8, 0, 8.3, 1.3, 8.3, 0x1f7a3d);
-  box(0, 68.5, 0, 9.5, 0.7, 9.5, gold);
+  box(0, 66.5, 0, 8, 2.4, 8, gold);
+  for (let i = 0; i < 4; i++) {
+    const side = group(scene, 0, 0, 0, (i * PI) / 2);
+    put(side, face, eyes, 0, 65.07, 4.025, 7.74, 5.02, 1);
+    put(side, relief, eyes, 0, 68.66, 4.72);
+    for (const s of [-1, 1]) {
+      block(side, gilded, s * 3.935, 65.03, 4.035, 0.18, 5.06, 0.17);
+      rod(side, gilded, [s * 3.26, 70.35, 4.76], [0, 72.9, 4.76], 0.11);
+    }
+  }
+  for (const [y, w, h] of [
+    [67.61, 8.6, 0.26],
+    [67.98, 9.08, 0.48],
+    [68.38, 9.5, 0.33],
+    [68.64, 9.8, 0.18],
+  ])
+    box(0, y, 0, w, h, w, gold);
   {
     const pr = [[0, 0]];
     for (let i = 0; i < 13; i++) {
@@ -921,6 +940,8 @@ export function swayambhu(parent: T.Object3D) {
     pr.push([0, 12.4]);
     add(lathe(pr, 40), gold, 0, 69.2, 0);
   }
+  // The shadowed core shows between the thirteen gilded rings.
+  add(new T.CylinderGeometry(0.99, 3.3, 12.35, 40), 0x33251c, 0, 75.32, 0);
   cyl(0, 69, 0, 0.8, 13, gold);
   add(
     lathe(

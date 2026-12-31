@@ -1278,3 +1278,156 @@ dialog:has(#gridLayout) {
     padding: 8px;
   }
 }
+
+dialog:has(#westTour) {
+  width: min(97vw, 840px);
+  padding: clamp(12px, 2vw, 22px);
+  background: #101c2a;
+}
+#westTour {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(386px, 1.32fr);
+  align-items: center;
+  gap: 20px;
+}
+#westTour p {
+  font-size: 14px;
+  margin: 8px 0;
+}
+#westMap {
+  position: relative;
+}
+#westMap canvas {
+  width: 100%;
+  display: block;
+  border-radius: 12px;
+}
+#westMap small,
+#westMap span {
+  position: absolute;
+  left: 10px;
+  font-size: 12px;
+  color: #d1e6ef;
+}
+#westMap small {
+  bottom: 5px;
+}
+#westMap span {
+  top: 8px;
+  font-weight: 800;
+}
+#westMap button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #101c2a;
+  background: var(--gold);
+  color: #141b26;
+  font-size: 13px;
+  font-weight: 800;
+}
+#westMap button.active {
+  background: #a9edf9;
+  box-shadow: 0 0 0 5px #89dcff42;
+}
+#westList > div {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 30px 56px 56px;
+  gap: 5px;
+  align-items: center;
+  border-top: 1px solid #263544;
+  padding: 3px 0;
+}
+#westList > div.active {
+  background: #203c4c;
+}
+#westList span {
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+}
+#westList strong {
+  font-size: 15px;
+}
+#westList small {
+  color: #a6bdcf;
+  font-size: 12px;
+}
+#westList button,
+.westModes button {
+  font-weight: 700;
+  margin: 0;
+  padding: 8px 0;
+  font-size: 14px;
+  background: #243548;
+  color: white;
+  border-radius: 7px;
+}
+#westList button:first-of-type {
+  color: #9ee3ed;
+}
+.westModes {
+  display: flex;
+  gap: 7px;
+}
+.westModes:last-child {
+  margin-top: 9px;
+}
+#westStart {
+  background: var(--gold);
+  color: #151d2a;
+}
+#westSummit {
+  background: #b1e4ef;
+  color: #182535;
+}
+#westTour button:hover {
+  filter: brightness(1.18);
+}
+@media (max-width: 670px) {
+  #westTour {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  #westMap {
+    grid-row: 2;
+    max-width: 310px;
+    width: 100%;
+    margin: auto;
+  }
+  #westList > div {
+    grid-template-columns: 22px minmax(0, 1fr) 52px 52px;
+  }
+  #westList small {
+    display: none;
+  }
+}
+@media (min-width: 671px) and (max-height: 720px) {
+  dialog:has(#westTour) {
+    padding: 12px;
+    max-height: 97dvh;
+  }
+  dialog:has(#westTour) h2 {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  #westList button {
+    padding: 5px 0;
+  }
+  #westList > div {
+    padding: 2px 0;
+  }
+  #westTour p {
+    margin: 4px 0;
+  }
+  #westMap {
+    max-width: 315px;
+    margin: auto;
+    width: 100%;
+  }
+}

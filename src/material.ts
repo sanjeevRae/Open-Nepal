@@ -40,11 +40,11 @@ function surface(name: string) {
   if (name === "diff") t.colorSpace = T.SRGBColorSpace;
   return t;
 }
+const roughness = surface("rough");
 export const road = new T.MeshPhongMaterial({
   map: surface("diff"),
   normalMap: surface("nor_gl"),
   normalScale: new T.Vector2(0.65, 0.65),
-  bumpMap: surface("rough"),
   vertexColors: true,
   specularMap: texture("wet", 0.42),
   shininess: 21,
@@ -52,11 +52,20 @@ export const road = new T.MeshPhongMaterial({
   side: T.DoubleSide,
 });
 road.onBeforeCompile = (shader) => {
+  shader.uniforms.asphaltRoughness = { value: roughness };
   shader.uniforms.wear = { value: wear };
   shader.fragmentShader =
-    "uniform sampler2D wear;\n" +
+    "uniform sampler2D wear,asphaltRoughness;\n" +
     shader.fragmentShader
       .replace("#include <color_fragment>", "")
+      .replace(
+        "#include <specularmap_fragment>",
+        `
+        #include <specularmap_fragment>
+        float polish=1.-texture2D(asphaltRoughness,vMapUv).r;
+        specularStrength*=.16+.84*polish*polish;
+      `,
+      )
       .replace(
         "#include <map_fragment>",
         `

@@ -1,3 +1,4 @@
+import { westCells, westShop, westStreet } from "./west";
 import { coverage, districtAt, districtKeys } from "./grid";
 import { inPark } from "./buddhaPark";
 import {
@@ -147,6 +148,7 @@ function tile(
   const [ii, jj] = k.split("_").map(Number),
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
+  const west = full ? westCells[k] : undefined;
   const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
   const asphalt = new Faces(),
@@ -313,6 +315,7 @@ function tile(
       }
     }
     if (!full) continue;
+    const detailed = west?.street?.includes(wi);
     const painted = (paving === asphalt || surface === 4) && w >= 5;
     const authored = along(x + dx / 2, z + dz / 2);
     const market =
@@ -321,8 +324,57 @@ function tile(
       for (const side of [-1, 1]) {
         const foot = sidewalk
           ? !!(sidewalk & (side < 0 ? 1 : 2))
-          : w >= 8 && len > 18;
+          : detailed || (w >= 8 && len > 18);
         if (foot) {
+          if (detailed && !bridge) {
+            const offset = (side * w) / 2;
+            for (const [which, from, to] of west?.pavement?.[wi] ?? []) {
+              if (which !== side) continue;
+              strip(
+                offset + side * 0.81,
+                1.64,
+                0.041,
+                "white",
+                concrete,
+                from,
+                to,
+              );
+              strip(
+                offset - side * 0.097,
+                0.17,
+                0.023,
+                "#493f36",
+                top,
+                from,
+                to,
+              );
+              const segments = Math.ceil((to - from) / 1.46);
+              for (let p = 0; p < segments; p++) {
+                const start = from + ((to - from) * p) / segments,
+                  end = from + ((to - from) * (p + 1)) / segments;
+                const color = (p + wi) % 2 ? "#323031" : "#e7e2d2";
+                strip(
+                  offset + side * 0.087,
+                  0.175,
+                  0.098,
+                  color,
+                  top,
+                  start,
+                  end,
+                );
+                top.add(
+                  [
+                    pt(offset, start, 0),
+                    pt(offset, end, 0),
+                    pt(offset, end, 0.098),
+                    pt(offset, start, 0.098),
+                  ],
+                  color,
+                );
+              }
+            }
+            continue;
+          }
           strip(side * (w / 2 + 0.81), 1.64, 0.041, "white", concrete, 0, len);
           strip(side * (w / 2 + 0.081), 0.17, 0.063, "#b3a493", top, 0, len);
           strip(side * (w / 2 - 0.097), 0.17, 0.023, "#493f36", top, 0, len);
@@ -359,7 +411,12 @@ function tile(
     }
     if (painted && count > 1) {
       for (let side of [-1, 1])
-        strip(side * (w / 2 - 0.29), 0.113, 0.024, "#f1eede");
+        strip(
+          side * (w / 2 - 0.29),
+          0.113,
+          0.024,
+          detailed ? "#e8c66a" : "#f1eede",
+        );
       for (let line = 1; line < count; line++) {
         const across = (line / count - 0.5) * w;
         if (line * 2 === count && !oneway)
@@ -392,7 +449,7 @@ function tile(
           strip(u, 0.41, 0.052, "#fff4dc", markings, t - 1.58, t + 1.58);
       }
     }
-    if (w >= 7 && len > 14) {
+    if (!detailed && w >= 7 && len > 14) {
       let p = pt((r() < 0.5 ? -1 : 1) * (w / 2 + 2.1), len / 2, 0);
       if (!avoidTree(p[0], p[2]) && along(p[0], p[2]).length() > 200)
         tree(props, p[0], p[2], r);
@@ -418,7 +475,8 @@ function tile(
     for (let [index, poly] of arr.entries()) {
       const water = !j && poly[0] === 1;
       if (!j) poly = poly.slice(1);
-      let a = poly.map((v) => v / 2),
+      const adjusted = j ? westCells[k]?.setbacks?.[index] : undefined;
+      let a = adjusted ?? poly.map((v) => v / 2),
         pts: T.Vector2[] = [];
       for (let i = 0; i < a.length; i += 2)
         pts.push(new T.Vector2(a[i], a[i + 1]));
@@ -494,8 +552,12 @@ function tile(
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
-      const shop = j && !school && shops?.[index];
-      if (shop && h >= 2.9) patanShop(props, shop, h, style);
+      const localShop = j && !school && west?.shops?.[index];
+      const shop = localShop || (j && !school && shops?.[index]);
+      if (shop && h >= 2.9) {
+        if (localShop) westShop(props, shop, h, style);
+        else patanShop(props, shop, h, style);
+      }
       // Fit the showcase houses only to rectangular lots around old squares and the hill.
       // Shortlist a few per tile, face the nearest street, retain the original collider.
       if (
@@ -919,10 +981,11 @@ function tile(
   lawns.build(mesh, grass);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
+  if (west) westStreet(west, props, mesh, blocks);
   if (props.children.length) mesh.add(bake(props));
   if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
     mesh.traverse((o) => {
-      if (o instanceof T.Mesh) contour(o);
+      if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) contour(o);
     });
   return { mesh, blocks, full };
 }
@@ -1327,7 +1390,8 @@ export class World {
       this.indexBlocks(old.blocks, false);
       this.scene.remove(old.mesh);
       old.mesh.traverse((m) => {
-        if (m instanceof T.Mesh) {
+        if (m instanceof T.InstancedMesh) m.dispose();
+        else if (m instanceof T.Mesh) {
           m.geometry.dispose();
           if (m.material.userData.disposable) {
             m.material.map?.dispose();

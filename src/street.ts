@@ -134,32 +134,91 @@ const brickwork = new T.MeshLambertMaterial({
     }
   }),
 });
+// A single atlas and a low-resolution cloth grid for all five colours.
+const fabric = new T.MeshLambertMaterial({
+  side: T.DoubleSide,
+  map: painted(1280, 320, (c) => {
+    const r = random(714);
+    ["#294c8e", "#f1e5ca", "#aa322b", "#26745c", "#e6a831"].forEach(
+      (color, i) => {
+        c.save();
+        c.translate(256 * i, 0);
+        c.fillStyle = color;
+        c.fillRect(0, 0, 256, 320);
+        c.fillStyle = "#241a1438";
+        c.fillRect(0, 0, 256, 14);
+        for (let j = 0; j < 320; j += 3) c.fillRect(0, j, 256, 0.65);
+        c.fillStyle = "#fff6d325";
+        for (let x = 0; x < 256; x += 4) c.fillRect(x, 0, 1, 320);
+        for (let k = 0; k < 4000; k++)
+          c.fillRect(r() * 256, r() * 320, 1 + r() * 3, 1 + r() * 2);
+        c.strokeStyle = "#211718a3";
+        c.lineWidth = 2;
+        c.strokeRect(15, 26, 226, 274);
+        c.strokeRect(21, 32, 214, 262);
+        // Printed wheel and borders. No imitation writing.
+        c.translate(128, 163);
+        for (const radius of [10, 17, 50, 58, 66]) {
+          c.beginPath();
+          c.arc(0, 0, radius, 0, 2 * pi);
+          c.stroke();
+        }
+        for (let j = 0; j < 8; j++) {
+          c.beginPath();
+          c.moveTo(0, 17);
+          c.lineTo(0, 50);
+          c.moveTo(-8, 62);
+          c.lineTo(0, 79);
+          c.lineTo(8, 62);
+          c.stroke();
+          c.rotate(pi / 4);
+        }
+        c.lineWidth = 3;
+        for (const sign of [-1, 1]) {
+          for (let k = 0; k < 4; k++)
+            for (let j = 0; j < 12; j++) {
+              const x = (j - 6) * 16 + 8,
+                y = (88 + 10 * k) * sign;
+              c.strokeRect(x - 4, y - 2, 8, 4);
+            }
+        }
+        c.restore();
+      },
+    );
+  }),
+});
 export function flags(g: T.Object3D, a: number[], b: number[], size = 0.48) {
-  let n = Math.floor(new V(...a).distanceTo(new V(...b)) / size);
+  const from = new V(...a),
+    to = new V(...b);
+  const n = Math.max(1, Math.floor(from.distanceTo(to) / size));
+  const lateral = new V(a[2] - b[2], 0, b[0] - a[0]).normalize();
   function point(i: number) {
-    let p = new V(...a).lerp(new V(...b), i / n);
-    p.y -= Math.sin((i / n) * pi) * 1.33;
+    const p = from.clone().lerp(to, i / n);
+    p.y -= Math.sin((i / n) * pi) * Math.min(1.33, n * size * 0.13);
     return p;
   }
   for (let i = 0; i < n; i++) {
-    let l = point(i),
-      r = point(i + 1),
-      p = l.clone().lerp(r, 0.5);
-    rod(g, dark, l.toArray(), r.toArray(), 0.014, 1, 4);
-    let m = box(
-      g,
-      ["#1454be", ivory, "#e52c28", "#239e68", "#ffbf19"][i % 5],
-      p.x,
-      p.y - size * 0.57,
-      p.z,
-      size * 0.9,
-      size * 1.2,
-      0.016,
-    );
-    m.rotation.order = "YXZ";
-    m.rotation.y = Math.atan2(l.z - r.z, r.x - l.x);
-    m.rotation.x = 0.216 + Math.sin(i * 2.7) * 0.34;
-    m.rotation.z = Math.atan2(r.y - l.y, size);
+    const l = point(i),
+      r = point(i + 1);
+    rod(g, dark, l.toArray(), r.toArray(), 0.012, 1, 4);
+    const cloth = new T.PlaneGeometry(1, 1, 4, 3),
+      { uv, position } = cloth.attributes;
+    const wind = 0.22 + 0.26 * Math.sin(i * 1.7);
+    for (let j = 0; j < uv.count; j++) {
+      const u = uv.getX(j),
+        v = 1 - uv.getY(j);
+      const p = l.clone().lerp(r, 0.054 + 0.89 * u);
+      p.addScaledVector(
+        lateral,
+        size * v * (wind + 0.117 * Math.sin(u * 7 + v * 2 + i)),
+      );
+      p.y -=
+        size * v * (1.13 - 0.29 * Math.abs(wind) + 0.054 * Math.cos(u * 5 + i));
+      position.setXYZ(j, p.x, p.y, p.z);
+      uv.setX(j, ((i % 5) + 0.018 + 0.964 * u) / 5);
+    }
+    cloth.computeVertexNormals();
+    g.add(new T.Mesh(cloth, fabric));
   }
 }
 export function stupa(g: T.Object3D, streams = 8) {
