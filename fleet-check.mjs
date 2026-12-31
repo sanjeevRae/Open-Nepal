@@ -99,6 +99,24 @@ try {
     spawn.traffic.some((t) => t.lot && t.visible) &&
       spawn.traffic.some((t) => !t.lot && t.visible),
   );
+  // Regression at the real start point. Avoid parking the SUV right
+  // behind the Bullet with no forward clearance to pull out.
+  if (!touch) {
+    await press();
+    const off = await step(200);
+    assert(!off.transfer && !off.ride);
+    await page.keyboard.press("Escape");
+    await click("Park a vehicle nearby");
+    await click("White SUV");
+    await press();
+    const on = await step(320);
+    assert(on.ride && on.traffic[on.fleet]?.model === "suv-white", on.toast);
+    await control("w", true);
+    const moved = await step(45);
+    await control("w", false);
+    assert(moved.speed > 5 && Math.hypot(moved.x - on.x, moved.z - on.z) > 2);
+    console.log("Spawn departure OK", moved.speed);
+  }
   for (const spec of touch ? [fleet[3], fleet[2]] : fleet) {
     await reset();
     if (touch) await page.locator("#pause").tap();

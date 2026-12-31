@@ -1,6 +1,6 @@
 import { MathUtils } from "three";
 const { damp, clamp } = MathUtils;
-// A single-track model for the two vehicles. All distances in metres.
+// Single-track steering with an estimated wheelbase for each vehicle. All distances in metres.
 export class Drive {
   yaw = 0;
   lean = 0;

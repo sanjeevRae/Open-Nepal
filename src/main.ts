@@ -443,12 +443,25 @@ async function boot() {
   function parkedBodyBike() {
     return body(broken.position, -broken.rotation.y, bikeSize);
   }
-  function parkAt(o: RoadUser, p: V, yaw: number, others: Body[]) {
+  function parkAt(
+    o: RoadUser,
+    p: V,
+    yaw: number,
+    others: Body[],
+    pullAway = 0,
+  ) {
     const spec = o.spec;
-    if (others.some((b) => clearance(body(p, yaw, spec), b) < 0.57))
-      return false;
-    for (const d of [-1, 0, 1]) {
-      const along = d * Math.max(0, spec.halfLength - spec.halfWidth * 0.65);
+    // Include the first metres of the drive in the space we check. The
+    // extra length extends only forward, keeping the rear bumper fixed.
+    const space = body(p, yaw, spec);
+    space.x += (Math.sin(yaw) * pullAway) / 2;
+    space.z -= (Math.cos(yaw) * pullAway) / 2;
+    space.halfLength += pullAway / 2;
+    if (others.some((b) => clearance(space, b) < 0.57)) return false;
+    const extent = Math.max(0, spec.halfLength - spec.halfWidth * 0.65);
+    const samples = [-extent, 0, extent];
+    for (let d = 1; d <= pullAway; d++) samples.push(extent + d);
+    for (const along of samples) {
       const x = p.x + Math.sin(yaw) * along,
         z = p.z - Math.cos(yaw) * along;
       if (!contains(boundary, x, z) || world.blocked(x, z, spec.halfWidth))
@@ -487,23 +500,26 @@ async function boot() {
                       .filter((t) => t !== o && t.car.visible)
                       .map((t) => parkedBody(t.car)),
                   ];
-                  for (const d of [1, -1])
-                    for (const f of [0, 2, -2, 4, -4]) {
-                      const q = player
-                        .clone()
-                        .addScaledVector(
-                          new V(Math.cos(heading), 0, Math.sin(heading)),
-                          d * (o.spec.halfWidth + 1.54),
-                        )
-                        .addScaledVector(
-                          new V(Math.sin(heading), 0, -Math.cos(heading)),
-                          f,
-                        );
-                      if (!parkAt(o, q, heading, others)) continue;
-                      selectedCar = o;
-                      msg(o.spec.name + " parked · Enter to board");
-                      return;
-                    }
+                  // Prefer a short walk to a right-hand driver's door and
+                  // a clear departure. Keep usable tight spaces as a fallback.
+                  for (const room of [4, 0])
+                    for (const f of [0, 2, -2, 4, -4, 5.5])
+                      for (const d of [-1, 1]) {
+                        const q = player
+                          .clone()
+                          .addScaledVector(
+                            new V(Math.cos(heading), 0, Math.sin(heading)),
+                            d * (o.spec.halfWidth + 1.54),
+                          )
+                          .addScaledVector(
+                            new V(Math.sin(heading), 0, -Math.cos(heading)),
+                            f,
+                          );
+                        if (!parkAt(o, q, heading, others, room)) continue;
+                        selectedCar = o;
+                        msg(o.spec.name + " parked · Enter to board");
+                        return;
+                      }
                   msg("Move into an open area to park");
                 },
               ] as [string, () => void],
