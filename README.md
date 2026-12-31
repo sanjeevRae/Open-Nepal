@@ -2,11 +2,23 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a Bullet or in an inDrive taxi. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 14 playable vehicles. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+
+## Driving around Kathmandu
+
+NPCs drive the ambulance, black SUV, white SUV, red SUV, local bus, red bus, microbus, police pickup, cargo truck and Safa Tempo. They also pedal the bicycle and cycle rickshaw. Look for parked vehicles near the kerb. To try any of these 12 models, get off your current vehicle, stand in a clear area and choose **Pause → Park a vehicle nearby**. The choice stays selected until you board it or move out of range.
+
+Press **Enter** or tap the vehicle button beside a parked vehicle to approach, open the door or mount, and take control. The **Take** prompt on an occupied vehicle signals the driver to brake, then your character walks to the driver's side and pulls them out. A driver has a 35% chance of trying to reclaim the vehicle. Drive away within about three seconds to escape. Drivers cannot reclaim moving vehicles. **Enter** cancels the approach or gets you out once seated.
+
+Drivers follow left-hand lanes and slow for traffic, crossing vehicles and the player on foot. Oriented vehicle footprints prevent cars driving through each other. A long queue or a blocked lane can still stop traffic. Nearby NPC taxis use the full taxi model. The distant taxi has separately baked vertex colours to keep its paint intact.
+
+The fleet uses the 12 GLBs supplied for Open Nepal. Dimensions, axles, seats and door cuts are fitted estimates. The game uses procedural animations on single-piece source models. Some door seams and contact points may be visible during entry. See `tools/fleet.py` for the conversion steps and file names. It needs the original models, NumPy, Node, sharp and gltfpack.
+
+Run `node traffic-check.mjs` with Node 24 for vehicle spacing, crossing and approach tests. With Vite on port 5173, run `node fleet-check.mjs` for all models and `TOUCH=1 node fleet-check.mjs` for a touch sample. After a production build, run `node fleet-release.mjs` against the preview server on port 4173 or pass the published URL to compare assets and drive the white SUV.
 
 ## Bullet and inDrive taxi
 
-Stop, then press **V** or choose **Pause → Switch to taxi**. Press **Enter** to stop and get off. On foot, **Enter** walks you to the closest vehicle within eight metres. Bhattay swings a leg over the Bullet or opens the taxi door and slides into the seat. Press **Enter** again while approaching to cancel. Movement keys or the touch stick also cancel the approach. If both vehicles are farther away, Enter calls the bike over first. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint. Traffic uses a lighter copy of the inDrive sedan with the same textures as the player car.
+Stop, then press **V** or choose **Pause → Switch to taxi**. Press **Enter** to stop and get off. On foot, **Enter** walks you to the closest vehicle within eight metres. Bhattay swings a leg over the Bullet or opens the taxi door and slides into the seat. Press **Enter** again while approaching to cancel. Movement keys or the touch stick also cancel the approach. If all vehicles are farther away, Enter calls the bike over first. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint.
 
 The two supplied models arrived as single meshes. `tools/vehicles.py` lists the steps to prepare the three browser assets, correct the axes, split out the moving parts and retain the material maps. The Bullet’s spokes and rims rotate inside the tyres because the original tread and mudguards share geometry. The front assembly steers together. The game fits tinted glass to the sedan and brightens the existing tail lamps under braking. If a vehicle file fails to load, the game can still start with the previous vehicle.
 

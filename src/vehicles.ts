@@ -1,9 +1,11 @@
+import { fleet, type VehicleSpec } from "./fleet";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { frontDoors } from "./doors";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { bike, finish, finishes, hatch, polished, reflection } from "./art";
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function model(file: string) {
   try {
     const { scene } = await loader.loadAsync("./" + file + ".glb");
@@ -67,7 +69,7 @@ function windows() {
   geometry.computeVertexNormals();
   const glass = polished("#15202a", 95, 0.55);
   glass.transparent = true;
-  glass.opacity = 0.83;
+  glass.opacity = 0.58;
   glass.depthWrite = false;
   glass.side = T.DoubleSide;
   glass.forceSinglePass = true;
@@ -79,9 +81,28 @@ sky.mapping = T.EquirectangularReflectionMapping;
 sky.needsUpdate = true;
 const factoryRed = new T.Color(finishes[0][1]);
 
+// Rear lamp centres and half sizes in body space. Mirrored on X. An
+// albedo mask alone also catches the red SUV paint and ambulance stripes.
+const suvLens = new T.Vector4(0.69, 1.24, 0.205, 0.073);
+const rearLamps: Record<string, T.Vector4> = {
+  "black-suv": suvLens,
+  "svu-red": suvLens,
+  "suv-white": suvLens,
+  ambulance: new T.Vector4(0.84, 0.88, 0.063, 0.138),
+  "local-bus": new T.Vector4(0.99, 1.09, 0.095, 0.115),
+  "red-bus": new T.Vector4(0.94, 1.1, 0.072, 0.054),
+  micro: new T.Vector4(0.84, 0.93, 0.054, 0.106),
+  "safa-tempo": new T.Vector4(0.68, 0.71, 0.075, 0.061),
+  "police-car": new T.Vector4(0.69, 0.84, 0.054, 0.127),
+  truck: new T.Vector4(1.12, 0.78, 0.232, 0.098),
+};
 // Mask the existing albedo, so the tank retains the metal badge, detailing
 // and baked shadows and only the red lenses light up when braking.
-function bodyPaint(source: T.MeshStandardMaterial, paint?: T.Color) {
+function bodyPaint(
+  source: T.MeshStandardMaterial,
+  paint?: T.Color,
+  spec?: VehicleSpec,
+) {
   const material = source.clone();
   material.envMap = sky;
   material.envMapIntensity = 0.56;
@@ -91,6 +112,12 @@ function bodyPaint(source: T.MeshStandardMaterial, paint?: T.Color) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       stopLamp: brake,
+      rearZ: { value: spec ? spec.halfLength - 0.48 : 1.48 },
+      rearLens: {
+        value: spec
+          ? (rearLamps[spec.id] ?? new T.Vector4(0, 0, 0, 0))
+          : new T.Vector4(0.655, 0.82, 0.33, 0.25),
+      },
       lacquer: { value: paint || factoryRed },
       original: { value: factoryRed },
     });
@@ -103,7 +130,8 @@ function bodyPaint(source: T.MeshStandardMaterial, paint?: T.Color) {
     shader.fragmentShader =
       `
       varying vec3 part;
-      uniform float stopLamp;
+      uniform float stopLamp, rearZ;
+      uniform vec4 rearLens;
       uniform vec3 lacquer, original;
     ` +
       shader.fragmentShader
@@ -126,7 +154,8 @@ function bodyPaint(source: T.MeshStandardMaterial, paint?: T.Color) {
           "#include <emissivemap_fragment>",
           `
       #include <emissivemap_fragment>
-      if (${paint ? "part.z > 1.08 && abs(part.x) < .08" : "part.z > 1.48 && abs(part.x) > .32"} && part.y > .51)
+      vec2 deltaLens = abs(vec2(abs(part.x), part.y) - rearLens.xy);
+      if (${paint ? "part.z > 1.08 && abs(part.x) < .08 && part.y > .51" : "part.z > rearZ && all(lessThan(deltaLens, rearLens.zw))"})
         totalEmissiveRadiance += red * (.17 + stopLamp * 2.6) * vec3(1., .044, .012);
     `,
         );
@@ -134,8 +163,13 @@ function bodyPaint(source: T.MeshStandardMaterial, paint?: T.Color) {
   return { material, brake };
 }
 
-function rig(root: T.Group, source: T.MeshStandardMaterial, paint?: T.Color) {
-  const { material, brake } = bodyPaint(source, paint);
+function rig(
+  root: T.Group,
+  source: T.MeshStandardMaterial,
+  paint?: T.Color,
+  spec?: VehicleSpec,
+) {
+  const { material, brake } = bodyPaint(source, paint, spec);
   const wheels: T.Mesh[] = [];
   const fork = root.getObjectByName("Fork");
   for (const part of root.children) {
@@ -160,9 +194,18 @@ function rig(root: T.Group, source: T.MeshStandardMaterial, paint?: T.Color) {
   };
 }
 
+// The Tempo was supplied on a display base. Restore the contact patches
+// lost when removing that base, leaving the original hubs and sidewalls.
+const tempoTyre = new T.CylinderGeometry(0.291, 0.291, 0.154, 32);
+const rubber = new T.MeshStandardMaterial({ color: 0x27282a, roughness: 0.92 });
 export async function loadVehicles() {
-  const [bullet, taxi, fleet] = await Promise.all(
-    ["bullet", "taxi", "taxi-traffic"].map(model),
+  const [bullet, taxi, proxyModel, ...models] = await Promise.all(
+    [
+      "bullet",
+      "taxi",
+      "taxi-traffic",
+      ...fleet.map((v) => "fleet/" + v.id),
+    ].map(model),
   );
   const makeBike = (paint = finish) => {
     if (bullet) return rig(bullet.scene.clone(), bullet.material, paint.color);
@@ -178,15 +221,44 @@ export async function loadVehicles() {
     };
   };
   const glass = windows();
-  const playerGlass = glass.clone();
+  // Keep the full UV layout on every nearby cab. The distant proxy
+  // stores its own vertex colours and never samples the taxi's texture.
+  const proxy = proxyModel?.scene.getObjectByName("Body") as T.Mesh | undefined;
+  const distant = proxy?.geometry.hasAttribute("color")
+    ? proxyModel
+    : undefined;
+  const paint = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.55,
+    side: T.DoubleSide,
+  });
   function cab(traffic: boolean) {
     if (!taxi) return undefined;
-    const instance = rig(
-      (traffic && fleet ? fleet : taxi).scene.clone(),
-      taxi.material,
-    );
-    instance.root.add(traffic ? glass.clone() : playerGlass);
-    return instance;
+    const close = rig(taxi.scene.clone(), taxi.material);
+    const far =
+      traffic && distant ? rig(distant.scene.clone(), paint) : undefined;
+    const root = new T.Group();
+    const pane = glass.clone();
+    close.root.add(pane);
+    // Build a separate assembly for the hinge only when the door is used.
+    const door = frontDoors(close.root, pane);
+    root.add(close.root);
+    if (far) {
+      far.root.visible = false;
+      root.add(far.root);
+    }
+    return {
+      root,
+      door,
+      update(travel: number, steering: number, braking: boolean, distance = 0) {
+        if (far) {
+          if (distance > 58) far.root.visible = true;
+          else if (distance < 49) far.root.visible = false;
+          close.root.visible = !far.root.visible;
+        }
+        (far?.root.visible ? far : close).update(travel, steering, braking);
+      },
+    };
   }
   // Keep Kiran’s blue bike independent of the garage colour.
   const playerCab = cab(false);
@@ -199,8 +271,33 @@ export async function loadVehicles() {
     broken: makeBike(body).root,
     bullet: !!bullet,
     hasTaxi: !!taxi,
-    door: playerCab ? frontDoors(playerCab.root, playerGlass) : () => {},
+    door: playerCab?.door ?? (() => {}),
     taxi: playerCab ?? { root: hatch(), update() {} },
-    traffic: () => cab(true),
+    traffic: (spec: VehicleSpec) => {
+      const model = models[fleet.indexOf(spec)];
+      if (!model) return cab(true) ?? { root: hatch(), update() {}, door() {} };
+      const instance = rig(
+        model.scene.clone(),
+        model.material,
+        undefined,
+        spec,
+      );
+      if (spec.id === "safa-tempo") {
+        for (const part of instance.root.children) {
+          if (!/^(Front|Rear)/.test(part.name)) continue;
+          const tyre = new T.Mesh(tempoTyre, rubber);
+          tyre.rotation.z = Math.PI / 2;
+          tyre.castShadow = tyre.receiveShadow = true;
+          part.add(tyre);
+        }
+      }
+      return {
+        ...instance,
+        door: spec.saddle
+          ? () => {}
+          : frontDoors(instance.root, undefined, spec),
+      };
+    },
+    available: fleet.filter((_, i) => models[i]),
   };
 }

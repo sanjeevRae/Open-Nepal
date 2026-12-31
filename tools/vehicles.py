@@ -1,8 +1,8 @@
 """Prepare the two user-supplied, single-piece models for Three.js.
 Requires NumPy, SciPy, Node with sharp, and gltfpack 1.3. In a work directory:
-npx gltfpack -i bullet_bike.glb -o bike-slim.glb -si .031 -sa -noq
-npx gltfpack -i taxi.glb -o taxi-slim.glb -si .018 -sa -noq
-npx gltfpack -i taxi.glb -o fleet-slim.glb -si .0025 -sa -noq
+npx gltfpack -i bullet_bike.glb -o bike-slim.glb -si 0.031 -sa -noq
+npx gltfpack -i taxi.glb -o taxi-slim.glb -si 0.018 -sa -noq
+npx gltfpack -i taxi.glb -o fleet-slim.glb -si 0.0025 -sa -noq
 python vehicles.py bike
 python vehicles.py taxi
 python vehicles.py fleet
@@ -142,7 +142,28 @@ def array(values, width=3, kind=5126):
 
 
 if fleet:
-    # The traffic copy uses the player texture in memory.
+    # The distant proxy crosses UV seams. Transfer colour from the detailed
+    # taxi by position and surface direction, never interpolate its broken UVs.
+    from scipy.spatial import cKDTree
+
+    vertices, normals, tex, _, source, blob = get("taxi-slim")
+    view = source["bufferViews"][source["images"][0]["bufferView"]]
+    start = view.get("byteOffset", 0)
+    code = """require("sharp")(require("fs").readFileSync(0)).resize(2048,2048)
+        .removeAlpha().raw().toBuffer().then(b=>process.stdout.write(b));"""
+    pixels = subprocess.run(
+        ["node", "-e", code],
+        input=blob[start : start + view["byteLength"]],
+        capture_output=True,
+        check=True,
+    ).stdout
+    atlas = np.frombuffer(pixels, np.uint8).reshape(2048, 2048, 3)
+    raw = to_world(vertices - [origin, 0, 0]) * scale
+    tree = cKDTree(np.column_stack((raw, 0.055 * to_world(normals))))
+    _, samples = tree.query(np.column_stack((pos, 0.055 * norm)), k=5)
+    u, v = (np.floor(tex * 2048).astype(int) % 2048).T
+    rgb = np.median(atlas[v, u][samples], axis=1) / 255
+    colours = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
     for key in ("samplers", "images", "materials", "textures"):
         g.pop(key, None)
 else:
@@ -232,7 +253,12 @@ for i, title in enumerate(["Body", *names]):
         pivot[1] = edge
         if bike:
             pivot[0] = 0
-    attrs = attributes(P, N, uv[vertices], idx)
+    if fleet:
+        attrs = dict(
+            POSITION=array(P), NORMAL=array(unit(N)), COLOR_0=array(colours[vertices])
+        )
+    else:
+        attrs = attributes(P, N, uv[vertices], idx)
     primitive = dict(attributes=attrs, indices=array(idx, 1, 5123))
     if not fleet:
         primitive["material"] = 0

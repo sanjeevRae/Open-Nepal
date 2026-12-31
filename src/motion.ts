@@ -17,10 +17,13 @@ export class Drive {
     steer: number,
     car: boolean,
     brake: boolean,
+    halfLength?: number,
   ) {
     let v = Math.abs(speed);
     let lock = (car ? 0.57 : 0.44) / (1 + v * 0.024);
-    let base = (speed * Math.tan(lock * steer)) / (car ? 2.62 : 1.63);
+    let base =
+      (speed * Math.tan(lock * steer)) /
+      (halfLength ? Math.max(1.08, halfLength * 1.22) : car ? 2.62 : 1.63);
     // Limit high-speed turning by available lateral grip.
     let limit = Math.min(car ? 1.18 : 1.62, (car ? 9 : 10.5) / Math.max(1, v));
     this.yaw = damp(this.yaw, clamp(base, -limit, limit), car ? 7 : 11, dt);

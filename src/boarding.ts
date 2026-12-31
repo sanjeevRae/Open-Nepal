@@ -1,3 +1,4 @@
+import type { VehicleSpec } from "./fleet";
 import { MathUtils, Vector3 as V } from "three";
 import type { Foot } from "./foot";
 
@@ -14,14 +15,15 @@ export function vehicleGap(
   center: V,
   yaw: number,
   car: boolean,
+  spec?: VehicleSpec,
 ) {
   const c = Math.cos(yaw),
     s = Math.sin(yaw);
   const right = (x - center.x) * c + (z - center.z) * s;
   const back = (z - center.z) * c - (x - center.x) * s;
   return Math.max(
-    Math.abs(right) - (car ? 0.84 : 0.365),
-    Math.abs(back) - (car ? 2.08 : 1.18),
+    Math.abs(right) - (spec?.halfWidth ?? (car ? 0.84 : 0.365)),
+    Math.abs(back) - (spec?.halfLength ?? (car ? 2.08 : 1.18)),
   );
 }
 export function at(center: V, yaw: number, right: number, back: number) {
@@ -44,12 +46,20 @@ export function approach(
   car: boolean,
   leaving: boolean,
   blocked: Blocked,
+  spec?: VehicleSpec,
+  occupied = false,
 ) {
   const point = (x: number, z: number) => at(center, yaw, x, z);
-  const x = car ? 1.26 : 0.72,
-    z = car ? 0.325 : 0.23;
+  const x = spec ? spec.halfWidth + 0.38 : car ? 1.26 : 0.72,
+    z = spec
+      ? spec.saddle
+        ? spec.seatZ
+        : spec.doorZ + spec.doorWidth + 0.108
+      : car
+        ? 0.325
+        : 0.23;
   const clear = (p: V) => !blocked(p.x, p.z);
-  const gap = (v: V) => vehicleGap(v.x, v.z, center, yaw, car);
+  const gap = (v: V) => vehicleGap(v.x, v.z, center, yaw, car, spec);
   function visible(from: V, to: V) {
     const steps = Math.ceil(from.distanceTo(to) / 0.115);
     const minGap = Math.min(0.215, gap(from));
@@ -60,11 +70,14 @@ export function approach(
     }
     return true;
   }
-  const sides = car ? [1, -1] : [-1, 1];
+  const sides = occupied ? [1] : car ? [1, -1] : [-1, 1];
   const nodes = [start.clone().setY(0)];
-  for (const side of sides) {
+  for (const side of [1, -1]) {
     for (const dir of [-1, 1]) {
-      const p = point(side * (car ? 1.24 : 0.77), dir * (car ? 2.48 : 1.54));
+      const p = point(
+        side * (spec ? x + 0.06 : car ? 1.24 : 0.77),
+        dir * (spec ? spec.halfLength + 0.43 : car ? 2.48 : 1.54),
+      );
       if (clear(p)) nodes.push(p);
     }
   }
@@ -78,8 +91,10 @@ export function approach(
       const a = (1.11 * i) / 8;
       const p = car
         ? point(
-            side * (0.752 + Math.sin(a) * 1.04),
-            -0.823 + Math.cos(a) * 1.04,
+            side *
+              ((spec ? spec.halfWidth * 0.84 : 0.752) +
+                Math.sin(a) * (spec?.doorWidth ?? 1.04)),
+            (spec?.doorZ ?? -0.823) + Math.cos(a) * (spec?.doorWidth ?? 1.04),
           )
         : point(side * (0.44 + (0.35 * i) / 8), 0.55);
       if (!clear(p)) {
@@ -88,8 +103,17 @@ export function approach(
       }
     }
     if (!free) continue;
+    if (
+      occupied &&
+      (!visible(stand, point(side * (x + 1.06), z + 0.22)) ||
+        !visible(stand, point(side * (x + 0.12), z + 0.89)))
+    )
+      continue;
     if (leaving) {
-      const away = point(side * (car ? 1.94 : 1.48), z + 0.16);
+      const away = point(
+        side * (spec ? x + 0.74 : car ? 1.94 : 1.48),
+        z + 0.16,
+      );
       return { side, stand, path: visible(stand, away) ? [away] : [] };
     }
     const points = [...nodes, stand],
@@ -124,6 +148,8 @@ export function approach(
 export type Transfer = NonNullable<ReturnType<typeof approach>> & {
   car: boolean;
   leaving: boolean;
+  spec?: VehicleSpec;
+  exchange: boolean;
   yaw: number;
   center: V;
   phase: "walk" | "seat" | "away";
@@ -133,6 +159,22 @@ export type Transfer = NonNullable<ReturnType<typeof approach>> & {
   facing: number;
   startHeading: number;
 };
+
+// Both people share a single timeline. The person outside opens the
+// door, makes room, pulls the occupant out and only then takes the seat.
+export function exchangeAt(t: Transfer) {
+  const q = t.leaving ? 1 - t.progress : t.progress;
+  const ramp = (a: number, b: number) => MathUtils.smoothstep(q, a, b);
+  const enter =
+    0.37 * Math.min(1, q / 0.2) + 0.63 * Math.max(0, (q - 0.56) / 0.44);
+  const exit = 1 - ramp(0.215, 0.545);
+  const pull = ramp(0.15, 0.31) * (1 - ramp(0.49, 0.61));
+  const shove = ramp(0.44, 0.63);
+  return { q, enter, exit, pull, shove };
+}
+export function expelled(t: Transfer) {
+  return at(t.stand, t.yaw, t.side * 1.06, 0.22).setY(t.center.y);
+}
 
 export function advanceTransfer(
   t: Transfer,
@@ -148,7 +190,7 @@ export function advanceTransfer(
     if (before > 0.026) {
       const metres = foot.approach(dt, player, dest, blocked);
       t.stuck = metres > 0.0001 ? 0 : t.stuck + dt;
-      if (t.stuck > 0.35 || t.elapsed > 13)
+      if (t.stuck > 0.35 || t.elapsed > 18)
         return t.leaving ? "done" : "blocked";
       if (player.distanceTo(dest) > 0.026) return;
     }
@@ -160,19 +202,21 @@ export function advanceTransfer(
     t.facing = foot.facing;
     foot.velocity.set(0, 0, 0);
   }
-  const duration = t.car ? 2.25 : 1.54;
+  const duration = t.exchange ? 3.82 : t.car ? 2.25 : 1.54;
   t.progress = MathUtils.clamp(
     t.progress + (t.leaving ? -dt : dt) / duration,
     0,
     1,
   );
   // Move the gameplay origin over the same interval as the animated hips.
+  const motion = t.exchange ? exchangeAt(t) : undefined;
   const settle = MathUtils.smoothstep(
-    t.progress,
+    motion ? (t.leaving ? motion.exit : motion.enter) : t.progress,
     t.car ? 0.355 : 0.18,
     t.car ? 0.82 : 0.81,
   );
   player.lerpVectors(t.stand, t.center, settle).setY(0);
+  if (motion && t.leaving) player.lerp(expelled(t), motion.shove).setY(0);
   if (t.leaving && t.progress <= 0) {
     foot.reset(t.facing);
     if (t.path.length) {

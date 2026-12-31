@@ -1,6 +1,7 @@
+import type { VehicleSpec } from "./fleet";
 import { MathUtils, Quaternion, Vector3 as V } from "three";
 import type { human } from "./art";
-import { turn, type Transfer } from "./boarding";
+import { exchangeAt, turn, type Transfer } from "./boarding";
 
 type Actor = ReturnType<typeof human>;
 const { smoothstep: s, lerp, clamp } = MathUtils;
@@ -61,6 +62,51 @@ function reach(a: Actor, index: number, end: V, pole: V, weight: number) {
 // Keep these targets in metres, including for the shorter Classic rig.
 const footwell = new V(0.126, 0.26, -0.606);
 const seatHeight = -0.56;
+export function driving(
+  a: Actor,
+  vehicle: { position: V; quaternion: Quaternion },
+  spec: VehicleSpec | undefined,
+  side: number,
+  classic: boolean,
+  travel = 0,
+) {
+  a.g.position
+    .set(
+      side * (spec?.seatX ?? 0.333),
+      spec?.seatY ?? seatHeight,
+      spec?.seatZ ?? 0.026,
+    )
+    .applyQuaternion(vehicle.quaternion)
+    .add(vehicle.position);
+  a.g.quaternion.copy(vehicle.quaternion);
+  seated(a, !spec?.saddle, classic, 1);
+  if (spec?.saddle) {
+    const phase = travel * 1.89;
+    // Opposing cranks and a narrower grip than the Bullet.
+    for (const i of [0, 1]) {
+      const sign = i ? 1 : -1;
+      reach(
+        a,
+        2 * i + 1,
+        new V(
+          sign * 0.135,
+          0.355 + sign * 0.163 * Math.cos(phase),
+          -0.154 + sign * 0.163 * Math.sin(phase),
+        ),
+        new V(sign * 0.18, 0, -1),
+        1,
+      );
+      reach(
+        a,
+        2 * i,
+        new V(sign * 0.18, 1.02, -0.48),
+        new V(sign * 0.18, -1, 0.25),
+        1,
+      );
+    }
+  }
+}
+
 export function seated(
   actor: Actor,
   car: boolean,
@@ -136,8 +182,13 @@ export function poseTransfer(
   classic: boolean,
   bullet: boolean,
   ground: number,
+  owner = false,
 ) {
-  const { progress: p, car, side, yaw } = t;
+  const { car, side, yaw, spec } = t;
+  const exchange = t.exchange ? exchangeAt(t) : undefined;
+  const pulling = owner === t.leaving;
+  const p = exchange ? (pulling ? exchange.enter : exchange.exit) : t.progress;
+  const facing = owner || t.leaving ? yaw : t.facing;
   const { torso, g } = a;
   const settle = s(p, car ? 0.355 : 0.18, car ? 0.82 : 0.81);
   const seatedY = car
@@ -168,7 +219,7 @@ export function poseTransfer(
         0.041 * brace,
       lerp(0.23, bullet ? 0.3 : 0, settle),
     );
-    angle = turn(yaw, t.facing, 1 - s(p, 0, 0.225)) - yaw - side * 0.32 * brace;
+    angle = turn(yaw, facing, 1 - s(p, 0, 0.225)) - yaw - side * 0.32 * brace;
     torso.rotation.x -= 0.46 * brace;
     torso.rotation.y += side * 0.17 * lift;
     torso.rotation.z += side * 0.14 * lift;
@@ -206,7 +257,7 @@ export function poseTransfer(
       );
     }
   } else {
-    const pull = doorAngle(p),
+    const pull = doorAngle(exchange?.enter ?? p),
       open = pull * 1.11;
     const dip = s(p, 0.31, 0.56) * (1 - s(p, 0.64, 0.87));
     const down = s(p, 0.395, 0.735),
@@ -219,7 +270,7 @@ export function poseTransfer(
       0.325 + 0.065 * pull * (1 - down) - 0.299 * slide,
     );
     angle =
-      turn(yaw, t.facing, 1 - s(p, 0, 0.135)) -
+      turn(yaw, facing, 1 - s(p, 0, 0.135)) -
       yaw +
       side *
         (-0.92 * s(p, 0, 0.145) * (1 - s(p, 0.19, 0.41)) +
@@ -265,6 +316,61 @@ export function poseTransfer(
           )
         : local(side * 0.46, 1.019, -0.535);
       reach(a, 2 * i, handle, new V(sign * 0.34, -1, 0.24), hold);
+    }
+  }
+  if (spec) {
+    const weight = car ? s(p, 0.39, 0.813) : settle;
+    root.x +=
+      side *
+      lerp(
+        spec.halfWidth + 0.38 - (car ? 1.26 : 0.72),
+        spec.seatX - (car ? 0.333 : 0),
+        weight,
+      );
+    root.z += lerp(
+      (car ? spec.doorZ + spec.doorWidth + 0.108 : spec.seatZ) -
+        (car ? 0.325 : 0.23),
+      spec.seatZ - (car ? 0.026 : bullet ? 0.3 : 0),
+      weight,
+    );
+    // Raise the hips as the driver climbs into a tall cab.
+    root.y += (spec.seatY - seatedY) * (car ? s(p, 0.32, 0.73) : settle);
+  }
+  if (exchange) {
+    const { pull, shove, q } = exchange;
+    if (pulling) {
+      root.z += pull * 0.89;
+      root.x += side * 0.12 * pull;
+      root.y -= 0.081 * pull;
+      angle -= side * 0.76 * pull;
+      torso.rotation.x -= 0.31 * pull;
+      torso.rotation.y += side * 0.22 * pull;
+      // Brace and take hold with both hands, then release into the step back.
+      for (const i of [0, 2]) {
+        a.limbs[i].rotation.set(
+          lerp(a.limbs[i].rotation.x, 1.16, pull),
+          0,
+          (i ? 1 : -1) * 0.18 * pull + a.limbs[i].rotation.z * (1 - pull),
+        );
+        a.joints[i].rotation.set(
+          lerp(a.joints[i].rotation.x, 0.41 + 0.56 * s(q, 0.3, 0.46), pull),
+          0,
+          0,
+        );
+      }
+    } else {
+      root.x += side * 1.06 * shove;
+      root.z += 0.22 * shove;
+      const stumble = Math.sin(Math.PI * shove);
+      angle += side * 0.67 * shove;
+      root.y -= 0.18 * stumble;
+      torso.rotation.z -= side * 0.54 * stumble;
+      torso.rotation.x -= 0.37 * stumble;
+      for (const i of [0, 2]) {
+        a.limbs[i].rotation.z += (i ? 1 : -1) * 0.97 * stumble;
+        a.limbs[i + 1].rotation.x += (i ? 0.46 : -0.52) * stumble;
+        a.joints[i + 1].rotation.x -= 0.61 * stumble;
+      }
     }
   }
   g.rotation.set(0, -yaw - angle, 0, "YXZ");

@@ -1,12 +1,26 @@
+import { cabSpec, type VehicleSpec } from "./fleet";
+import {
+  body,
+  blockedMove,
+  clearance,
+  TrafficCar,
+  junctions,
+  bike as bikeSize,
+  taxi as taxiSize,
+  pedestrian,
+  type Body,
+} from "./traffic";
 import {
   advanceTransfer,
+  exchangeAt,
+  expelled,
   approach,
   boardingRange,
   turn,
   vehicleGap,
   type Transfer,
 } from "./boarding";
-import { doorAngle, poseTransfer, seated } from "./boardingPose";
+import { doorAngle, poseTransfer, driving } from "./boardingPose";
 import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./chaitya";
@@ -66,18 +80,7 @@ import {
   Swords,
   Flag,
 } from "lucide";
-import {
-  V,
-  topi,
-  G,
-  pi,
-  finishes,
-  human,
-  vehicle,
-  group,
-  ball,
-  random,
-} from "./art";
+import { V, topi, G, pi, finishes, human, group, ball, random } from "./art";
 import { along, local, angle } from "./street";
 import {
   loadFrontages,
@@ -280,8 +283,9 @@ async function boot() {
   let transfer: Transfer | undefined;
   let seatSide = 1;
   let motor = bikeRoot;
-  const inCar = () => motor === sedan;
-  const activeVehicle = () => (inCar() ? vehicles.taxi : vehicles.player);
+  const inCar = () => motor !== bikeRoot;
+  const activeVehicle = () =>
+    fleetActive()?.cab ?? (inCar() ? vehicles.taxi : vehicles.player);
   const carName = vehicles.hasTaxi ? "taxi" : "car";
   applyFinish();
   const { broken, tools } = roadside(scene, vehicles.broken);
@@ -360,112 +364,314 @@ async function boot() {
   const under = shade.clone();
   under.scale.set(1.18, 1, 2.34);
   sedan.add(under);
-  const rng = random(77),
-    traffic = Array.from({ length: 10 }, (_, i) => {
-      const cab = i % 4 === 0 ? undefined : vehicles.traffic();
-      const car =
-        cab?.root ??
-        vehicle(
-          i % 4 === 0,
-          ["#fceecf", "#eeae31", "#eb5441", "#f5f5eb", "#53ae9a"][i % 5],
-        );
-      scene.add(car);
-      let blob = shade.clone();
-      blob.scale.set(1.25, 1, i % 4 === 0 ? 3.2 : 2.37);
-      car.add(blob);
-      return {
-        car,
-        cab,
-        travel: 0,
-        dir: i % 2 ? 1 : -1,
-        pace: 6 + rng() * 5,
-        dist: i == 0 ? -74 : i == 1 ? 53 : (i % 2 ? -1 : 1) * (80 + i * 19),
-      };
-    });
-  const junctions = new Map<string, typeof map.links>();
-  for (const l of map.links)
-    if (l.w >= 7) {
-      for (const key of [l.x + "," + l.z, l.X + "," + l.Z]) {
-        if (!junctions.has(key)) junctions.set(key, []);
-        junctions.get(key)!.push(l);
-      }
+  const rng = random(77);
+  const parkedIds = [
+    "cycle",
+    "micro",
+    "svu-red",
+    "ricksha",
+    "suv-white",
+    "safa-tempo",
+  ];
+  const catalogue = [...vehicles.available, cabSpec];
+  const traffic = [...catalogue, ...vehicles.available].map((spec, i) => {
+    const lot = i >= catalogue.length;
+    const index = parkedIds.indexOf(spec.id);
+    const cab = vehicles.traffic(spec);
+    const car = cab.root;
+    car.visible = false;
+    scene.add(car);
+    const blob = shade.clone();
+    blob.scale.set(spec.halfWidth * 1.16, 1, spec.halfLength * 1.12);
+    car.add(blob);
+    const id = [0, 2, 4, 6, 7, 8][i % 6];
+    const driver = human(false, false, residents[id].color, id, id + 1);
+    driver.g.visible = false;
+    scene.add(driver.g);
+    const flow = new TrafficCar(
+      spec,
+      Math.min(spec.maxSpeed * 0.72, 6 + rng() * 5),
+    );
+    return {
+      car,
+      cab,
+      driver,
+      flow,
+      spec,
+      lot,
+      automatic: lot && index >= 0,
+      dir: i % 2 ? 1 : -1,
+      dist: lot
+        ? ([15, -34, 56, -88, 119, -161][index] ?? 0)
+        : [-74, 53, -38, 101, 86, -114, 140, -158, 166, -193, 207, -227, -52][
+            i
+          ],
+      reaction: undefined as
+        | { start: number; point: V; stand: V; yaw: number; retaliate: boolean }
+        | undefined,
+    };
+  });
+  type RoadUser = (typeof traffic)[number];
+  const roads = junctions(map.links);
+  const fleetVehicle = (v: G) => traffic.find((o) => o.car === v);
+  const fleetActive = () => fleetVehicle(motor);
+  const sizeOf = (v: G) =>
+    v === bikeRoot ? bikeSize : (fleetVehicle(v)?.spec ?? taxiSize);
+  const parkedBody = (v: G) => body(v.position, -v.rotation.y, sizeOf(v));
+  let waiting: RoadUser | undefined;
+  let previousVehicle = motor;
+  function occupiedBodies() {
+    const fixed: Body[] = [];
+    for (const v of [sedan, bikeRoot])
+      if (!ride || motor !== v) fixed.push(parkedBody(v));
+    fixed.push(
+      body(
+        player,
+        ride ? heading : foot.facing,
+        ride ? sizeOf(motor) : pedestrian,
+        ride ? speed : 0,
+      ),
+    );
+    if (broken.visible) fixed.push(parkedBodyBike());
+    if (transfer?.phase === "seat") {
+      fixed.push(body(transfer.stand, transfer.yaw, pedestrian));
+      if (transfer.exchange)
+        fixed.push(body(expelled(transfer), transfer.yaw, pedestrian));
     }
-  function moveCar(o: (typeof traffic)[number], dt: number) {
-    let { car, dir } = o;
-    if (clock < car.userData.retryAt) return;
-    if (!car.userData.path || groundDistance(car.position, player) > 265) {
-      let center = player
-        .clone()
-        .add(
-          new V(Math.sin(heading), 0, -Math.cos(heading)).multiplyScalar(
-            o.dist,
+    return fixed;
+  }
+  function parkedBodyBike() {
+    return body(broken.position, -broken.rotation.y, bikeSize);
+  }
+  function parkAt(o: RoadUser, p: V, yaw: number, others: Body[]) {
+    const spec = o.spec;
+    if (others.some((b) => clearance(body(p, yaw, spec), b) < 0.57))
+      return false;
+    for (const d of [-1, 0, 1]) {
+      const along = d * Math.max(0, spec.halfLength - spec.halfWidth * 0.65);
+      const x = p.x + Math.sin(yaw) * along,
+        z = p.z - Math.cos(yaw) * along;
+      if (!contains(boundary, x, z) || world.blocked(x, z, spec.halfWidth))
+        return false;
+    }
+    o.flow.taken = true;
+    o.flow.box.speed = 0;
+    o.reaction = undefined;
+    o.car.position.copy(p).setY(pavement(p));
+    o.car.rotation.set(0, -yaw, 0, "YXZ");
+    o.car.visible = true;
+    o.cab.update(0, 0, false);
+    return true;
+  }
+  function vehicleList() {
+    if (ride || transfer || waiting) {
+      resume();
+      msg("Get out first");
+      return;
+    }
+    panel(
+      "Park a vehicle nearby",
+      "<p>Choose one of the local vehicles. Leave space beside you, then press Enter or tap the vehicle button to get in.</p>",
+      [
+        ...traffic
+          .filter((o) => o.lot)
+          .map(
+            (o) =>
+              [
+                o.spec.name,
+                () => {
+                  resume();
+                  const others = [
+                    ...occupiedBodies(),
+                    ...traffic
+                      .filter((t) => t !== o && t.car.visible)
+                      .map((t) => parkedBody(t.car)),
+                  ];
+                  for (const d of [1, -1])
+                    for (const f of [0, 2, -2, 4, -4]) {
+                      const q = player
+                        .clone()
+                        .addScaledVector(
+                          new V(Math.cos(heading), 0, Math.sin(heading)),
+                          d * (o.spec.halfWidth + 1.54),
+                        )
+                        .addScaledVector(
+                          new V(Math.sin(heading), 0, -Math.cos(heading)),
+                          f,
+                        );
+                      if (!parkAt(o, q, heading, others)) continue;
+                      selectedCar = o;
+                      msg(o.spec.name + " parked · Enter to board");
+                      return;
+                    }
+                  msg("Move into an open area to park");
+                },
+              ] as [string, () => void],
           ),
-        );
-      let seg = map.near(center, true);
-      if (seg.p.distanceTo(center) > 29) seg = map.near(center, false, true);
+        ["Back", pause],
+      ],
+    );
+  }
+  let selectedCar: RoadUser | undefined;
+  function moveTraffic(dt: number) {
+    const fixed = occupiedBodies();
+    for (const o of traffic) {
+      if (o.flow.taken && !(ride && motor === o.car))
+        fixed.push(parkedBody(o.car));
+      if (o.reaction)
+        fixed.push(body(o.reaction.point, o.reaction.yaw, pedestrian));
+    }
+    for (const o of traffic) {
+      const { car, flow } = o;
+      const heldCar = waiting === o || (transfer && motor === car);
+      if (flow.taken) {
+        if (car !== motor && groundDistance(car.position, player) > 265)
+          resetCar(o);
+        continue;
+      }
+      if (flow.retry > clock || (o.lot && !o.automatic)) continue;
+      const others = fixed.concat(
+        traffic
+          .filter((t) => t !== o && t.flow.lane && !t.flow.taken)
+          .map((t) => t.flow.box),
+      );
+      const range = groundDistance(car.position, player);
       if (
-        seg.p.distanceTo(player) > 240 ||
-        seg.p.distanceTo(player) < 14 ||
-        hillRadius(seg.p.x, seg.p.z) < 118
-      ) {
-        car.userData.retryAt = clock + 1.2;
-        car.visible = false;
-        return;
+        !heldCar &&
+        flow.lane &&
+        (range > 265 || (flow.stopped > 7 && range > 65))
+      )
+        resetCar(o);
+      if (!flow.lane) {
+        const center = player
+          .clone()
+          .addScaledVector(
+            new V(Math.sin(heading), 0, -Math.cos(heading)),
+            o.dist,
+          );
+        let seg = map.near(center, true);
+        if (groundDistance(seg.p, center) > 29)
+          seg = map.near(center, false, true);
+        if (o.lot) {
+          // Parallel parking just inside the kerb on broad roads.
+          const l = seg.link;
+          const sign = (Math.cos(l.angle - heading) > 0 ? 1 : -1) * o.dir;
+          const yaw = l.angle + (sign < 0 ? pi : 0);
+          const curb = Math.max(
+            l.w * 0.5 - o.spec.halfWidth - 0.18,
+            l.w * 0.26 + o.spec.halfWidth + 1.35,
+          );
+          const q = seg.p
+            .clone()
+            .addScaledVector(new V(Math.cos(yaw), 0, Math.sin(yaw)), -curb);
+          if (
+            groundDistance(q, player) < 10 ||
+            groundDistance(q, player) > 230 ||
+            !parkAt(o, q, yaw, others)
+          ) {
+            flow.retry = clock + 2;
+            o.dist = Math.sign(o.dist) * (26 + 150 * rng());
+          } else fixed.push(parkedBody(car));
+          continue;
+        }
+        const distance = groundDistance(seg.p, player);
+        const sign = (Math.cos(seg.link.angle - heading) > 0 ? 1 : -1) * o.dir;
+        const at = groundDistance(seg.p, new V(seg.link.x, 0, seg.link.z));
+        if (
+          distance > 245 ||
+          distance < 22 ||
+          hillRadius(seg.p.x, seg.p.z) < 118 ||
+          !flow.place({ link: seg.link, sign }, at, others)
+        ) {
+          flow.retry = clock + 1.2;
+          o.dist = Math.sign(o.dist) * (58 + 155 * rng());
+          continue;
+        }
       }
-      car.userData.path = seg.link;
-      car.userData.sign =
-        (Math.cos(seg.link.angle - heading) > 0 ? 1 : -1) * dir;
-      car.userData.t = seg.p.distanceTo(new V(seg.link.x, 0, seg.link.z));
-    }
-    car.visible = true;
-    let state = car.userData,
-      l = state.path;
-    // Slow down for a rider or walker crossing the lane ahead.
-    const dx = player.x - car.position.x,
-      dz = player.z - car.position.z;
-    const sin = Math.sin(car.rotation.y),
-      cos = Math.cos(car.rotation.y);
-    const ahead = -dx * sin - dz * cos;
-    const inLane = Math.abs(dx * cos - dz * sin) < (inCar() ? 2.1 : 1.55);
-    const desired =
-      inLane && ahead > 0
-        ? T.MathUtils.clamp((ahead - 3.7) * 1.3, 0, o.pace)
-        : o.pace;
-    state.pace = T.MathUtils.damp(
-      state.pace ?? o.pace,
-      desired,
-      desired < o.pace ? 8 : 2,
-      dt,
-    );
-    o.travel += dt * state.pace;
-    o.cab?.update(o.travel, 0, state.pace - desired > 0.6);
-    state.t += state.sign * dt * state.pace;
-    if (state.t < 0 || state.t > l.len) {
-      let x = state.sign > 0 ? l.X : l.x,
-        z = state.sign > 0 ? l.Z : l.z;
-      const next =
-        junctions.get(x + "," + z)?.find((a) => a !== l && a.w === l.w) ??
-        junctions.get(x + "," + z)?.find((a) => a !== l);
-      if (!next) {
-        state.sign *= -1;
-        state.t = Math.max(0, Math.min(l.len, state.t));
-      } else {
-        state.path = l = next;
-        state.sign = l.x === x && l.z === z ? 1 : -1;
-        state.t = state.sign > 0 ? 0 : l.len;
+      flow.tick(dt, roads, others, !!heldCar);
+      const b = flow.box;
+      car.visible = true;
+      car.position.set(b.x, elevation(b.x, b.z), b.z);
+      car.rotation.set(0, -b.yaw, 0, "YXZ");
+      if (waiting === o && b.speed < 0.01) {
+        waiting = undefined;
+        dismount(car);
       }
     }
-    let dirAngle = l.angle + (state.sign < 0 ? pi : 0);
-    car.position.set(
-      l.x +
-        Math.sin(l.angle) * state.t -
-        Math.min(5.65, l.w * 0.34) * Math.cos(dirAngle),
-      0,
-      l.z -
-        Math.cos(l.angle) * state.t -
-        Math.min(5.65, l.w * 0.34) * Math.sin(dirAngle),
-    );
-    car.rotation.y = -dirAngle;
+    for (const o of traffic) {
+      const r = o.reaction;
+      if (!r) continue;
+      const age = clock - r.start;
+      if (
+        !ride ||
+        motor !== o.car ||
+        Math.abs(speed) > 0.5 ||
+        groundDistance(player, o.car.position) > 1
+      )
+        r.retaliate = false;
+      if (r.retaliate && age >= 3.3) {
+        r.retaliate = false;
+        dismount(o.car, true);
+      }
+      if (age > 10 && groundDistance(r.point, player) > 50)
+        o.reaction = undefined;
+    }
+  }
+  function resetCar(o: RoadUser) {
+    o.flow.lane = undefined;
+    o.flow.taken = false;
+    o.flow.retry = 0;
+    o.reaction = undefined;
+    o.car.visible = o.driver.g.visible = false;
+    o.cab.door(1, 0);
+  }
+  function renderTraffic() {
+    for (const o of traffic) {
+      const { car, driver, flow, spec } = o;
+      const distance = groundDistance(car.position, player);
+      const current = car === motor;
+      const swap =
+        current && transfer?.phase === "seat" && transfer.exchange
+          ? transfer
+          : undefined;
+      if (car.visible && !flow.taken)
+        o.cab.update(flow.travel, flow.steering, flow.braking, distance);
+      const actor = driver.g;
+      actor.visible = false;
+      if (swap) {
+        actor.visible = true;
+        for (const joint of driver.joints) joint.rotation.set(0, 0, 0);
+        actor.position.set(0, swap.center.y + gait(driver, 0, 0, 0), 0);
+        express(actor, clock, 0.4, 0);
+        poseTransfer(driver, swap, true, false, swap.center.y, true);
+      } else if (o.reaction) {
+        const r = o.reaction,
+          age = clock - r.start;
+        const returnToDoor = r.retaliate
+          ? T.MathUtils.smoothstep(age, 2.2, 3.3)
+          : 0;
+        actor.visible = groundDistance(r.point, player) < 55;
+        actor.position.lerpVectors(r.point, r.stand, returnToDoor);
+        actor.position.y = r.point.y;
+        actor.rotation.set(0, -r.yaw - 0.67 - returnToDoor * -2.1, 0);
+        for (const joint of driver.joints) joint.rotation.set(0, 0, 0);
+        const walking = returnToDoor > 0 && returnToDoor < 1;
+        actor.position.y += gait(driver, age * 7.4, walking ? 0.73 : 0.05, 0);
+        driver.torso.rotation.set(
+          -0.08 - 0.28 * Math.max(0, 1 - age * 1.6),
+          0,
+          0,
+        );
+        if (!walking)
+          driver.limbs[0].rotation.x +=
+            (1.17 + 0.23 * Math.sin(age * 6)) *
+            (1 - T.MathUtils.smoothstep(age, 3, 5));
+        express(actor, clock, 0.34, 0);
+      } else if (car.visible && !flow.taken && distance < 36) {
+        actor.visible = true;
+        driving(driver, car, spec, 1, true, flow.travel);
+      }
+    }
   }
   function makeResident(index: number) {
     const profile = residents[index];
@@ -1526,7 +1732,24 @@ async function boot() {
       dismount();
       return;
     }
+    if (fleetActive()) {
+      dismount();
+      return;
+    }
     const other = inCar() ? bikeRoot : sedan;
+    const changed = body(player, heading, sizeOf(other));
+    const parked = body(other.position, -other.rotation.y, sizeOf(motor));
+    if (
+      traffic.some(
+        (o) =>
+          o.car.visible &&
+          (clearance(changed, parkedBody(o.car)) < 0.12 ||
+            clearance(parked, parkedBody(o.car)) < 0.12),
+      )
+    ) {
+      msg("Move clear of traffic to switch vehicles");
+      return;
+    }
     seatSide = 1;
     let park = other.position.clone(),
       dir = other.rotation.y;
@@ -1551,7 +1774,7 @@ async function boot() {
           : "Bhattay Dai’s bike",
     );
   }
-  function nearbyGround(origin: V, a: number, r: number) {
+  function nearbyGround(origin: V, a: number, r: number, callingBike = false) {
     for (const turn of [
       0,
       pi,
@@ -1565,51 +1788,95 @@ async function boot() {
       const q = origin
         .clone()
         .addScaledVector(new V(Math.cos(a + turn), 0, Math.sin(a + turn)), r);
+      const space = body(q, a, callingBike ? bikeSize : pedestrian);
       if (
         contains(boundary, q.x, q.z) &&
-        !world.blocked(q.x, q.z, 0.28) &&
+        !world.blocked(q.x, q.z, callingBike ? bikeSize.halfWidth : 0.28) &&
+        (!callingBike || clearance(space, parkedBody(sedan)) > 0.4) &&
         !traffic.some(
-          (t) => t.car.visible && groundDistance(t.car.position, q) < 1.7,
+          (t) => t.car.visible && clearance(space, parkedBody(t.car)) < 0.4,
         )
       )
         return q;
     }
   }
   function nearestVehicle() {
-    const bikeDist = groundDistance(player, bikeRoot.position),
-      taxiDist = groundDistance(player, sedan.position);
-    if (Math.min(bikeDist, taxiDist) > boardingRange) return;
-    return bikeDist < taxiDist ? bikeRoot : sedan;
+    if (
+      selectedCar?.car.visible &&
+      groundDistance(player, selectedCar.car.position) <= boardingRange
+    )
+      return selectedCar.car;
+    selectedCar = undefined;
+    let choice: G | undefined,
+      best = boardingRange;
+    for (const v of [
+      bikeRoot,
+      sedan,
+      ...traffic.filter((o) => o.car.visible).map((o) => o.car),
+    ]) {
+      // Keep the eight-metre approach limit, but compare actual edges.
+      // Standing beside a bus cab should select it ahead of a nearby bike.
+      if (groundDistance(player, v.position) > boardingRange) continue;
+      const d = vehicleGap(
+        player.x,
+        player.z,
+        v.position,
+        -v.rotation.y,
+        v !== bikeRoot,
+        fleetVehicle(v)?.spec,
+      );
+      if (d < best) {
+        best = d;
+        choice = v;
+      }
+    }
+    return choice;
   }
-  function obstructed(x: number, z: number, vehicle: typeof motor) {
-    const other = vehicle === bikeRoot ? sedan : bikeRoot;
+  function obstructed(x: number, z: number, vehicle: G) {
     return (
       !contains(boundary, x, z) ||
       world.blocked(x, z, 0.225) ||
-      vehicleGap(x, z, other.position, -other.rotation.y, other === sedan) <
-        0.22 ||
+      [bikeRoot, sedan].some(
+        (v) =>
+          v !== vehicle &&
+          vehicleGap(x, z, v.position, -v.rotation.y, v === sedan) < 0.22,
+      ) ||
       (broken.visible &&
         Math.hypot(broken.position.x - x, broken.position.z - z) < 0.89) ||
       traffic.some(
         (o) =>
+          o.car !== vehicle &&
           o.car.visible &&
-          Math.hypot(o.car.position.x - x, o.car.position.z - z) < 1.62,
+          vehicleGap(x, z, o.car.position, -o.car.rotation.y, true, o.spec) <
+            0.24,
       )
     );
   }
+  function doorMotion(t: Transfer) {
+    return t.car ? doorAngle(t.exchange ? exchangeAt(t).enter : t.progress) : 0;
+  }
+  function door(side: number, value: number) {
+    (fleetActive()?.cab.door ?? vehicles.door)(side, value);
+  }
   function clearTransfer() {
     transfer = undefined;
-    vehicles.door(1, 0);
+    door(1, 0);
     for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
   }
   function cancelApproach(message: string) {
+    if (transfer?.phase === "walk") motor = previousVehicle;
+    waiting = undefined;
     clearTransfer();
     foot.reset(foot.facing);
     speed = 0;
     refresh();
     msg(message);
   }
-  function dismount() {
+  function dismount(targetCar?: G, reclaim = false) {
+    if (waiting) {
+      cancelApproach("Staying on foot");
+      return;
+    }
     if (fallen > 0 || bootArea) return;
     if (transfer) {
       if (transfer.phase === "walk") cancelApproach("Staying on foot");
@@ -1634,9 +1901,9 @@ async function boot() {
       return;
     }
     $("toast").textContent = "";
-    let chosen = ride ? motor : nearestVehicle();
+    let chosen = targetCar ?? (ride ? motor : nearestVehicle());
     if (!chosen) {
-      const parking = nearbyGround(player, heading, 2.2);
+      const parking = nearbyGround(player, heading, 2.2, true);
       if (!parking) {
         msg("Move to an open space for your bike");
         return;
@@ -1647,11 +1914,29 @@ async function boot() {
       chosen = bikeRoot;
       msg("Bike called");
     }
+    const roadUser = fleetVehicle(chosen);
+    const spec = roadUser?.spec;
+    const exchange = !!roadUser && (reclaim || !roadUser.flow.taken);
+    if (exchange && !ride && roadUser && roadUser.flow.box.speed > 0.01) {
+      waiting = roadUser;
+      held.clear();
+      foot.reset(foot.facing);
+      speed = 0;
+      msg("Driver braking · Enter to cancel");
+      return;
+    }
     const yaw = ride ? heading : -chosen.rotation.y;
     const center = (ride ? player : chosen.position).clone();
     center.y = pavement(center);
-    const plan = approach(player, center, yaw, chosen === sedan, ride, (x, z) =>
-      obstructed(x, z, chosen),
+    const plan = approach(
+      player,
+      center,
+      yaw,
+      chosen !== bikeRoot && !spec?.saddle,
+      ride,
+      (x, z) => obstructed(x, z, chosen),
+      spec,
+      exchange,
     );
     if (!plan) {
       msg(
@@ -1661,14 +1946,23 @@ async function boot() {
       );
       return;
     }
+    selectedCar = undefined;
     const leaving = ride;
+    if (reclaim && roadUser) {
+      plan.path = [];
+      roadUser.reaction = undefined;
+      msg("The driver is taking it back!");
+    }
+    previousVehicle = motor;
     motor = chosen;
     motor.position.copy(center);
     motor.rotation.set(0, -yaw, 0, "YXZ");
     transfer = {
       ...plan,
+      spec,
+      exchange,
       center,
-      car: inCar(),
+      car: inCar() && !spec?.saddle,
       leaving,
       yaw,
       phase: leaving ? "seat" : "walk",
@@ -1689,7 +1983,7 @@ async function boot() {
     if (cam === 2) cam = 0;
   }
   function updateTransfer(dt: number, t: Transfer) {
-    const wasOpen = doorAngle(t.progress);
+    const wasOpen = doorMotion(t);
     const status = advanceTransfer(t, dt, foot, player, (x, z) =>
       obstructed(x, z, motor),
     );
@@ -1700,13 +1994,38 @@ async function boot() {
     );
     speed = foot.velocity.length();
     if (!t.leaving && t.phase === "seat") foot.gait *= Math.exp(-dt * 12);
-    if (t.car && !wasOpen && doorAngle(t.progress) > 0) sound.door(false);
-    if (t.car && wasOpen > 0 && !doorAngle(t.progress)) sound.door(true);
+    if (t.car && !wasOpen && doorMotion(t) > 0) sound.door(false);
+    if (t.car && wasOpen > 0 && !doorMotion(t)) sound.door(true);
     if (status === "blocked") {
       cancelApproach("Path blocked · Try again");
       return;
     }
     if (status !== "done") return;
+    const o = fleetActive();
+    if (o && t.exchange) {
+      o.flow.taken = !t.leaving;
+      if (t.leaving) {
+        Object.assign(o.flow.box, body(t.center, t.yaw, sizeOf(o.car)));
+        o.flow.stopped = 0;
+        motor = previousVehicle === o.car ? bikeRoot : previousVehicle;
+        o.cab.door(1, 0);
+        msg("Driver took the vehicle back");
+      } else {
+        const retaliate = rng() < 0.35;
+        o.reaction = {
+          start: clock,
+          point: expelled(t),
+          stand: t.stand.clone(),
+          yaw: t.yaw,
+          retaliate,
+        };
+        msg(
+          retaliate
+            ? "Driver is coming back · Drive away!"
+            : o.spec.name + " · You're driving",
+        );
+      }
+    }
     clearTransfer();
     ride = !t.leaving;
     speed = 0;
@@ -1806,7 +2125,10 @@ async function boot() {
     modal.scrollTop = 0;
   }
   function warp(p: V, a: number, walking = false) {
+    waiting = selectedCar = undefined;
     if (transfer) clearTransfer();
+    const current = fleetActive();
+    if (current && !current.flow.taken) motor = bikeRoot;
     seatSide = 1;
     scenic = false;
     arrival = undefined;
@@ -1834,7 +2156,10 @@ async function boot() {
       motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
     motor.position.y = elevation(motor.position.x, motor.position.z);
     motor.rotation.y = -a;
-    traffic.forEach((t) => (t.car.userData = {}));
+    for (const o of traffic) {
+      if (o.car !== motor) resetCar(o);
+      else o.reaction = undefined;
+    }
     resume();
     refresh();
     world.update(player, low, quality === "Lite");
@@ -2298,21 +2623,26 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, Enter to approach a vehicle or get off, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, Enter to approach a vehicle or get off, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. Use Enter near traffic to take a vehicle. Some drivers will try to take it back if you stay stopped. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
         ["Meet locals", directory],
         [
           ride
-            ? inCar()
-              ? "Switch to bike"
-              : "Switch to " + carName
+            ? fleetActive()
+              ? "Get out"
+              : inCar()
+                ? "Switch to bike"
+                : "Switch to " + carName
             : "Enter nearby vehicle",
           () => {
             resume();
             switchVehicle();
           },
         ],
+        ...(!ride && !transfer && !waiting
+          ? [["Park a vehicle nearby", vehicleList] as [string, () => void]]
+          : []),
         ["City map", city],
         ["Kiran’s garage", paintShop],
         ...(bhattay
@@ -2388,6 +2718,8 @@ async function boot() {
       return;
     }
     if (paused || fallen > 0) return;
+    if (waiting && ["w", "a", "s", "d", " "].includes(k))
+      cancelApproach("Staying on foot");
     if (transfer) {
       if (k === "enter") {
         dismount();
@@ -2538,7 +2870,10 @@ async function boot() {
       }
     }
     carHit = Math.max(0, carHit - dt);
-    if (transfer) {
+    if (waiting) {
+      if (Math.hypot(foot.stickX, foot.stickZ) > 0.17)
+        cancelApproach("Staying on foot");
+    } else if (transfer) {
       if (
         transfer.phase === "walk" &&
         Math.hypot(foot.stickX, foot.stickZ) > 0.17
@@ -2581,7 +2916,15 @@ async function boot() {
                 )
             );
           }) ||
-          traffic.some((o) => o.car.visible && contact(o.car.position, 1.33))
+          traffic.some(
+            (o) =>
+              o.car.visible &&
+              blockedMove(
+                body(player, 0, pedestrian),
+                body({ x, z }, 0, pedestrian),
+                parkedBody(o.car),
+              ),
+          )
         );
       });
     } else {
@@ -2593,10 +2936,16 @@ async function boot() {
         atStop += dt;
         if (atStop > 1.68) skipStop = target();
       } else atStop = 0;
+      const spec = fleetActive()?.spec;
       let desired =
         held.has(" ") || exiting
           ? 0
-          : gas * (ride ? (gas > 0 ? (inCar() ? 33 : 32) : 7) : 5);
+          : gas *
+            (gas > 0
+              ? (spec?.maxSpeed ?? (inCar() ? 33 : 32))
+              : spec?.saddle
+                ? 2
+                : 7);
       const assist =
         !exiting &&
         !skipStop &&
@@ -2637,13 +2986,26 @@ async function boot() {
               : gas * speed < 0
                 ? 16
                 : gas
-                  ? 9
+                  ? spec?.saddle
+                    ? 2.7
+                    : spec && spec.halfLength > 3
+                      ? 4.8
+                      : 9
                   : 5
             : 26;
+      const lastHeading = heading;
       const lastSpeed = speed;
       speed += T.MathUtils.clamp(desired - speed, -acc * dt, acc * dt);
       heading += ride
-        ? drive.update(dt, speed, lastSpeed, steer, inCar(), held.has(" "))
+        ? drive.update(
+            dt,
+            speed,
+            lastSpeed,
+            steer,
+            inCar(),
+            held.has(" "),
+            spec?.halfLength,
+          )
         : steer * dt * 2.7;
       if (!drag && !scenic) look *= Math.exp(-dt * 4);
       impact = Math.max(0, impact - dt);
@@ -2657,31 +3019,32 @@ async function boot() {
           ),
           speed * dt,
         );
-      let parked = inCar() ? bikeRoot : sedan;
-      let parkedHit =
-        ride &&
-        Math.hypot(parked.position.x - next.x, parked.position.z - next.z) <
-          2.86 &&
-        parked.position.distanceToSquared(next) <
-          parked.position.distanceToSquared(player);
-      let hit =
-        parkedHit ||
-        (broken.visible &&
-          broken.position.distanceTo(next) < 1.5 &&
-          broken.position.distanceTo(next) <
-            broken.position.distanceTo(player)) ||
+      const from = body(player, lastHeading, sizeOf(motor)),
+        to = body(next, heading, sizeOf(motor));
+      const hit =
+        [bikeRoot, sedan].some(
+          (v) => v !== motor && blockedMove(from, to, parkedBody(v)),
+        ) ||
+        (broken.visible && blockedMove(from, to, parkedBodyBike())) ||
         traffic.some(
           (o) =>
+            o.car !== motor &&
             o.car.visible &&
-            Math.hypot(o.car.position.x - next.x, o.car.position.z - next.z) <
-              (inCar() ? 3.96 : 2.88) &&
-            o.car.position.distanceTo(next) < o.car.position.distanceTo(player),
+            blockedMove(from, to, parkedBody(o.car)),
         );
+      if (hit) heading = lastHeading;
       if (!contains(boundary, next.x, next.z)) {
         speed = 0;
         msg("Valley boundary");
         reset();
-      } else if (hit || world.blocked(next.x, next.z, inCar() ? 0.96 : 0.39)) {
+      } else if (
+        hit ||
+        world.blocked(
+          next.x,
+          next.z,
+          spec?.halfWidth ?? (inCar() ? 0.96 : 0.39),
+        )
+      ) {
         if (Math.abs(speed) > 4) {
           impact = 0.18;
           sound.impact();
@@ -2691,10 +3054,7 @@ async function boot() {
       } else player.copy(next);
       if (exiting && Math.abs(speed) < 0.5 && fallen <= 0) dismount();
     }
-    for (let o of traffic) {
-      moveCar(o, dt);
-      o.car.position.y = elevation(o.car.position.x, o.car.position.z);
-    }
+    moveTraffic(dt);
     if (!ride) impact = Math.max(0, impact - dt);
     for (let l of locals) {
       const dist = groundDistance(l.g.position, player);
@@ -2706,7 +3066,8 @@ async function boot() {
         (o) =>
           o.car.visible &&
           o.car.position.distanceTo(l.g.position) < 1.04 &&
-          (o.car.userData.pace ?? 0) > 4,
+          !o.flow.taken &&
+          o.flow.box.speed > 4,
       );
       if (
         vehicleHit ||
@@ -2748,7 +3109,7 @@ async function boot() {
       (x, z) => world.blocked(x, z),
       pavement,
     );
-    if (transfer) return;
+    if (transfer || waiting) return;
     if (hike) hikeProgress();
     else if (waypoint && waypoint !== roam && distance() < 8) interact();
   }
@@ -2773,12 +3134,10 @@ async function boot() {
       cam !== 2;
     walker.g.visible = (!ride || inCar()) && cam !== 2;
     const seatMotion = transfer?.phase === "seat" ? transfer : undefined;
-    vehicles.door(
-      seatMotion?.side ?? 1,
-      seatMotion?.car ? doorAngle(seatMotion.progress) : 0,
-    );
+    door(seatMotion?.side ?? 1, seatMotion ? doorMotion(seatMotion) : 0);
     rider.visible = ride && !inCar() && cam !== 2;
-    sedan.visible = !ride || !inCar() || cam !== 2;
+    sedan.visible = !ride || motor !== sedan || cam !== 2;
+    if (fleetActive()) motor.visible = !ride || cam !== 2;
     passenger.visible =
       ride && !inCar() && job === 1 && step === 1 && !waypoint;
     if (ride) {
@@ -2826,12 +3185,14 @@ async function boot() {
       shade.visible = !fall;
       if (inCar() && cam !== 2) {
         // The same rig stays at the wheel after the door closes.
-        walker.g.position
-          .set(seatSide * 0.333, -0.56, 0.026)
-          .applyQuaternion(motor.quaternion)
-          .add(motor.position);
-        walker.g.quaternion.copy(motor.quaternion);
-        seated(walker, true, character === classic, 1);
+        driving(
+          walker,
+          motor,
+          fleetActive()?.spec,
+          seatSide,
+          character === classic,
+          drive.travel,
+        );
       }
       if (fall) {
         walker.g.visible = true;
@@ -2912,6 +3273,7 @@ async function boot() {
         vehicles.bullet,
         level,
       );
+    renderTraffic();
     const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
       if (!waypoint && l.index === missionRole()) {
@@ -3017,6 +3379,10 @@ async function boot() {
       T.MathUtils.smoothstep(p, 0.005, 0.365) *
       (1 - T.MathUtils.smoothstep(p, 0.694, 1));
     const vehicleView = T.MathUtils.smoothstep(p, 0.72, 1);
+    const cabin = fleetActive()?.spec;
+    const extra = cabin ? Math.max(0, cabin.halfLength - 2.1) : 0;
+    const high = cabin ? Math.max(0, cabin.height - 1.62) : 0;
+    const chase = (cabin?.saddle ? 5 : 7) + extra * 1.46;
     const a =
         heading +
         look -
@@ -3027,9 +3393,14 @@ async function boot() {
         cam === 2
           ? -0.32
           : (T.MathUtils.lerp(
-              (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
-                (ride ? 1 : 0.82 - petView * 0.32),
-              cam ? 9.7 : inCar() ? 7 : 4.92,
+              (cam
+                ? 9.7 + extra
+                : ride && inCar()
+                  ? chase
+                  : ride
+                    ? 4.92
+                    : 5.85) * (ride ? 1 : 0.82 - petView * 0.32),
+              cam ? 9.7 + extra : inCar() ? chase : 4.92,
               vehicleView,
             ) -
               (cam ? 0 : blend * 0.86)) *
@@ -3088,6 +3459,11 @@ async function boot() {
                   ),
         ),
     );
+    if (cabin && (ride || seatMotion)) {
+      const rise = high * (ride ? 1 : Math.max(vehicleView, blend * 0.58));
+      camera.position.y += rise * 1.42;
+      camera.rotateX(-rise * 0.026);
+    }
     camera.position.y += baseHeight;
     camera.position.y = Math.max(
       camera.position.y,
@@ -3134,7 +3510,12 @@ async function boot() {
         $("speech").style.top = "32%";
       }
     }
-    sound.engine(Math.abs(speed), ride, inCar(), held.has(" "));
+    sound.engine(
+      Math.abs(speed),
+      ride && !fleetActive()?.spec.saddle,
+      inCar(),
+      held.has(" "),
+    );
     if (!ride) $("energy").style.width = foot.energy + "%";
     let j = jobs[job],
       dist = distance();
@@ -3181,27 +3562,36 @@ async function boot() {
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
     const closest = !ride && nearestVehicle();
-    const mode = transfer
-      ? transfer.phase === "walk"
-        ? "Cancel walk"
-        : transfer.leaving
-          ? transfer.car
-            ? "Getting out…"
-            : "Getting off…"
-          : transfer.car
-            ? "Getting in…"
-            : "Mounting…"
-      : ride
-        ? exiting
-          ? "Braking…"
-          : "Walk"
-        : hike
-          ? "Hiking"
-          : closest === bikeRoot
-            ? "Ride bike"
-            : closest === sedan
-              ? "Drive " + carName
-              : "Call bike";
+    const mode = waiting
+      ? "Cancel stop"
+      : transfer
+        ? transfer.phase === "walk"
+          ? "Cancel walk"
+          : transfer.exchange
+            ? transfer.leaving
+              ? "Driver returning…"
+              : "Taking over…"
+            : transfer.leaving
+              ? transfer.car
+                ? "Getting out…"
+                : "Getting off…"
+              : transfer.car
+                ? "Getting in…"
+                : "Mounting…"
+        : ride
+          ? exiting
+            ? "Braking…"
+            : "Walk"
+          : hike
+            ? "Hiking"
+            : closest === bikeRoot
+              ? "Ride bike"
+              : closest === sedan
+                ? "Drive " + carName
+                : closest
+                  ? (fleetVehicle(closest)?.flow.taken ? "Drive " : "Take ") +
+                    (fleetVehicle(closest)?.spec.name ?? "vehicle")
+                  : "Call bike";
     if ($("modeName").textContent !== mode) {
       $("modeName").textContent = mode;
       $("vehicleButton").setAttribute("aria-label", mode);
@@ -3420,9 +3810,44 @@ async function boot() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       gameMap: map,
-      advance: (n: number) => {
+      // Test only. Give each vehicle the same clear stretch of Ring Road,
+      // then exercise the usual Enter, pause menu and driving inputs.
+      trafficStart: (id?: string) => {
+        if (!manual) return;
+        clearTransfer();
+        ride = false;
+        motor = bikeRoot;
+        waiting = selectedCar = undefined;
+        heading = angle;
+        speed = steer = tilt = look = 0;
+        foot.reset(heading);
+        drive.reset();
+        held.clear();
+        player.copy(local(-1.2, -40));
+        bikeRoot.position.copy(local(-2, -1));
+        sedan.position.copy(local(-6, -18));
+        for (const o of traffic) {
+          resetCar(o);
+          o.flow.retry = clock + 40;
+          if (o.lot || o.spec.id !== id) continue;
+          const { p, link } = map.near(local(-1, -40), true);
+          const sign = Math.cos(link.angle - heading) > 0 ? 1 : -1;
+          o.flow.place(
+            { link, sign },
+            groundDistance(p, new V(link.x, 0, link.z)),
+            [],
+          );
+          // Synchronize both positions before the range check on the next tick.
+          const b = o.flow.box;
+          o.car.position.set(b.x, elevation(b.x, b.z), b.z);
+          o.flow.retry = 0;
+          b.speed = 3;
+        }
+        refresh();
+      },
+      advance: (n: number, draw = true) => {
         for (let i = 0; i < n && !paused; i++) tick(1 / 60);
-        render();
+        if (draw) render();
       },
       inspectGame: () => ({
         quality,
@@ -3439,7 +3864,26 @@ async function boot() {
         transfer: transfer?.phase ?? null,
         progress: transfer?.progress,
         leaving: transfer?.leaving,
-        door: transfer?.car ? doorAngle(transfer.progress) : 0,
+        door: transfer ? doorMotion(transfer) : 0,
+        waiting: !!waiting,
+        exchange: transfer?.exchange,
+        fleet: traffic.findIndex((o) => o.car === motor),
+        nearby: traffic.findIndex((o) => o.car === nearestVehicle()),
+        traffic: traffic.map((o) => ({
+          x: o.car.position.x,
+          z: o.car.position.z,
+          yaw: -o.car.rotation.y,
+          visible: o.car.visible,
+          model: o.spec.id,
+          lot: o.lot,
+          length: o.spec.halfLength * 2,
+          width: o.spec.halfWidth * 2,
+          driver: o.driver.g.visible,
+          taken: o.flow.taken,
+          speed: o.flow.box.speed,
+          braking: o.flow.braking,
+          returning: !!o.reaction?.retaliate,
+        })),
         vehicle: [motor.position.x, motor.position.z],
         actor: walker.g.position.toArray(),
         energy: foot.energy,
