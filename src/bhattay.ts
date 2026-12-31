@@ -46,7 +46,7 @@ function rig(g: T.Group, riding: boolean): ReturnType<typeof human> {
 }
 
 export async function loadBhattay() {
-  const { scene } = await new GLTFLoader().loadAsync("./bhattay.glb");
+  const { scene } = await new GLTFLoader().loadAsync("./bhattay.glb?rig=2");
   const bike = clone(scene) as T.Group;
   return { walker: rig(scene, false), rider: rig(bike, true).g };
 }

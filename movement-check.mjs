@@ -1,0 +1,142 @@
+// Start Vite on port 5173. Exercise the actual rig and controller without the city renderer.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const page = await browser.newPage();
+  await page.route("**/motion-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("http://localhost:5173/motion-test");
+  const metrics = await page.evaluate(async () => {
+    const { loadBhattay } = await import("/src/bhattay.ts");
+    const { stride } = await import("/src/acting.ts");
+    const { Foot } = await import("/src/foot.ts");
+    const { walker } = await loadBhattay();
+    const mesh = walker.g.getObjectByName("Bhattay");
+    walker.g.updateMatrixWorld(true);
+    // Locate the hands in bind space independently of the exported weights.
+    // Transform each vertex back into its elbow frame after skinning.
+    const { position } = mesh.geometry.attributes;
+    const vec = () => walker.g.position.clone().set(0, 0, 0);
+    const hands = [0, 2].map((joint) => {
+      const elbow = walker.joints[joint],
+        points = [];
+      for (let i = 0; i < position.count; i++) {
+        const v = vec().fromBufferAttribute(position, i);
+        if (
+          (joint === 0 ? -v.x : v.x) > 0.232 &&
+          v.y > 0.807 &&
+          v.y < 0.975 &&
+          v.z > -0.137 &&
+          v.z < 0.008
+        )
+          points.push([i, elbow.worldToLocal(mesh.localToWorld(v))]);
+      }
+      return { elbow, points };
+    });
+    let wristError = 0,
+      frames = 0;
+    const foot = new Foot(),
+      root = vec(),
+      keys = new Set(),
+      v = vec();
+    const update = () => {
+      const speed = foot.move(1 / 60, 0, keys, root, () => false);
+      walker.g.position.copy(root);
+      walker.g.position.y = foot.height + stride(walker, foot, frames++ / 60);
+      walker.g.updateMatrixWorld(true);
+      mesh.skeleton.update();
+      for (const { elbow, points } of hands) {
+        const relative = elbow.matrixWorld
+          .clone()
+          .invert()
+          .multiply(mesh.matrixWorld);
+        for (const [i, rest] of points) {
+          mesh.getVertexPosition(i, v).applyMatrix4(relative);
+          wristError = Math.max(wristError, v.distanceTo(rest));
+        }
+      }
+      return speed;
+    };
+    const cycles = [];
+    for (const run of [false, true]) {
+      keys.add("w");
+      if (run) keys.add("shift");
+      for (let i = 0; i < 90; i++) update();
+      let drift = 0,
+        soleGap = 0,
+        doubleSupport = 0,
+        flight = 0,
+        speed = 0,
+        samples = 0;
+      const planted = [null, null];
+      for (let i = 0; i < 156; i++) {
+        speed = update();
+        let support = 0;
+        for (let j = 0; j < 2; j++) {
+          const ankle = walker.ankles[j];
+          const heel = ankle.localToWorld(vec().set(0, -0.088, 0.078));
+          const toe = ankle.localToWorld(vec().set(0, -0.088, -0.204));
+          const height = Math.min(heel.y, toe.y);
+          if (height < 0.006) support++;
+          soleGap = Math.max(soleGap, -height);
+          // While the sole lies flat the foot should stay fixed in world Z.
+          if (Math.abs(heel.y - toe.y) < 0.0001 && Math.abs(height) < 0.002) {
+            if (planted[j] !== null) {
+              samples++;
+              drift = Math.max(drift, Math.abs(heel.z - planted[j]));
+            } else planted[j] = heel.z;
+          } else planted[j] = null;
+        }
+        if (!support) flight++;
+        if (support === 2) doubleSupport++;
+      }
+      cycles.push({ speed, drift, soleGap, doubleSupport, flight, samples });
+    }
+    foot.jump();
+    let peak = 0,
+      compression = 0;
+    for (let i = 0; i < 68; i++) {
+      update();
+      peak = Math.max(peak, foot.height);
+      compression = Math.max(compression, foot.land);
+    }
+    keys.clear();
+    for (let i = 0; i < 95; i++) update();
+    return {
+      vertices: hands.map((h) => h.points.length),
+      frames,
+      wristError,
+      cycles,
+      peak,
+      compression,
+      height: foot.height,
+      stopped: foot.gait,
+    };
+  });
+  console.log(metrics);
+  assert(metrics.vertices.every((n) => n > 400) && metrics.wristError < 1e-5);
+  const [walk, run] = metrics.cycles;
+  assert(
+    walk.speed > 1.6 &&
+      walk.speed < 2 &&
+      walk.doubleSupport > 10 &&
+      !walk.flight,
+  );
+  assert(run.speed > 6 && !run.doubleSupport && run.flight > 30);
+  for (const c of [walk, run])
+    assert(c.samples > 4 && c.drift < 0.001 && c.soleGap < 0.006);
+  assert(
+    metrics.peak > 0.75 &&
+      metrics.compression === 1 &&
+      metrics.height === 0 &&
+      metrics.stopped < 0.001,
+  );
+} finally {
+  await browser.close();
+}

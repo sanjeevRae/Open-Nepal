@@ -82,7 +82,7 @@ try {
           q = p.clone();
         foot.reset(angle);
         const keysHeld = new Set(["w"]);
-        for (let f = 0; f < 60; f++)
+        for (let f = 0; f < 90; f++)
           foot.move(1 / 60, angle, keysHeld, q, (u, v) => w.blocked(u, v));
         if (p.distanceTo(q) < 2) reasons.push("walk");
         for (const car of [false, true]) {

@@ -61,7 +61,7 @@ try {
   await travel("Buddha Park");
   await snap("park");
   await key("f");
-  await walk(106);
+  await walk(159);
   await snap("statues");
   assert(!(await state()).ride);
   await travel("Swayambhunath");
@@ -71,9 +71,9 @@ try {
   await snap("twilight");
   await key("t");
   await key("f");
-  await walk(110);
+  await walk(165);
   await snap("court");
-  await walk(155);
+  await walk(232);
   await snap("wheels");
   if (
     (await page.locator("#action").innerText()).includes("Turn prayer wheels")
@@ -84,12 +84,12 @@ try {
   } else errors.push("No wheel interaction");
   await travel("Harati Shrine");
   await snap("shrine");
-  await walk(124);
+  await walk(186);
   await snap("inside");
   assert((await state()).z < -1669);
   await travel("Swayambhu East Gate");
   await snap("gate");
-  await walk(264);
+  await walk(396);
   await snap("entrance");
   assert((await state()).x < -2800);
   await key("j");

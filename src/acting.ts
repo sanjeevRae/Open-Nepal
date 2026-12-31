@@ -1,6 +1,6 @@
 import { MathUtils } from "three";
 import type { G, human } from "./art";
-import type { Foot } from "./foot";
+import { cycleLength, type Foot } from "./foot";
 
 export function express(
   actor: G,
@@ -20,8 +20,12 @@ export function express(
     0.037 * Math.sin(time * 1.87 + face),
   );
 }
-// Solve a two-link leg against a moving contact patch. During stance the
-// foot travels back at ground speed. During swing the heel lifts before the toe.
+const { smoothstep, lerp, clamp } = MathUtils;
+const tau = 2 * Math.PI;
+
+// Every half-cycle begins with a footfall. Weight transfers onto a slightly
+// bent leg, then the supporting leg extends into push-off. Running brings
+// the low point under the body and leaves a flight between contacts.
 export function gait(
   person: ReturnType<typeof human>,
   phase: number,
@@ -29,76 +33,142 @@ export function gait(
   sprint: number,
   air = 0,
   land = 0,
+  jumpSide = 0,
 ) {
   const { limbs, joints, ankles } = person;
-  const stride = (2 * Math.PI) / (3.43 - 1.66 * sprint);
-  const stance = 0.45 - 0.196 * sprint;
+  const cycle = cycleLength(weight, sprint);
+  // Stance length varies less than stride length. A walk has double
+  // support for 15% of a cycle, a full sprint spends 37% on the ground.
+  const stance = (0.897 - 0.23 * sprint) / cycleLength(1, sprint);
   const step = weight * (1 - air);
-  const half = (((phase / Math.PI) % 1) + 1) % 1;
+  const load = Math.cos(2 * phase + 0.12 - 1.22 * sprint);
   const bob =
-    step * (-0.095 + (0.078 + 0.067 * sprint) * Math.sin(half * Math.PI) ** 2) -
-    0.078 * land;
+    step * (-0.034 - 0.039 * sprint - (0.026 + 0.025 * sprint) * load) -
+    0.089 * land;
   for (let i = 0; i < 2; i++) {
     const n = i * 2;
-    const u = (((phase / (2 * Math.PI) + i * 0.5) % 1) + 1) % 1;
-    const travel = (u - stance) / (1 - stance);
-    const swing = MathUtils.smootherstep(travel, 0, 1);
-    const ahead =
-      stride * stance * (u < stance ? 0.5 - u / stance : swing - 0.5);
-    const lift = Math.sin(Math.PI * Math.max(0, travel));
+    const side = i === 0 ? -1 : 1;
+    const u = (((phase / tau + i * 0.5) % 1) + 1) % 1;
+    const t = Math.max(0, (u - stance) / (1 - stance));
+    // Hermite swing matches ground velocity at both ends. The trailing
+    // foot continues back after toe-off and sweeps back before touchdown.
+    const sweep = t * t * (3 - 2 * t);
+    const travel = t
+      ? stance * (1 - sweep) +
+        (1 - stance) *
+          t *
+          (1 - t) *
+          (1 - 2 * t) *
+          (1 - 2.9 * sprint * t * (1 - t))
+      : u;
+    const ahead = weight * (0.33 - 0.103 * sprint) - cycle * travel;
+    const clear = Math.sin(Math.PI * t);
+    const heel = 0.205 - 0.145 * sprint;
+    const roll = 0.84 - 0.17 * sprint;
+    // Pivot around the heel on arrival and around the ball of the shoe
+    // during push-off. In flight fold the shin early and extend to land.
+    const pitch =
+      weight *
+      (t
+        ? lerp(-roll, heel, smoothstep(t, 0.21, 0.9)) -
+          (0.13 + 0.58 * sprint) *
+            Math.sin(Math.PI * Math.min(1, t / 0.73)) ** 2
+        : heel * (1 - smoothstep(u / stance, 0, 0.16)) -
+          roll * smoothstep(u / stance, 0.5 + 0.08 * sprint, 1));
+    const pivot = pitch > 0 ? -0.078 : 0.204;
+    const shoe = 0.088;
+    const lift =
+      weight *
+      (clear ** 2 * (0.065 + 0.14 * sprint) * (1.53 - t) +
+        0.72 * sprint * Math.sin(tau * t) ** 2 * t * (1 - t));
+    const ankleY = shoe * Math.cos(pitch) - pivot * Math.sin(pitch) + lift;
+    const fwd = ahead + pivot * (1 - Math.cos(pitch)) - shoe * Math.sin(pitch);
+    const thigh = limbs[n + 1],
+      shin = joints[n + 1],
+      ankle = ankles[i];
+    // Solve from the bind offsets, including the small forward knee bend
+    // already present in both meshes. Narrow the track beneath the hips.
+    const spread = side * (0.006 - 0.102 * step + 0.047 * air);
     const reach =
-      0.82 + bob - step * (0.146 + 0.25 * sprint) * lift * (1.2 - 0.5 * swing);
-    const fwd = ahead * step;
+      (thigh.position.y +
+        bob -
+        ankleY +
+        (shin.position.x + ankle.position.x) * Math.sin(spread)) /
+      Math.cos(spread);
+    const upper = Math.hypot(shin.position.y, shin.position.z);
+    const lower = Math.hypot(ankle.position.y, ankle.position.z);
     const bend = Math.acos(
-      MathUtils.clamp(
-        (reach * reach + fwd * fwd - 0.392 ** 2 - 0.43 ** 2) /
-          (2 * 0.392 * 0.43),
+      clamp(
+        (reach * reach + fwd * fwd - upper ** 2 - lower ** 2) /
+          (2 * upper * lower),
         -1,
         1,
       ),
     );
-    const thigh =
+    const hip =
       Math.atan2(fwd, reach) +
-      Math.atan2(0.43 * Math.sin(bend), 0.392 + 0.43 * Math.cos(bend)) -
-      0.04;
-    limbs[n + 1].rotation.x = MathUtils.lerp(thigh, i === 0 ? 1.09 : 0.19, air);
-    joints[n + 1].rotation.x = MathUtils.lerp(
-      0.078 - bend,
-      i === 0 ? -0.99 : -1.22,
+      Math.atan2(lower * Math.sin(bend), upper + lower * Math.cos(bend));
+    const a = Math.atan2(-shin.position.z, -shin.position.y);
+    const b = Math.atan2(ankle.position.z, -ankle.position.y);
+    const lead = i === jumpSide;
+    thigh.rotation.set(
+      lerp(hip - a, lead ? 1.02 : 0.08, air),
+      0,
+      spread,
+      "ZXY",
+    );
+    shin.rotation.x = lerp(a + b - bend, lead ? -1.06 : -1.32, air);
+    ankle.rotation.set(
+      lerp(pitch - hip + bend - b, lead ? -0.24 : -0.42, air),
+      0,
+      -spread,
+    );
+    // Opposite shoulder and hip advance together. The elbow bends most
+    // on the forward drive and relaxes as the hand passes the hip.
+    const swing = -Math.cos(tau * u - 0.13);
+    const arm =
+      -0.115 + weight * (swing * (0.36 + 0.49 * sprint) - 0.165 * sprint);
+    limbs[n].rotation.set(
+      lerp(arm, lead ? -0.81 : 0.79, air) + land * 0.28,
+      side * weight * (0.055 + 0.12 * sprint),
+      side * (0.048 + 0.13 * air + 0.09 * land),
+    );
+    joints[n].rotation.x = lerp(
+      0.21 + weight * (0.09 + 0.875 * sprint + (0.11 + 0.15 * sprint) * swing),
+      lead ? 0.8 : 1.24,
       air,
     );
-    ankles[i].rotation.x =
-      -thigh + bend - 0.078 - lift * (0.37 + 0.35 * sprint) * step - 0.37 * air;
-    const side = i === 0 ? -1 : 1;
-    limbs[n + 1].rotation.z = side * (0.023 + 0.027 * step * Math.cos(phase));
-    limbs[n].rotation.x =
-      -ahead * step * (1.08 + 0.54 * sprint) -
-      0.11 -
-      0.38 * sprint +
-      air * (i === 0 ? -0.48 : 1.06) +
-      land * 0.38;
-    limbs[n].rotation.z = side * (0.07 + 0.18 * air + 0.08 * land);
-    joints[n].rotation.x =
-      0.25 + 0.98 * sprint + 0.29 * air + 0.19 * lift * step;
   }
   return bob;
 }
+
 export function stride(
   person: ReturnType<typeof human>,
   foot: Foot,
   time: number,
 ) {
   const { torso } = person;
-  const { phase, gait: weight, sprint, land } = foot;
-  const air = Math.min(1, foot.height * 8);
+  const { phase, gait: weight, sprint } = foot;
+  const land = Math.sin(Math.PI * foot.land);
+  const air = smoothstep(foot.height, 0, 0.52);
   const breath = Math.sin(time * (foot.energy < 25 ? 5 : 2.84));
   const sway = Math.sin(phase) * weight * (1 - air);
+  const lead = Math.cos(phase) >= 0 ? 0 : 1;
   torso.rotation.set(
-    -0.024 - 0.162 * sprint + 0.01 * breath - 0.12 * air - 0.24 * land,
-    Math.cos(phase) * 0.148 * weight,
-    foot.bank - 0.048 * sway,
+    -0.026 -
+      0.042 * weight -
+      0.157 * sprint +
+      0.009 * breath -
+      0.1 * air -
+      0.24 * land,
+    lerp(
+      Math.cos(phase - 0.12) * (0.105 + 0.045 * sprint) * weight,
+      lead ? -0.12 : 0.12,
+      air,
+    ),
+    foot.bank + 0.036 * sway,
   );
   torso.position.y = 0.92 + breath * 0.004;
-  torso.position.x = 0.025 * sway;
-  return gait(person, phase, weight, sprint, air, land) + 0.003 * breath;
+  torso.position.x = -(0.028 - 0.017 * sprint) * sway;
+  return gait(person, phase, weight, sprint, air, land, lead);
 }

@@ -44,22 +44,22 @@ try {
   await page.locator("#job").tap();
   await page.getByText("Lost Satchel  ·  Rs. 350").tap();
   assert(!(await state()).ride);
-  await go("w", 125);
+  await go("w", 188);
   await key("e");
   assert.equal((await state()).step, 1);
-  await go("d", 24);
-  await go("w", 400);
+  await go("d", 36);
+  await go("w", 600);
   await key("e");
   console.log("vendor", await page.locator("dialog h2").textContent());
   await page.getByText("Drink chiya", { exact: false }).tap();
-  await go("w", 116);
-  await go("d", 389);
+  await go("w", 174);
+  await go("d", 584);
   await key("e");
   assert.equal((await state()).step, 2);
   await run(2);
 
-  await go("a", 389);
-  await go("s", 508);
+  await go("a", 584);
+  await go("s", 762);
   await key("e");
   assert.equal((await state()).money, 820);
   await page.getByText("Free ride", { exact: true }).tap();
@@ -89,7 +89,7 @@ try {
   await key("e");
   assert.equal((await state()).money, 1170);
   await page.getByText("Keep walking").tap();
-  await go("w", 175);
+  await go("w", 262);
   assert.match(await page.locator("#action").innerText(), /Turn prayer wheels/);
   await page.locator("#action").tap();
   await run(2);

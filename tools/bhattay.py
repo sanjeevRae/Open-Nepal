@@ -57,7 +57,19 @@ b = inv[faces[:, [1, 2, 0]]].ravel()
 ok = (welded[a, 1] < 0.61) & (welded[b, 1] < 0.61)
 graph = coo_matrix((np.ones(ok.sum()), (a[ok], b[ok])), shape=(len(welded),) * 2)
 _, labels = csgraph.connected_components(graph, directed=False)
-hands = labels[np.argsort(-np.bincount(labels))[1:3]]
+# bincount is indexed by connected-component ID, not mesh vertex ID.
+# Locate each hand by its fingers instead of relying on component size.
+hands = []
+for side in (1, -1):
+    fingers = (
+        (welded[:, 0] * side > 0.15) & (welded[:, 1] < 0.535) & (welded[:, 1] > 0.49)
+    )
+    ids = np.unique(labels[fingers])
+    assert len(ids) == 1, "Expected a single hand below the cuff"
+    part = welded[labels == ids[0]]
+    assert np.all(part[:, 0] * side > 0.12) and part[:, 1].max() > 0.606
+    hands.append(ids[0])
+assert hands[0] != hands[1]
 mask = xyz[faces, 1].max(axis=1) < 0.61
 arm[mask] = np.isin(labels[inv[faces[mask, 0]]], hands)
 indices = []
@@ -166,6 +178,11 @@ ids = np.argsort(-W, axis=1)[:, :4]
 weights = np.take_along_axis(W, ids, axis=1)
 weights /= weights.sum(axis=1)[:, None]
 assert np.isfinite(weights).all()
+# Every UV copy of every fingertip, wrist and cuff must follow its forearm.
+for component, joint in zip(hands, (2, 6)):
+    rows = [v for (i, flag), v in vertex.items() if labels[inv[i]] == component]
+    assert len(rows) > 400 and np.all(ids[rows, 0] == joint)
+    assert np.allclose(weights[rows, 0], 1.0)
 # Rebuild the GLB with no external URIs. Keep all three material channels.
 buffer = bytearray()
 views, accessors = [], []

@@ -2,6 +2,15 @@ import { MathUtils } from "three";
 import { V } from "./art";
 import * as sound from "./sound";
 
+const walkSpeed = 1.8,
+  runSpeed = 6.75;
+
+// Metres per complete left/right cycle. The contact solver uses this same
+// distance so the planted shoe travels backwards at the player's speed.
+export function cycleLength(weight: number, sprint: number) {
+  return weight * (1.56 + 2.04 * sprint);
+}
+
 export class Foot {
   velocity = new V();
   height = 0;
@@ -61,7 +70,7 @@ export class Foot {
       0,
       100,
     );
-    const k = (this.running ? 6.75 : 2.7) / Math.max(1, length);
+    const k = (this.running ? runSpeed : walkSpeed) / Math.max(1, length);
     const dx = (x * Math.cos(cam) + z * Math.sin(cam)) * k,
       dz = (x * Math.sin(cam) - z * Math.cos(cam)) * k;
     const friction =
@@ -102,17 +111,27 @@ export class Foot {
     const dist = Math.hypot(p.x - oldX, p.z - oldZ);
     const before = this.phase;
     const pace = dist / dt;
-    this.gait = MathUtils.damp(this.gait, Math.min(1, pace / 2.4), 16, dt);
+    this.gait = MathUtils.damp(
+      this.gait,
+      Math.min(1, Math.sqrt(pace / walkSpeed)),
+      16,
+      dt,
+    );
     this.sprint = MathUtils.damp(
       this.sprint,
-      MathUtils.clamp((pace - 2.7) / 4, 0, 1),
+      MathUtils.clamp((pace - walkSpeed) / (runSpeed - walkSpeed), 0, 1),
       11,
       dt,
     );
     this.bank = MathUtils.damp(this.bank, bank, 9, dt);
-    if (!this.height) this.phase += dist * (3.43 - 1.66 * this.sprint);
+    if (!this.height) {
+      const cycle = Math.max(0.36, cycleLength(this.gait, this.sprint));
+      this.phase += 2 * Math.PI * Math.min(dist / cycle, 2.15 * dt);
+      if (this.gait < 0.002 && pace < 0.001) this.phase = 0;
+    }
     if (
       !this.height &&
+      !this.land &&
       Math.floor(this.phase / Math.PI) > Math.floor(before / Math.PI)
     )
       sound.step(this.running);
