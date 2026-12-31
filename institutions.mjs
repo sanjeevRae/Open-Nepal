@@ -44,8 +44,8 @@ try {
       path: "qa-output/" + name.split(" ")[0] + ".jpg",
       quality: 92,
     });
-    await p.keyboard.press("f");
-    await p.evaluate(() => window.advance(1));
+    await p.keyboard.press("Enter");
+    await p.evaluate(() => window.advance(190));
     assert(!(await p.evaluate(() => window.inspectGame().ride)));
     assert(!(await p.evaluate(() => window.inspectGame().blocked)));
   }

@@ -1,3 +1,4 @@
+import { frontDoors } from "./doors";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { bike, finish, finishes, hatch, polished, reflection } from "./art";
@@ -177,16 +178,18 @@ export async function loadVehicles() {
     };
   };
   const glass = windows();
+  const playerGlass = glass.clone();
   function cab(traffic: boolean) {
     if (!taxi) return undefined;
     const instance = rig(
       (traffic && fleet ? fleet : taxi).scene.clone(),
       taxi.material,
     );
-    instance.root.add(glass.clone());
+    instance.root.add(traffic ? glass.clone() : playerGlass);
     return instance;
   }
   // Keep Kiran’s blue bike independent of the garage colour.
+  const playerCab = cab(false);
   const body = finish.clone();
   body.onBeforeCompile = finish.onBeforeCompile;
   body.customProgramCacheKey = finish.customProgramCacheKey;
@@ -196,7 +199,8 @@ export async function loadVehicles() {
     broken: makeBike(body).root,
     bullet: !!bullet,
     hasTaxi: !!taxi,
-    taxi: cab(false) ?? { root: hatch(), update() {} },
+    door: playerCab ? frontDoors(playerCab.root, playerGlass) : () => {},
+    taxi: playerCab ?? { root: hatch(), update() {} },
     traffic: () => cab(true),
   };
 }

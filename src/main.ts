@@ -1,3 +1,12 @@
+import {
+  advanceTransfer,
+  approach,
+  boardingRange,
+  turn,
+  vehicleGap,
+  type Transfer,
+} from "./boarding";
+import { doorAngle, poseTransfer, seated } from "./boardingPose";
 import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./chaitya";
@@ -268,6 +277,8 @@ async function boot() {
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
   sedan.rotation.y = -angle;
+  let transfer: Transfer | undefined;
+  let seatSide = 1;
   let motor = bikeRoot;
   const inCar = () => motor === sedan;
   const activeVehicle = () => (inCar() ? vehicles.taxi : vehicles.player);
@@ -1368,6 +1379,7 @@ async function boot() {
       : undefined;
   }
   function interact() {
+    if (transfer) return;
     const fallen = fallenPerson();
     if (fallen) {
       held.clear();
@@ -1505,20 +1517,17 @@ async function boot() {
     win();
   }
   function switchVehicle() {
+    if (transfer) return;
     if (fallen > 0 || Math.abs(speed) > 2 || (job === 1 && step && !waypoint)) {
       msg("Stop without a passenger to change vehicles");
       return;
     }
-    let other = inCar() ? bikeRoot : sedan;
     if (!ride) {
-      motor =
-        groundDistance(player, other.position) <
-        groundDistance(player, motor.position)
-          ? other
-          : motor;
       dismount();
       return;
     }
+    const other = inCar() ? bikeRoot : sedan;
+    seatSide = 1;
     let park = other.position.clone(),
       dir = other.rotation.y;
     other.position.copy(player);
@@ -1566,70 +1575,150 @@ async function boot() {
         return q;
     }
   }
+  function nearestVehicle() {
+    const bikeDist = groundDistance(player, bikeRoot.position),
+      taxiDist = groundDistance(player, sedan.position);
+    if (Math.min(bikeDist, taxiDist) > boardingRange) return;
+    return bikeDist < taxiDist ? bikeRoot : sedan;
+  }
+  function obstructed(x: number, z: number, vehicle: typeof motor) {
+    const other = vehicle === bikeRoot ? sedan : bikeRoot;
+    return (
+      !contains(boundary, x, z) ||
+      world.blocked(x, z, 0.225) ||
+      vehicleGap(x, z, other.position, -other.rotation.y, other === sedan) <
+        0.22 ||
+      (broken.visible &&
+        Math.hypot(broken.position.x - x, broken.position.z - z) < 0.89) ||
+      traffic.some(
+        (o) =>
+          o.car.visible &&
+          Math.hypot(o.car.position.x - x, o.car.position.z - z) < 1.62,
+      )
+    );
+  }
+  function clearTransfer() {
+    transfer = undefined;
+    vehicles.door(1, 0);
+    for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
+  }
+  function cancelApproach(message: string) {
+    clearTransfer();
+    foot.reset(foot.facing);
+    speed = 0;
+    refresh();
+    msg(message);
+  }
   function dismount() {
-    if (fallen > 0) return;
+    if (fallen > 0 || bootArea) return;
+    if (transfer) {
+      if (transfer.phase === "walk") cancelApproach("Staying on foot");
+      return;
+    }
     if (hike) {
       msg("Finish on foot or choose another job");
       return;
     }
-    if (ride) {
-      if (Math.abs(speed) > 2) {
-        exiting = !exiting;
-        msg(exiting ? "Braking to get off · F to cancel" : "Staying aboard");
-        return;
-      }
-      exiting = false;
-      if (job === 1 && step && !waypoint) {
-        msg("Drop off your passenger first");
-        return;
-      }
-      const landing = nearbyGround(player, heading + pi, inCar() ? 1.82 : 1.22);
-      if (!landing) {
-        msg("Move to a clear spot to get off");
-        return;
-      }
-      speed = 0;
-      ride = false;
-      activeVehicle().update(drive.travel, 0, false);
-      foot.reset(heading);
-      tilt = 0;
-      look = 0;
-      sound.step();
-      drive.reset();
-      motor.rotation.x = motor.rotation.z = 0;
-      player.copy(landing);
-    } else if (
-      Math.min(
-        groundDistance(player, bikeRoot.position),
-        groundDistance(player, sedan.position),
-      ) < 3.6
-    ) {
-      motor =
-        groundDistance(player, bikeRoot.position) <
-        groundDistance(player, sedan.position)
-          ? bikeRoot
-          : sedan;
-      ride = true;
-      speed = 0;
-      look = tilt = 0;
-      foot.reset(heading);
-      sound.say("rush");
-      player.copy(motor.position).setY(0);
-      heading = -motor.rotation.y;
-    } else {
+    if (!ride && (foot.height > 0 || foot.vertical > 0)) {
+      msg("Land before getting in");
+      return;
+    }
+    if (ride && Math.abs(speed) > 0.5) {
+      exiting = !exiting;
+      msg(exiting ? "Braking · Enter to cancel" : "Staying aboard");
+      return;
+    }
+    exiting = false;
+    if (ride && job === 1 && step && !waypoint) {
+      msg("Drop off your passenger first");
+      return;
+    }
+    $("toast").textContent = "";
+    let chosen = ride ? motor : nearestVehicle();
+    if (!chosen) {
       const parking = nearbyGround(player, heading, 2.2);
       if (!parking) {
         msg("Move to an open space for your bike");
         return;
       }
       bikeRoot.position.copy(parking);
+      bikeRoot.position.y = pavement(parking);
       bikeRoot.rotation.set(0, -heading, 0);
-      motor = bikeRoot;
-      drive.reset();
-      dismount();
-      msg("Bike called · F to walk");
+      chosen = bikeRoot;
+      msg("Bike called");
+    }
+    const yaw = ride ? heading : -chosen.rotation.y;
+    const center = (ride ? player : chosen.position).clone();
+    center.y = pavement(center);
+    const plan = approach(player, center, yaw, chosen === sedan, ride, (x, z) =>
+      obstructed(x, z, chosen),
+    );
+    if (!plan) {
+      msg(
+        ride
+          ? "Move to a clear spot to get off"
+          : "No clear path · Move closer to the side",
+      );
       return;
     }
+    const leaving = ride;
+    motor = chosen;
+    motor.position.copy(center);
+    motor.rotation.set(0, -yaw, 0, "YXZ");
+    transfer = {
+      ...plan,
+      center,
+      car: inCar(),
+      leaving,
+      yaw,
+      phase: leaving ? "seat" : "walk",
+      progress: leaving ? 1 : 0,
+      elapsed: 0,
+      stuck: 0,
+      startHeading: heading,
+      facing: leaving ? yaw : foot.facing,
+    };
+    scenic = false;
+    petUntil = 0;
+    held.clear();
+    speed = steer = tilt = look = 0;
+    ride = false;
+    activeVehicle().update(drive.travel, 0, false);
+    foot.reset(transfer.facing);
+    drive.reset();
+    if (cam === 2) cam = 0;
+  }
+  function updateTransfer(dt: number, t: Transfer) {
+    const wasOpen = doorAngle(t.progress);
+    const status = advanceTransfer(t, dt, foot, player, (x, z) =>
+      obstructed(x, z, motor),
+    );
+    heading = turn(
+      t.startHeading,
+      t.yaw,
+      T.MathUtils.smoothstep(t.elapsed, 0, 0.68),
+    );
+    speed = foot.velocity.length();
+    if (!t.leaving && t.phase === "seat") foot.gait *= Math.exp(-dt * 12);
+    if (t.car && !wasOpen && doorAngle(t.progress) > 0) sound.door(false);
+    if (t.car && wasOpen > 0 && !doorAngle(t.progress)) sound.door(true);
+    if (status === "blocked") {
+      cancelApproach("Path blocked · Try again");
+      return;
+    }
+    if (status !== "done") return;
+    clearTransfer();
+    ride = !t.leaving;
+    speed = 0;
+    heading = t.yaw;
+    if (ride) {
+      seatSide = t.side;
+      player.copy(t.center).setY(0);
+      sound.say("rush");
+    }
+    foot.reset(ride ? heading : foot.facing);
+    drive.reset();
+    held.clear();
     refresh();
   }
   const held = new Set<string>();
@@ -1717,6 +1806,8 @@ async function boot() {
     modal.scrollTop = 0;
   }
   function warp(p: V, a: number, walking = false) {
+    if (transfer) clearTransfer();
+    seatSide = 1;
     scenic = false;
     arrival = undefined;
     $("toast").textContent = "";
@@ -2207,7 +2298,7 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, F to get in or walk, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, Enter to approach a vehicle or get off, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
         ["Meet locals", directory],
@@ -2297,8 +2388,21 @@ async function boot() {
       return;
     }
     if (paused || fallen > 0) return;
+    if (transfer) {
+      if (k === "enter") {
+        dismount();
+        return;
+      }
+      if (k === "r") {
+        reset();
+        return;
+      }
+      if (transfer.phase === "walk" && ["w", "a", "s", "d", " "].includes(k))
+        cancelApproach("Staying on foot");
+      else if (!["g", "tab", "t", "m"].includes(k)) return;
+    }
     if (k === "w" && ride && distance() <= reach() + 0.2) skipStop = target();
-    if ("wasdfvce".includes(k)) scenic = false;
+    if ("wasdvce".includes(k) || k === "enter") scenic = false;
     held.add(k);
     if (k === "j") journal();
     if (k === "p") directory();
@@ -2307,7 +2411,7 @@ async function boot() {
     if (k == "g") gridMenu();
     if (k === "l") westMenu();
     if (k == "tab") city();
-    if (k == "f") dismount();
+    if (k === "enter") dismount();
     if (k == "e") interact();
     if (k == "v") switchVehicle();
     if (k == "r") reset();
@@ -2337,8 +2441,9 @@ async function boot() {
     let k = e.code.startsWith("Key")
       ? e.code.slice(3).toLowerCase()
       : key(e.key.toLowerCase());
-    if (k === "escape" || (k === "tab" && !paused) || (k === " " && !paused))
+    if (k === "escape" || (!paused && ["tab", " ", "enter"].includes(k)))
       e.preventDefault();
+    if (paused && k === "enter") return;
     if (!e.repeat) {
       if (k !== "m") unlock();
       press(k);
@@ -2370,7 +2475,7 @@ async function boot() {
   $("job").onclick = jobsPanel;
   $("radar").onclick = city;
   $("pause").onclick = pause;
-  $("travelMode").onclick = () => press("f");
+  $("travelMode").onclick = () => press("enter");
   $("camera").onclick = () => press("c");
   $("audio").onclick = () => press("m");
   $("action").onclick = interact;
@@ -2433,7 +2538,14 @@ async function boot() {
       }
     }
     carHit = Math.max(0, carHit - dt);
-    if (fallen > 0) {
+    if (transfer) {
+      if (
+        transfer.phase === "walk" &&
+        Math.hypot(foot.stickX, foot.stickZ) > 0.17
+      )
+        cancelApproach("Staying on foot");
+      else updateTransfer(dt, transfer);
+    } else if (fallen > 0) {
       fallen = Math.max(0, fallen - dt);
       const q = player.clone().addScaledVector(slide, dt);
       if (contains(boundary, q.x, q.z) && !world.blocked(q.x, q.z))
@@ -2449,8 +2561,26 @@ async function boot() {
             Math.hypot(player.x - p.x, player.z - p.z);
         return (
           (broken.visible && contact(broken.position, 0.8)) ||
-          contact(bikeRoot.position, 0.75) ||
-          contact(sedan.position, 1.24) ||
+          [bikeRoot, sedan].some((v) => {
+            const gap = vehicleGap(
+              x,
+              z,
+              v.position,
+              -v.rotation.y,
+              v === sedan,
+            );
+            return (
+              gap < 0.18 &&
+              gap <
+                vehicleGap(
+                  player.x,
+                  player.z,
+                  v.position,
+                  -v.rotation.y,
+                  v === sedan,
+                )
+            );
+          }) ||
           traffic.some((o) => o.car.visible && contact(o.car.position, 1.33))
         );
       });
@@ -2618,6 +2748,7 @@ async function boot() {
       (x, z) => world.blocked(x, z),
       pavement,
     );
+    if (transfer) return;
     if (hike) hikeProgress();
     else if (waypoint && waypoint !== roam && distance() < 8) interact();
   }
@@ -2640,7 +2771,12 @@ async function boot() {
       ride &&
       !inCar() &&
       cam !== 2;
-    walker.g.visible = !ride && cam !== 2;
+    walker.g.visible = (!ride || inCar()) && cam !== 2;
+    const seatMotion = transfer?.phase === "seat" ? transfer : undefined;
+    vehicles.door(
+      seatMotion?.side ?? 1,
+      seatMotion?.car ? doorAngle(seatMotion.progress) : 0,
+    );
     rider.visible = ride && !inCar() && cam !== 2;
     sedan.visible = !ride || !inCar() || cam !== 2;
     passenger.visible =
@@ -2688,6 +2824,15 @@ async function boot() {
       rider.visible = rider.visible && !fall;
       passenger.visible = passenger.visible && !fall;
       shade.visible = !fall;
+      if (inCar() && cam !== 2) {
+        // The same rig stays at the wheel after the door closes.
+        walker.g.position
+          .set(seatSide * 0.333, -0.56, 0.026)
+          .applyQuaternion(motor.quaternion)
+          .add(motor.position);
+        walker.g.quaternion.copy(motor.quaternion);
+        seated(walker, true, character === classic, 1);
+      }
       if (fall) {
         walker.g.visible = true;
         walker.g.position
@@ -2700,7 +2845,7 @@ async function boot() {
         walker.g.rotation.order = "YXZ";
         walker.g.rotation.set(-0.25 * fall, -heading, -crashSide * 1.43 * fall);
         gait(walker, 1.3, 0.7, 0, 0.54);
-      } else {
+      } else if (!inCar()) {
         walker.g.rotation.z = walker.g.rotation.x = 0;
       }
     } else {
@@ -2718,6 +2863,8 @@ async function boot() {
           );
         tools.rotation.y = -foot.facing + pi / 2;
       }
+      if (seatMotion)
+        for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
       walker.g.position.y = baseHeight + stride(walker, foot, clock);
       express(walker.g, clock, 0, 0.1, Math.sin(heading - foot.facing) * 0.36);
       if (speed > 0.6) petUntil = 0;
@@ -2757,6 +2904,14 @@ async function boot() {
         walker.joints[2].rotation.x = 1.81;
       }
     }
+    if (seatMotion)
+      poseTransfer(
+        walker,
+        seatMotion,
+        character === classic,
+        vehicles.bullet,
+        level,
+      );
     const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
       if (!waypoint && l.index === missionRole()) {
@@ -2856,16 +3011,28 @@ async function boot() {
       petUntil > clock && !ride && cam !== 2
         ? Math.sin((pi * (petUntil - clock)) / 1.5)
         : 0;
+    // Ease in toward the boarding side, then return to the chase view.
+    const p = seatMotion?.progress ?? 0;
+    const blend =
+      T.MathUtils.smoothstep(p, 0.005, 0.365) *
+      (1 - T.MathUtils.smoothstep(p, 0.694, 1));
+    const vehicleView = T.MathUtils.smoothstep(p, 0.72, 1);
     const a =
         heading +
-        look +
+        look -
+        (seatMotion?.side ?? 0) * blend * 0.97 +
         petAngle * petView +
         (ride && cam !== 2 ? -drive.yaw * 0.105 : 0),
       d =
         cam === 2
           ? -0.32
-          : (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
-            (ride ? 1 : 0.82 - petView * 0.32) *
+          : (T.MathUtils.lerp(
+              (cam ? 9.7 : ride && inCar() ? 7 : ride ? 4.92 : 5.85) *
+                (ride ? 1 : 0.82 - petView * 0.32),
+              cam ? 9.7 : inCar() ? 7 : 4.92,
+              vehicleView,
+            ) -
+              (cam ? 0 : blend * 0.86)) *
             (camera.aspect < 1 ? 1.25 : 1);
     let back = new V(-Math.sin(a), 0, Math.cos(a)),
       range = d;
@@ -2892,12 +3059,17 @@ async function boot() {
             ? 3.21
             : ride
               ? 2.46
-              : 2.87 - petView * 1.18) +
+              : T.MathUtils.lerp(
+                  2.87 - petView * 1.18,
+                  inCar() ? 3.21 : 2.46,
+                  vehicleView,
+                ) -
+                blend * 0.51) +
       impact * Math.sin(clock * 70);
     camera.lookAt(
       player
         .clone()
-        .addScaledVector(back, -(cam === 2 ? 10 : cam ? 9 : 7))
+        .addScaledVector(back, -(cam === 2 ? 10 : cam ? 9 : 7 - 5.82 * blend))
         .setY(
           cam === 2
             ? 1.29
@@ -3008,38 +3180,53 @@ async function boot() {
               Math.ceil(remaining) +
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
-    const mode = ride
-      ? exiting
-        ? "Braking…"
-        : "Walk"
-      : hike
-        ? "Hiking"
-        : groundDistance(player, bikeRoot.position) < 3.6
-          ? "Ride bike"
-          : groundDistance(player, sedan.position) < 3.6
-            ? "Drive " + carName
-            : "Call bike";
-    if ($("modeName").textContent !== mode) $("modeName").textContent = mode;
+    const closest = !ride && nearestVehicle();
+    const mode = transfer
+      ? transfer.phase === "walk"
+        ? "Cancel walk"
+        : transfer.leaving
+          ? transfer.car
+            ? "Getting out…"
+            : "Getting off…"
+          : transfer.car
+            ? "Getting in…"
+            : "Mounting…"
+      : ride
+        ? exiting
+          ? "Braking…"
+          : "Walk"
+        : hike
+          ? "Hiking"
+          : closest === bikeRoot
+            ? "Ride bike"
+            : closest === sedan
+              ? "Drive " + carName
+              : "Call bike";
+    if ($("modeName").textContent !== mode) {
+      $("modeName").textContent = mode;
+      $("vehicleButton").setAttribute("aria-label", mode);
+    }
     const dog = availableDog(),
       person = nearestPerson();
-    $("action").textContent = scenic
-      ? ""
-      : fallenPerson()
-        ? "E · Help up"
-        : !waypoint && dist < reach()
-          ? "E · " +
-            ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
-          : !ride && besideWheels(player)
-            ? "E · Turn prayer wheels"
-            : dog
-              ? "E · " + dog.name
-              : !ride && nearbySite()
-                ? "E · Inspect landmark"
-                : (nearVendor() ?? -1) >= 0
-                  ? "E · Order food"
-                  : person
-                    ? "E · " + person.profile.name
-                    : "";
+    $("action").textContent =
+      scenic || transfer
+        ? ""
+        : fallenPerson()
+          ? "E · Help up"
+          : !waypoint && dist < reach()
+            ? "E · " +
+              ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
+            : !ride && besideWheels(player)
+              ? "E · Turn prayer wheels"
+              : dog
+                ? "E · " + dog.name
+                : !ride && nearbySite()
+                  ? "E · Inspect landmark"
+                  : (nearVendor() ?? -1) >= 0
+                    ? "E · Order food"
+                    : person
+                      ? "E · " + person.profile.name
+                      : "";
     let v = Math.round(Math.abs(speed) * 3.6);
     $("speed").hidden = scenic || !ride;
     if (arrival && waypoint === roam) {
@@ -3089,7 +3276,7 @@ async function boot() {
         }
       }
       if (ride && waypoint && waypoint !== roam && !line.length && !hike)
-        turnText = "No road route · F to walk";
+        turnText = "No road route · Enter to walk";
       $("cue").textContent = dist > 15 ? turnText : "";
 
       locationTime = clock + 0.6;
@@ -3249,6 +3436,12 @@ async function boot() {
         resolution: [renderer.domElement.width, renderer.domElement.height],
         blocked: world.blocked(player.x, player.z),
         ride,
+        transfer: transfer?.phase ?? null,
+        progress: transfer?.progress,
+        leaving: transfer?.leaving,
+        door: transfer?.car ? doorAngle(transfer.progress) : 0,
+        vehicle: [motor.position.x, motor.position.z],
+        actor: walker.g.position.toArray(),
         energy: foot.energy,
         height: foot.height,
         level: pavement(player),

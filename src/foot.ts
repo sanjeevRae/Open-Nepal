@@ -45,6 +45,32 @@ export class Foot {
     this.energy -= 9;
     sound.step();
   }
+  // Short automatic walks share the player's weight transfer, distance
+  // phase and footfall sounds. Brake at each corner before turning.
+  approach(
+    dt: number,
+    p: V,
+    goal: V,
+    solid: (x: number, z: number) => boolean,
+  ) {
+    const dx = goal.x - p.x,
+      dz = goal.z - p.z;
+    const distance = Math.hypot(dx, dz);
+    const pace = Math.min(walkSpeed, Math.sqrt(10 * distance), distance / dt);
+    const delta = Math.atan2(dx, -dz) - this.facing;
+    const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
+    this.facing += MathUtils.clamp(angle, -8 * dt, 8 * dt);
+    this.running = false;
+    const step = Math.min(distance, dt * pace * Math.max(0, Math.cos(angle)));
+    const x = p.x + (dx * step) / distance,
+      z = p.z + (dz * step) / distance;
+    const moved = step > 0 && !solid(x, z) ? step : 0;
+    this.velocity.set((x - p.x) / dt, 0, (z - p.z) / dt);
+    if (moved) p.set(x, 0, z);
+    else this.velocity.set(0, 0, 0);
+    this.animateStep(moved, dt, 0);
+    return moved;
+  }
   // Move relative to the camera. Facing is independent of the orbit.
   move(
     dt: number,
@@ -109,6 +135,10 @@ export class Foot {
       if (this.buffered > 0) this.jump();
     }
     const dist = Math.hypot(p.x - oldX, p.z - oldZ);
+    this.animateStep(dist, dt, bank);
+    return dist / dt;
+  }
+  private animateStep(dist: number, dt: number, bank: number) {
     const before = this.phase;
     const pace = dist / dt;
     this.gait = MathUtils.damp(
@@ -135,7 +165,6 @@ export class Foot {
       Math.floor(this.phase / Math.PI) > Math.floor(before / Math.PI)
     )
       sound.step(this.running);
-    return dist / dt;
   }
   bind(el: HTMLElement) {
     const dot = el.firstElementChild as HTMLElement;

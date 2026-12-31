@@ -58,7 +58,10 @@ try {
           });
       }
     }
-    if (landmark) await page.keyboard.press("f");
+    if (landmark) {
+      await page.keyboard.press("Enter");
+      await step(190);
+    }
     await page.keyboard.down("w");
     await step(landmark ? 45 : 100);
     await page.keyboard.up("w");

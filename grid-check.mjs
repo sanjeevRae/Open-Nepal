@@ -147,7 +147,8 @@ try {
   if (desktop) {
     await travel("O09", false);
     await move(31, 0.8);
-    await press("f");
+    await press("Enter");
+    await steps(425);
     assert((await state()).ride);
     await press("v");
     assert(!(await state()).car);
@@ -203,12 +204,12 @@ try {
     await act("#gridRoute");
     await steps(2);
     assert((await state()).routeNodes > 1);
-    await press("f");
-    await steps(10);
+    await press("Enter");
+    await steps(425);
     assert((await state()).ride);
     assert.equal((await state()).routeNodes, 0);
-    await press("f");
-    await steps(10);
+    await press("Enter");
+    await steps(425);
     assert((await state()).routeNodes > 1);
     await act("#pause");
     await page.getByText("Graphics: Lite", { exact: true }).tap();

@@ -58,7 +58,7 @@ try {
         () => Number(document.querySelector("#value").textContent) === 0,
       );
       await page.keyboard.up("Space");
-      await page.keyboard.press("f");
+      await page.keyboard.press("Enter");
       await page.locator("#hud.walking").waitFor();
       await click(page.locator("#job"));
       await button("Roadside Rescue");

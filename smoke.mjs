@@ -110,7 +110,7 @@ try {
   await page.locator("#radar").click();
   await page.getByText("Back to Swayambhu").click();
   await capture("return");
-  await page.locator('[data-key="f"]').tap();
+  await page.locator('[data-key="enter"]').tap();
   await page.locator("#stick").waitFor({ state: "visible" });
   await page.locator("#jump").tap();
   await capture("walk-phone");

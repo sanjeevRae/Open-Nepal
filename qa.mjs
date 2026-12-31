@@ -38,9 +38,11 @@ try {
   await go(32, "Space");
   await key("v");
   assert(!(await state()).car);
-  await key("f");
+  await key("Enter");
+  await run(190);
   assert(!(await state()).ride);
-  await key("f");
+  await key("Enter");
+  await run(190);
   await go(410);
   console.log("Pickup", (await state()).dist);
   await key("e");
@@ -63,7 +65,8 @@ try {
   await page.getByText("Street Sparring  ·  Rs. 500").tap();
   await go(215);
   console.log("Arena", (await state()).dist);
-  await key("f");
+  await key("Enter");
+  await run(190);
   await key("e");
   for (let i = 0; i < 3; i++) {
     await key("e");

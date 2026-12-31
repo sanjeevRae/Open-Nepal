@@ -1,0 +1,185 @@
+import { MathUtils, Vector3 as V } from "three";
+import type { Foot } from "./foot";
+
+export const boardingRange = 8;
+type Blocked = (x: number, z: number) => boolean;
+export const turn = (a: number, b: number, t: number) =>
+  a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+// The local front of each GLB is -Z. Use the whole parked footprint so a
+// player approaching from the bonnet or rear wheel walks round it.
+export function vehicleGap(
+  x: number,
+  z: number,
+  center: V,
+  yaw: number,
+  car: boolean,
+) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const right = (x - center.x) * c + (z - center.z) * s;
+  const back = (z - center.z) * c - (x - center.x) * s;
+  return Math.max(
+    Math.abs(right) - (car ? 0.84 : 0.365),
+    Math.abs(back) - (car ? 2.08 : 1.18),
+  );
+}
+export function at(center: V, yaw: number, right: number, back: number) {
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw);
+  return new V(
+    center.x + right * c - back * s,
+    0,
+    center.z + right * s + back * c,
+  );
+}
+
+// Visibility graph of the two boarding marks and four bumper corners.
+// A blocked side can be bypassed, but never cut a line through a parked
+// vehicle, the boundary, a hedge, a building or moving traffic.
+export function approach(
+  start: V,
+  center: V,
+  yaw: number,
+  car: boolean,
+  leaving: boolean,
+  blocked: Blocked,
+) {
+  const point = (x: number, z: number) => at(center, yaw, x, z);
+  const x = car ? 1.26 : 0.72,
+    z = car ? 0.325 : 0.23;
+  const clear = (p: V) => !blocked(p.x, p.z);
+  const gap = (v: V) => vehicleGap(v.x, v.z, center, yaw, car);
+  function visible(from: V, to: V) {
+    const steps = Math.ceil(from.distanceTo(to) / 0.115);
+    const minGap = Math.min(0.215, gap(from));
+    const p = new V();
+    for (let i = 1; i <= steps; i++) {
+      p.lerpVectors(from, to, i / steps);
+      if (!clear(p) || gap(p) < minGap - 0.001) return false;
+    }
+    return true;
+  }
+  const sides = car ? [1, -1] : [-1, 1];
+  const nodes = [start.clone().setY(0)];
+  for (const side of sides) {
+    for (const dir of [-1, 1]) {
+      const p = point(side * (car ? 1.24 : 0.77), dir * (car ? 2.48 : 1.54));
+      if (clear(p)) nodes.push(p);
+    }
+  }
+  const routes: { side: number; path: V[]; cost: number; stand: V }[] = [];
+  for (const side of sides) {
+    const stand = point(side * x, z);
+    if (!clear(stand)) continue;
+    // Sweep the trailing edge of the door, or clear room for the boot.
+    let free = true;
+    for (let i = 0; i <= 8; i++) {
+      const a = (1.11 * i) / 8;
+      const p = car
+        ? point(
+            side * (0.752 + Math.sin(a) * 1.04),
+            -0.823 + Math.cos(a) * 1.04,
+          )
+        : point(side * (0.44 + (0.35 * i) / 8), 0.55);
+      if (!clear(p)) {
+        free = false;
+        break;
+      }
+    }
+    if (!free) continue;
+    if (leaving) {
+      const away = point(side * (car ? 1.94 : 1.48), z + 0.16);
+      return { side, stand, path: visible(stand, away) ? [away] : [] };
+    }
+    const points = [...nodes, stand],
+      end = points.length - 1;
+    const dist = points.map(() => Infinity),
+      prev = points.map(() => -1),
+      seen = new Set<number>();
+    dist[0] = 0;
+    while (true) {
+      let j = -1;
+      for (let i = 0; i < points.length; i++)
+        if (!seen.has(i) && dist[i] < (j < 0 ? Infinity : dist[j])) j = i;
+      if (j < 0 || j === end) break;
+      seen.add(j);
+      for (let k = 1; k < points.length; k++) {
+        const d = dist[j] + points[j].distanceTo(points[k]);
+        if (!seen.has(k) && d < dist[k] && visible(points[j], points[k])) {
+          dist[k] = d;
+          prev[k] = j;
+        }
+      }
+    }
+    if (prev[end] < 0) continue;
+    const path: V[] = [];
+    for (let i = end; i > 0; i = prev[i]) path.unshift(points[i]);
+    routes.push({ side, path, cost: dist[end], stand });
+    if (car) break; // right-hand drive, use the other side only if obstructed
+  }
+  return routes.sort((a, b) => a.cost - b.cost)[0];
+}
+
+export type Transfer = NonNullable<ReturnType<typeof approach>> & {
+  car: boolean;
+  leaving: boolean;
+  yaw: number;
+  center: V;
+  phase: "walk" | "seat" | "away";
+  progress: number;
+  elapsed: number;
+  stuck: number;
+  facing: number;
+  startHeading: number;
+};
+
+export function advanceTransfer(
+  t: Transfer,
+  dt: number,
+  foot: Foot,
+  player: V,
+  blocked: Blocked,
+) {
+  t.elapsed += dt;
+  if (t.phase !== "seat") {
+    const dest = t.path[0];
+    const before = player.distanceTo(dest);
+    if (before > 0.026) {
+      const metres = foot.approach(dt, player, dest, blocked);
+      t.stuck = metres > 0.0001 ? 0 : t.stuck + dt;
+      if (t.stuck > 0.35 || t.elapsed > 13)
+        return t.leaving ? "done" : "blocked";
+      if (player.distanceTo(dest) > 0.026) return;
+    }
+    player.copy(dest);
+    t.path.shift();
+    if (t.path.length) return;
+    if (t.leaving) return "done";
+    t.phase = "seat";
+    t.facing = foot.facing;
+    foot.velocity.set(0, 0, 0);
+  }
+  const duration = t.car ? 2.25 : 1.54;
+  t.progress = MathUtils.clamp(
+    t.progress + (t.leaving ? -dt : dt) / duration,
+    0,
+    1,
+  );
+  // Move the gameplay origin over the same interval as the animated hips.
+  const settle = MathUtils.smoothstep(
+    t.progress,
+    t.car ? 0.355 : 0.18,
+    t.car ? 0.82 : 0.81,
+  );
+  player.lerpVectors(t.stand, t.center, settle).setY(0);
+  if (t.leaving && t.progress <= 0) {
+    foot.reset(t.facing);
+    if (t.path.length) {
+      t.phase = "away";
+      return;
+    }
+    return "done";
+  }
+  if (!t.leaving && t.progress >= 1) return "done";
+}

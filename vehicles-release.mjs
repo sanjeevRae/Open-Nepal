@@ -24,7 +24,7 @@ try {
         ? { width: 390, height: 844 }
         : { width: 960, height: 568 },
     });
-    page.setDefaultTimeout(120000);
+    page.setDefaultTimeout(180000);
     await page.addInitScript(
       (tier) => localStorage.setItem("graphicsTier", tier),
       process.env.GRAPHICS_TIER || "Lite",
@@ -95,8 +95,36 @@ try {
       await press("Space", false);
       console.log(mode, name, "accelerated to", speed, "km/h and stopped");
     }
+    const enter = () =>
+      touch
+        ? page.locator('[data-key="enter"]').tap()
+        : page.keyboard.press("Enter");
+    const modeIs = (text) =>
+      page
+        .locator("#modeName")
+        .filter({ hasText: text })
+        .waitFor({ state: "attached" });
+    async function board(car) {
+      await enter();
+      await modeIs(car ? "Getting out" : "Getting off");
+      await modeIs(car ? "Drive taxi" : "Ride bike");
+      await page.locator("#hud.walking").waitFor({ state: "attached" });
+      await enter();
+      await modeIs("Cancel walk");
+      await modeIs(car ? "Getting in" : "Mounting");
+      await snapshot(car ? "getting-in" : "mounting");
+      await page.locator("#hud.walking").waitFor({ state: "detached" });
+      await modeIs("Walk");
+      assert.deepEqual(errors, []);
+      console.log(
+        mode,
+        car ? "taxi" : "bike",
+        "exit, walk and boarding passed",
+      );
+    }
+    assert.equal(await page.locator("#travelMode kbd").textContent(), "Enter");
+    await board(false);
     await drive("bullet");
-    const modeButton = () => page.locator('[data-key="f"]').tap();
     if (touch) {
       await page.locator("#pause").tap();
       await page
@@ -104,14 +132,8 @@ try {
         .tap();
     } else await page.keyboard.press("v");
     await page.locator("#toast").filter({ hasText: "inDrive taxi" }).waitFor();
+    await board(true);
     await drive("taxi");
-    if (touch) await modeButton();
-    else await page.keyboard.press("f");
-    await page.locator("#hud.walking").waitFor({ state: "attached" });
-    await page.locator("#modeName").filter({ hasText: "Drive taxi" }).waitFor();
-    if (touch) await modeButton();
-    else await page.keyboard.press("f");
-    await page.locator("#hud.walking").waitFor({ state: "detached" });
     if (touch) {
       await page.locator("#pause").tap();
       await page

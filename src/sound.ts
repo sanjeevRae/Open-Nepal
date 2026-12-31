@@ -155,6 +155,12 @@ export function step(hard = false) {
   burst(1100 + Math.random() * 410, 0.158, hard ? 0.33 : 0.13);
   beep(94 + Math.random() * 19, 0.12, "triangle", hard ? 0.26 : 0.1);
 }
+export function door(shut: boolean) {
+  // Short latch click, followed by the lower resonance of the door skin.
+  burst(shut ? 950 : 1850, 0.092, 0.29);
+  burst(shut ? 295 : 536, shut ? 0.32 : 0.18, 0.41);
+  if (shut) beep(89, 0.245, "sine", 0.255);
+}
 export function impact() {
   burst(410, 0.46, 0.76);
   beep(76, 0.25, "triangle", 0.31);

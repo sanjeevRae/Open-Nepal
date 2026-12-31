@@ -6,11 +6,11 @@ Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a
 
 ## Bullet and inDrive taxi
 
-Stop, then press **V** or choose **Pause → Switch to taxi**. Press **F** to get out or back in. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint. Traffic uses a lighter copy of the inDrive sedan with the same textures as the player car.
+Stop, then press **V** or choose **Pause → Switch to taxi**. Press **Enter** to stop and get off. On foot, **Enter** walks you to the closest vehicle within eight metres. Bhattay swings a leg over the Bullet or opens the taxi door and slides into the seat. Press **Enter** again while approaching to cancel. Movement keys or the touch stick also cancel the approach. If both vehicles are farther away, Enter calls the bike over first. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint. Traffic uses a lighter copy of the inDrive sedan with the same textures as the player car.
 
 The two supplied models arrived as single meshes. `tools/vehicles.py` lists the steps to prepare the three browser assets, correct the axes, split out the moving parts and retain the material maps. The Bullet’s spokes and rims rotate inside the tyres because the original tread and mudguards share geometry. The front assembly steers together. The game fits tinted glass to the sedan and brightens the existing tail lamps under braking. If a vehicle file fails to load, the game can still start with the previous vehicle.
 
-After `npm run build`, run `npm run preview` and then `node vehicles-release.mjs`. To test a deployment, pass its URL as the first argument. This checks the bundle and model bytes, acceleration, braking, vehicle changes, exiting and re-entry on desktop and emulated touch.
+With the dev server running on port 5173, run `node boarding-check.mjs` and `TOUCH=1 CLASSIC=1 node boarding-check.mjs` for entry and exit checks. After `npm run build`, run `npm run preview` and then `node vehicles-release.mjs`. To test a deployment, pass its URL as the first argument. This checks the bundle and model bytes, acceleration, braking, vehicle changes, exiting and re-entry on desktop and emulated touch.
 
 ## Bhattay and the older districts
 
@@ -83,7 +83,7 @@ Find Moti and Kali around the market and Seti near Boudha. You can pet them or a
 Use Node 22.12+ or 24. Run `npm ci` and `npm run dev`. Use `npm run build` for strict type checking and a static release in dist. Run `npm run preview` to serve it locally. Requires WebGL 2 and DecompressionStream. No game server, API keys or player requests to map services. Serve via HTTP, with .bin as ordinary binary files and no extra gzip header for the internal compression.
 
 - WASD / arrows to drive, reverse or walk. Space brakes when driving. On foot, drag to turn the camera, hold Shift to sprint and press Space to jump. Buy tea or momos at the market carts to replenish stamina. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups. Press N near a pedestrian to greet them or E when their name appears.
-- F or the Walk button brakes and gets you off. On foot, F boards a nearby vehicle or calls your bike. Hold the accelerator through a pickup or press it again to keep driving. V switches between the Bullet and the taxi when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
+- Enter or the Walk button brakes and gets you off. On foot, Enter walks you to a nearby vehicle or calls your bike. Hold the accelerator through a pickup or press it again to keep driving. V switches between the Bullet and the taxi when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
 - J opens 19 heritage stops. Gold diamonds on the city map open nearby stops. Tab opens the map. Search 1,703 street names, pick a destination, travel to a district or choose a job. Setting a destination ends the active job. Press T to cycle through late afternoon, midday and twilight. Escape pauses. Audio unlocks on first input unless muted. The pause menu has a quality switch.
 - On touch screens hold the steering and throttle arrows, hold the down arrow to brake and press it again from a stop to reverse, tap the bike to get on/off and tap the prompt to interact. Use Pause to change vehicles, adjust lighting or greet a pedestrian. On foot, push the stick to its edge to run and tap the up arrow to jump. The temple icon opens Heritage. Landscape recommended.
 
@@ -101,19 +101,19 @@ Nyatapola, Changu Narayan and other valley locations complement the heritage wal
 
 ### Swayambhu
 
-Open **Map → Travel to district → Swayambhunath** to orbit the stupa. Press **F** to dismount and walk towards the prayer wheels. Use **E** or tap **Turn prayer wheels**. Choose **Harati Shrine** to walk in past the guardian lions. **Swayambhu East Gate** starts on foot at the entrance. For the guided climb, open **Heritage → Climb the 365 steps**. **Buddha Park** takes you to the three statues west of the hill.
+Open **Map → Travel to district → Swayambhunath** to orbit the stupa. Press **Enter** to dismount and walk towards the prayer wheels. Use **E** or tap **Turn prayer wheels**. Choose **Harati Shrine** to walk in past the guardian lions. **Swayambhu East Gate** starts on foot at the entrance. For the guided climb, open **Heritage → Climb the 365 steps**. **Buddha Park** takes you to the three statues west of the hill.
 
 The summit, gate and park adapt the two supplied Swayambhunath HTML scenes. Their models use the game's coordinates, lighting, movement and collision system. The hill keeps the original climb and forest routes. The summit and park models are scaled to the available terrain and the mapped statue footprints. This is an illustrative reconstruction.
 
 ### Patan
 
-Open **Map → Travel to district**. Start on **Chha Baha Jagmadu Pukhu Marg** to ride along the pond, or choose Mahapal Road, Mangalbazar Marg, Okubahal · Rudrabarna Road, Sundhara Okubhal Street or Mahabouddha Marga. Press **T** twice from the initial lighting to see the streetlights at twilight. For a closer look at Mahabouddha Temple, Rudra Varna Mahavihar or the Yog Narendra Malla Column, choose the landmark directly and press **F** to walk.
+Open **Map → Travel to district**. Start on **Chha Baha Jagmadu Pukhu Marg** to ride along the pond, or choose Mahapal Road, Mangalbazar Marg, Okubahal · Rudrabarna Road, Sundhara Okubhal Street or Mahabouddha Marga. Press **T** twice from the initial lighting to see the streetlights at twilight. For a closer look at Mahabouddha Temple, Rudra Varna Mahavihar or the Yog Narendra Malla Column, choose the landmark directly and press **Enter** to walk.
 
 The Patan scenery uses mapped street lines, building edges and the pond boundary. Shop names, merchandise, lamps, cable runs and trees are illustrative. The three landmark models approximate their real counterparts. Rebuild src/patan.json when changing the map tiles. The generator uses way IDs and directions from the Nepal extract listed in the credits.
 
 ### Streets and heritage squares
 
-Open **Map → Travel to district** and choose Nyatapola Temple, Kasthamandap, Krishna Mandir, Dharahara or Shahid Gate. Drag to orbit. Press F to get off the bike and walk. In the arrival view, the external Google Earth link targets the site and the Street View link requests a nearby panorama looking toward it. Availability depends on Google's coverage. [Google's guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) restrict using their imagery to create game geometry.
+Open **Map → Travel to district** and choose Nyatapola Temple, Kasthamandap, Krishna Mandir, Dharahara or Shahid Gate. Drag to orbit. Press Enter to get off the bike and walk. In the arrival view, the external Google Earth link targets the site and the Street View link requests a nearby panorama looking toward it. Availability depends on Google's coverage. [Google's guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) restrict using their imagery to create game geometry.
 
 The original meshes in src/squares.ts use architectural references for [Nyatapola](https://en.wikipedia.org/wiki/Nyatapola), [Kasthamandap](https://en.wikipedia.org/wiki/Kasthamandap), [Krishna Mandir](https://en.wikipedia.org/wiki/Krishna_Mandir,_Patan), [Dharahara](https://en.wikipedia.org/wiki/Dharahara) and [Shahid Gate](https://en.wikipedia.org/wiki/Shahid_Gate). Proportions, statue design, courtyard paving and decorative details are approximations. The model of Nyatapola follows the 33.23 m reference height and its rotated OSM footprint. The OSM way for Kasthamandap (183558418) replaces an older narrow rectangle.
 

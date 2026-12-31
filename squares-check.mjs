@@ -67,7 +67,7 @@ try {
       quality: 94,
     });
     console.log(name);
-    await p.locator('[data-key="f"]').tap();
+    await p.locator('[data-key="enter"]').tap();
     await p.locator("#stick").waitFor({ state: "visible" });
     await p.keyboard.down("w");
     await p.waitForFunction(

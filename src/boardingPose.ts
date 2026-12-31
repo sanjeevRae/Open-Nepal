@@ -1,0 +1,258 @@
+import { MathUtils, Quaternion, Vector3 as V } from "three";
+import type { human } from "./art";
+import { turn, type Transfer } from "./boarding";
+
+type Actor = ReturnType<typeof human>;
+const { smoothstep: s, lerp, clamp } = MathUtils;
+const up = new V(0, 1, 0);
+export const doorAngle = (p: number) =>
+  s(p, 0.13, 0.37) * (1 - s(p, 0.775, 0.978));
+
+// Two-link IK in the parent frame. Preserve the actual bind offsets of
+// both characters, and steer the bend with a knee/elbow pole vector.
+function reach(a: Actor, index: number, end: V, pole: V, weight: number) {
+  if (weight <= 0) return;
+  const arm = !(index % 2),
+    side = index < 2 ? -1 : 1;
+  const first = a.limbs[index],
+    second = a.joints[index];
+  const ankle = a.ankles[index >> 1];
+  const hand = arm ? new V(side * 0.021, -0.367, -0.015) : ankle.position;
+  if (arm) {
+    const inv = a.torso.quaternion.clone().invert();
+    end.sub(a.torso.position).applyQuaternion(inv);
+    pole.applyQuaternion(inv);
+  }
+  const delta = end.sub(first.position);
+  const upper = second.position.length(),
+    lower = hand.length();
+  const d = clamp(
+    delta.length(),
+    Math.abs(upper - lower) + 0.001,
+    upper + lower - 0.001,
+  );
+  const axis = delta.normalize();
+  const length = (upper * upper - lower * lower + d * d) / (2 * d);
+  const bend = Math.sqrt(Math.max(0, upper * upper - length * length));
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  const middle = axis
+    .clone()
+    .multiplyScalar(length)
+    .addScaledVector(pole, bend);
+  const top = new Quaternion().setFromUnitVectors(
+    second.position.clone().normalize(),
+    middle.clone().normalize(),
+  );
+  const tip = axis
+    .multiplyScalar(d)
+    .sub(middle)
+    .applyQuaternion(top.clone().invert())
+    .normalize();
+  const bottom = new Quaternion().setFromUnitVectors(
+    hand.clone().normalize(),
+    tip,
+  );
+  first.quaternion.slerp(top, weight);
+  second.quaternion.slerp(bottom, weight);
+  if (!arm) ankle.quaternion.slerp(top.multiply(bottom).invert(), weight);
+}
+
+export function seated(
+  actor: Actor,
+  car: boolean,
+  classic: boolean,
+  amount: number,
+) {
+  const { torso, limbs, joints, ankles } = actor;
+  const neck = actor.g.userData.neck;
+  torso.position.lerp(new V(0, 0.92, 0), amount);
+  torso.rotation.set(
+    lerp(torso.rotation.x, car ? -0.065 : -0.26, amount),
+    torso.rotation.y * (1 - amount),
+    torso.rotation.z * (1 - amount),
+  );
+  neck.rotation.x = lerp(
+    neck.rotation.x,
+    car ? 0.075 : classic ? 0 : 0.2,
+    amount,
+  );
+  neck.rotation.y *= 1 - amount;
+  neck.rotation.z *= 1 - amount;
+  for (const i of [0, 1]) {
+    const side = i ? 1 : -1,
+      n = i * 2;
+    const blend = (x: number, y: number, z: number, joint: number) => {
+      const q = new Quaternion().setFromAxisAngle(new V(1, 0, 0), x);
+      q.multiply(new Quaternion().setFromAxisAngle(up, y));
+      q.multiply(new Quaternion().setFromAxisAngle(new V(0, 0, 1), z));
+      limbs[joint].quaternion.slerp(q, amount);
+    };
+    blend(
+      car ? 0.9 : classic ? 0.72 : 0.635,
+      0,
+      side * (car ? 0.028 : classic ? 0.235 : 0.236),
+      n,
+    );
+    joints[n].rotation.x = lerp(
+      joints[n].rotation.x,
+      car ? 1.0 : classic ? 0.76 : 0.665,
+      amount,
+    );
+    blend(
+      car ? 1.61 : 1.08,
+      0,
+      side * (car ? 0.08 : classic ? 0.25 : 0.23),
+      n + 1,
+    );
+    joints[n + 1].rotation.x = lerp(
+      joints[n + 1].rotation.x,
+      car ? -1.28 : -1.45,
+      amount,
+    );
+    ankles[i].rotation.set(
+      lerp(ankles[i].rotation.x, car ? -0.29 : 0.39, amount),
+      0,
+      ankles[i].rotation.z * (1 - amount),
+    );
+  }
+}
+
+// Play the same trajectory backwards to get out. All coordinates are
+// metres in the vehicle frame, with negative Z pointing down the road.
+export function poseTransfer(
+  a: Actor,
+  t: Transfer,
+  classic: boolean,
+  bullet: boolean,
+  ground: number,
+) {
+  const { progress: p, car, side, yaw } = t;
+  const { torso, g } = a;
+  const settle = s(p, car ? 0.355 : 0.18, car ? 0.82 : 0.81);
+  const seatedY = car
+    ? -0.56
+    : bullet
+      ? classic
+        ? 0.057
+        : 0.032
+      : classic
+        ? -0.012
+        : 0;
+  const rootY = lerp(ground, t.center.y, settle);
+  const root = new V(),
+    neck = g.userData.neck;
+  let angle = 0;
+  const local = (x: number, y: number, z: number) =>
+    new V(x, y, z).sub(root).applyAxisAngle(up, angle).divide(g.scale);
+  const plant = s(p, 0, 0.14);
+  if (!car) {
+    const swing = s(p, 0.215, 0.765);
+    const lift = Math.sin(Math.PI * swing);
+    const brace = s(p, 0.03, 0.32) * (1 - s(p, 0.575, 0.92));
+    const mount = s(p, 0.65, 1);
+    root.set(
+      side * (0.72 * (1 - settle) - 0.06 * lift),
+      lerp(g.position.y - ground, seatedY, settle) +
+        0.073 * lift -
+        0.041 * brace,
+      lerp(0.23, bullet ? 0.3 : 0, settle),
+    );
+    angle = turn(yaw, t.facing, 1 - s(p, 0, 0.225)) - yaw - side * 0.32 * brace;
+    torso.rotation.x -= 0.46 * brace;
+    torso.rotation.y += side * 0.17 * lift;
+    torso.rotation.z += side * 0.14 * lift;
+    neck.rotation.x += 0.18 * brace;
+    seated(a, false, classic, mount);
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? 1 : -1;
+      const isSwing = sign !== side;
+      // Keep one boot weighted while the other arcs up, back and
+      // across the pillion, then lower both boots onto the pegs.
+      const boot = isSwing
+        ? local(
+            side * (0.56 - 1.02 * swing),
+            0.095 + 0.99 * lift + 0.17 * swing,
+            0.22 + 0.61 * lift - 0.09 * swing,
+          )
+        : local(
+            side * (0.86 - 0.43 * s(p, 0.39, 0.82)),
+            0.095 + 0.15 * s(p, 0.65, 0.87),
+            0.22 - 0.088 * settle,
+          );
+      reach(
+        a,
+        2 * i + 1,
+        boot,
+        new V(sign * 0.56, 0.1, -1),
+        plant * (1 - mount),
+      );
+      reach(
+        a,
+        2 * i,
+        local(sign * 0.34, 1.115, bullet ? -0.36 : -0.51),
+        new V(sign * 0.38, -1, 0.32),
+        s(p, 0.025, 0.315) * (1 - mount),
+      );
+    }
+  } else {
+    const pull = doorAngle(p),
+      open = pull * 1.11;
+    const dip = s(p, 0.31, 0.56) * (1 - s(p, 0.64, 0.87));
+    const down = s(p, 0.395, 0.735),
+      slide = s(p, 0.39, 0.813);
+    const first = s(p, 0.32, 0.598),
+      last = s(p, 0.575, 0.835);
+    root.set(
+      side * (1.26 + 0.104 * pull * (1 - down) - 0.927 * slide),
+      lerp(g.position.y - ground, seatedY, down) - 0.04 * dip,
+      0.325 + 0.065 * pull * (1 - down) - 0.299 * slide,
+    );
+    angle =
+      turn(yaw, t.facing, 1 - s(p, 0, 0.135)) -
+      yaw +
+      side *
+        (-0.92 * s(p, 0, 0.145) * (1 - s(p, 0.19, 0.41)) +
+          0.91 * s(p, 0.361, 0.56) * (1 - s(p, 0.586, 0.824)));
+    torso.rotation.x -=
+      0.155 * s(p, 0, 0.128) * (1 - s(p, 0.16, 0.39)) + 0.67 * dip;
+    torso.rotation.z += side * 0.17 * dip;
+    neck.rotation.x -= 0.17 * dip;
+    const sit = s(p, 0.695, 0.897);
+    seated(a, true, classic, sit);
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? 1 : -1,
+        outer = sign === side;
+      const f = outer ? last : first;
+      const boot = local(
+        lerp(side * 1.26 + sign * 0.142, side * 0.333 + sign * 0.11, f),
+        0.092 + f * 0.119 + 0.217 * Math.sin(f * Math.PI),
+        0.32 - f * 0.926,
+      );
+      reach(
+        a,
+        i * 2 + 1,
+        boot,
+        new V(side * (0.32 + 0.5 * dip), 0.17, -1),
+        plant * (1 - s(p, 0.724, 0.907)),
+      );
+      const hold = outer
+        ? s(p, 0.01, 0.13) * (1 - s(p, 0.32, 0.478)) +
+          s(p, 0.677, 0.786) * (1 - s(p, 0.9, 1))
+        : s(p, 0.282, 0.464) * (1 - s(p, 0.685, 0.906));
+      const handle = outer
+        ? local(
+            side *
+              (0.752 +
+                (p > 0.55 ? 0.69 : 0.878) * Math.sin(open) +
+                (p > 0.55 ? -0.133 : 0.046) * Math.cos(open)),
+            p > 0.55 ? 0.66 : 0.798,
+            -0.823 + (p > 0.55 ? 0.69 : 0.878) * Math.cos(open),
+          )
+        : local(side * 0.46, 1.019, -0.535);
+      reach(a, 2 * i, handle, new V(sign * 0.34, -1, 0.24), hold);
+    }
+  }
+  g.rotation.set(0, -yaw - angle, 0, "YXZ");
+  g.position.copy(root).applyAxisAngle(up, -yaw).add(t.center);
+  g.position.y += rootY - t.center.y;
+}

@@ -423,7 +423,7 @@ dialog button:first-of-type {
   #touch button:active {
     background: #fff6;
   }
-  #touch button[data-key="f"] {
+  #touch button[data-key="enter"] {
     width: 39px;
     height: 39px;
   }
@@ -818,7 +818,7 @@ dialog input {
   .walking #cue {
     bottom: 261px;
   }
-  .walking #touch button[data-key="f"] {
+  .walking #touch button[data-key="enter"] {
     width: 51px;
     height: 51px;
   }
