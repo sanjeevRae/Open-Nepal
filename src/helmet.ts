@@ -38,7 +38,11 @@ export function outfit(bike: T.Group, shell: T.Group, scooter = false) {
   helmet.add(shell.clone());
   helmet.scale.setScalar(0.309);
   bike.add(helmet);
-  const seat = new T.Vector3(0, scooter ? 0.995 : 1.022, scooter ? 0.21 : 0.27);
+  const seat = new T.Vector3(
+    0,
+    scooter ? 0.955 : 1.022,
+    scooter ? 0.106 : 0.27,
+  );
   const mount = new T.Vector3(),
     head = new T.Vector3(),
     grip = new T.Vector3();

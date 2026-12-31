@@ -726,6 +726,7 @@ async function boot() {
       if (swap) {
         actor.visible = true;
         for (const joint of driver.joints) joint.rotation.set(0, 0, 0);
+        driver.torso.rotation.set(0, 0, 0);
         actor.position.set(0, swap.center.y + gait(driver, 0, 0, 0), 0);
         express(actor, clock, 0.4, 0);
         poseTransfer(driver, swap, true, false, swap.center.y, true);
@@ -754,7 +755,7 @@ async function boot() {
         express(actor, clock, 0.34, 0);
       } else if (car.visible && !flow.taken && distance < 36) {
         actor.visible = true;
-        driving(driver, car, spec, 1, true, flow.travel);
+        driving(driver, car, spec, 1, true, flow.travel, flow.steering);
       }
     }
   }
@@ -3229,9 +3230,11 @@ async function boot() {
     if (ride) {
       motor.position.copy(player);
       motor.position.y = level;
+      const steering =
+        (steer * (inCar() ? 0.34 : 0.15)) / (1 + Math.abs(speed) * 0.026);
       activeVehicle().update(
         drive.travel,
-        (steer * (inCar() ? 0.34 : 0.15)) / (1 + Math.abs(speed) * 0.026),
+        steering,
         held.has(" ") || held.has("s") || exiting,
       );
       if (!inCar()) {
@@ -3278,6 +3281,7 @@ async function boot() {
           seatSide,
           character === classic,
           drive.travel,
+          steering,
         );
       }
       if (fall) {
@@ -3987,6 +3991,12 @@ async function boot() {
         waiting: !!waiting,
         exchange: transfer?.exchange,
         fleet: traffic.findIndex((o) => o.car === motor),
+        scooterRig:
+          fleetActive()?.spec.id === "scooter"
+            ? ["Body", "FrontWheel", "RearWheel", "Fork"].every(
+                (name) => !!motor.getObjectByName(name),
+              )
+            : false,
         helmet: gearFor(motor)?.helmet.userData.state ?? null,
         bikeHelmet: bikeGear?.helmet.userData.state,
         scooterHelmet: scooterSlot.gear?.helmet.userData.state,

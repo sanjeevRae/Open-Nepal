@@ -15,6 +15,7 @@ const assets = [
   bundle,
   "bullet.glb",
   "helmet.glb",
+  "fleet/scooter.glb",
   "west.glb",
   "taxi.glb",
   "taxi-traffic.glb",

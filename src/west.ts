@@ -1,4 +1,5 @@
 import { scooterRig } from "./scooter";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { elevation } from "./relief";
 import { shadowPaint } from "./market";
 import * as T from "three";
@@ -23,17 +24,45 @@ export type Cell = {
 export const westCells: Record<string, Cell> = layout.cells;
 export const westStops = layout.stops as [string, number, number, number][];
 const models = new Map<string, T.Mesh>();
+export let scooterModel:
+  { scene: T.Group; material: T.MeshStandardMaterial } | undefined;
+
 export async function loadWest() {
-  const { scene } = await new GLTFLoader().loadAsync("./west.glb");
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [{ scene }, scooter] = await Promise.all([
+    loader.loadAsync("./west.glb"),
+    loader.loadAsync("./fleet/scooter.glb").catch((e) => {
+      console.warn("Scooter unavailable, using fallback", e);
+      return undefined;
+    }),
+  ]);
   for (const name of ["Scooter", "ProduceCart"]) {
     const m = scene.getObjectByName(name);
     if (!(m instanceof T.Mesh)) throw Error("Missing street model " + name);
     m.material.side = T.DoubleSide;
     models.set(name, m);
   }
+  if (scooter) {
+    const body = scooter.scene.getObjectByName("Body");
+    const parked = scooter.scene.getObjectByName("Parked");
+    if (!(
+      body instanceof T.Mesh &&
+      body.material instanceof T.MeshStandardMaterial &&
+      parked instanceof T.Mesh &&
+      scooter.scene.getObjectByName("FrontWheel") &&
+      scooter.scene.getObjectByName("RearWheel") &&
+      scooter.scene.getObjectByName("Fork")
+    ))
+      throw Error("Missing scooter rig");
+    parked.removeFromParent();
+    // Street transforms face +X. Moving vehicles face -Z.
+    parked.geometry.rotateY(-Math.PI / 2);
+    models.set("Scooter", parked);
+    scooterModel = { scene: scooter.scene, material: body.material };
+  }
 }
 
-export function makeScooter() {
+export function fallbackScooter() {
   return scooterRig(models.get("Scooter")!);
 }
 
@@ -466,6 +495,6 @@ export function westStreet(
     mesh.add(batch);
   }
   populate("ProduceCart", cell.carts ?? [], 1.9, 1.05, 0.015);
-  populate("Scooter", cell.scooters ?? [], 1.79, 0.65, 0.037);
+  populate("Scooter", cell.scooters ?? [], 1.9, 0.84, 0.037);
   return stands;
 }

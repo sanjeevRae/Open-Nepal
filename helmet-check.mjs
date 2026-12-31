@@ -132,6 +132,7 @@ try {
     ride.ride && ride.traffic[ride.fleet].personal && ride.helmet === "worn",
     ride.toast,
   );
+  assert(ride.scooterRig, "Missing supplied scooter");
   assert.equal(ride.bikeHelmet, "parked");
   await owned("scooter");
   for (const id of ["motorbike", "scooter"]) {
@@ -139,6 +140,7 @@ try {
     assert.equal(s.traffic[s.nearby]?.model, id);
     await press();
     const v = await active(490, "stolen-" + id);
+    if (id === "scooter") assert(v.scooterRig);
     assert.equal(v.helmet, null);
     assert(v.ride && v.traffic[v.fleet].model === id, v.toast);
     assert.equal(v.bikeHelmet, "parked");
@@ -174,6 +176,7 @@ try {
     await press();
     const v = await active(350, "street");
     assert(v.ride && v.traffic[v.fleet].street && v.helmet === null, v.toast);
+    assert(v.scooterRig);
     console.log("PASS street scooter");
   }
   console.log("PASS", touch ? "touch" : "desktop", "helmet");

@@ -8,9 +8,9 @@ Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in
 
 Start on the Bullet or, on foot, choose **Pause → Park a vehicle nearby → My scooter**. **Enter** or the touch vehicle button plays the helmet and mounting sequence. On dismount, the rider steps down, lifts off the blue STUDDS helmet and puts it on the seat. Both Bhattay and Classic can use it. Classic wears his topi again on foot.
 
-The helmet stays with its own vehicle. Motorcycles and scooters taken from traffic, and red scooters found parked in the street, have no player helmet. This still applies after getting off and back on. **V** continues to switch the personal Bullet and taxi when stopped.
+The helmet stays with its own vehicle. Motorcycles and scooters taken from traffic, and blue scooters found parked in the street, have no player helmet. This still applies after getting off and back on. **V** continues to switch the personal Bullet and taxi when stopped.
 
-The supplied helmet is simplified and compressed for WebGL with its original colour, surface and normal maps. See `tools/helmet.mjs` for conversion. The scooter uses the existing street model in `west.glb`. With Vite running on port 5173, test with `node helmet-check.mjs` and `CLASSIC=1 TOUCH=1 node helmet-check.mjs`. Use `SCOOTER=1 node fleet-release.mjs` with the preview server or a published URL.
+The supplied helmet is simplified and compressed for WebGL with its original colour, surface and normal maps. See `tools/helmet.mjs` for conversion. The supplied blue scooter uses the same rig for the player and traffic. The street version shares one lower-detail mesh across parking spots. See `tools/fleet.py` for the scooter conversion. The original street model in `west.glb` is a fallback if the download fails. With Vite running on port 5173, test with `node helmet-check.mjs` and `CLASSIC=1 TOUCH=1 node helmet-check.mjs`. Use `SCOOTER=1 node fleet-release.mjs` with the preview server or a published URL.
 
 ## Driving around Kathmandu
 

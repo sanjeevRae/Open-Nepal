@@ -1,4 +1,4 @@
-import { makeScooter } from "./west";
+import { fallbackScooter, scooterModel } from "./west";
 import { fleet, type VehicleSpec } from "./fleet";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { frontDoors } from "./doors";
@@ -87,6 +87,7 @@ const factoryRed = new T.Color(finishes[0][1]);
 const suvLens = new T.Vector4(0.69, 1.24, 0.205, 0.073);
 const rearLamps: Record<string, T.Vector4> = {
   "black-suv": suvLens,
+  scooter: new T.Vector4(0, 0.72, 0.19, 0.16),
   "svu-red": suvLens,
   "suv-white": suvLens,
   ambulance: new T.Vector4(0.84, 0.88, 0.063, 0.138),
@@ -275,7 +276,17 @@ export async function loadVehicles() {
     door: playerCab?.door ?? (() => {}),
     taxi: playerCab ?? { root: hatch(), update() {} },
     traffic: (spec: VehicleSpec) => {
-      if (spec.id === "scooter") return makeScooter();
+      if (spec.id === "scooter") {
+        if (!scooterModel) return fallbackScooter();
+        const instance = rig(
+          scooterModel.scene.clone(),
+          scooterModel.material,
+          undefined,
+          spec,
+        );
+        instance.root.name = "Scooter";
+        return { ...instance, door() {} };
+      }
       if (spec.id === "motorbike") return { ...makeBike(body), door() {} };
       const model = models[fleet.indexOf(spec)];
       if (!model) return cab(true) ?? { root: hatch(), update() {}, door() {} };

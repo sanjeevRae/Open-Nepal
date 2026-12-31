@@ -1,7 +1,7 @@
-"""Run from a work directory with the 12 user GLBs named as below.
+"""Run from a work directory with the user GLBs named as below.
 Install gltfpack 1.3 and sharp locally. Prepare each with gltfpack -i NAME.glb
 -o NAME-fine.glb -si 0.014 -noq (0.017 for local bus, police, truck, rickshaw).
-Keep UV seams. Run python /path/to/tools/fleet.py NAME to write public/fleet.
+Use -si 0.019 for scooter. Keep UV seams. Run python /path/to/tools/fleet.py NAME to write public/fleet.
 """
 
 import json
@@ -54,8 +54,9 @@ names = [
     "suv-white",
     "svu-red",
     "truck",
+    "scooter",
 ]
-lengths = [4.68, 4.74, 1.83, 8.5, 5.03, 4.47, 9.15, 2.58, 3.44, 4.78, 4.71, 7.6]
+lengths = [4.68, 4.74, 1.83, 8.5, 5.03, 4.47, 9.15, 2.58, 3.44, 4.78, 4.71, 7.6, 1.9]
 # Front/rear axle Z, wheel radius, tyre centre X, half tread width (metres).
 axles = [
     (-1.56, 1.44, 0.315, 0.77, 0.155),
@@ -70,13 +71,14 @@ axles = [
     (-1.4, 1.33, 0.403, 0.85, 0.17),
     (-1.41, 1.28, 0.403, 0.85, 0.17),
     (-2.47, 1.61, 0.559, 1.09, 0.30),
+    (-0.714, 0.628, 0.237, 0, 0.056),
 ]
-turns = [2, 2, -1, 2, 2, -1, 2, 1, 2, 2, 2, 2]
+turns = [2, 2, -1, 2, 2, -1, 2, 1, 2, 2, 2, 2, -1]
 
 
-def orient(name):
+def orient(name, detail="-fine"):
     idx = names.index(name)
-    p, n, uv, f, g, b = get(name + "-fine")
+    p, n, uv, f, g, b = get(name + detail)
     a = turns[idx] * np.pi / 2
     c, s = np.cos(a), np.sin(a)
     M = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
@@ -98,6 +100,9 @@ def orient(name):
     p -= p.max(0) * [0.5, 0, 0.5]
     scale = lengths[idx] / np.ptp(p[:, 2])
     p *= scale
+    if name == "scooter":
+        # Level the contact patches. The rear tyre sits 11 mm above the front.
+        p[:, 1] -= 0.0082 * (p[:, 2] + 0.714)
     return p, n, uv[vertices], idxs.reshape(-1, 3), g, b
 
 
@@ -108,7 +113,11 @@ pivot = {"Body": np.zeros(3)}
 lab = np.zeros(len(faces), int)
 x, y, z = p[faces].mean(axis=1).T
 for label, axle in [("Front", front), ("Rear", rear)]:
-    single = name == "cycle" or (label == "Front" and name in ["ricksha", "safa-tempo"])
+    if name == "scooter" and label == "Rear":
+        r = 0.22
+    single = name in ("cycle", "scooter") or (
+        label == "Front" and name in ["ricksha", "safa-tempo"]
+    )
     for side in ([0] if single else [-1, 1]):
         # On open cycles keep the fork and mudguards fixed.
         offset = side * w
@@ -117,10 +126,17 @@ for label, axle in [("Front", front), ("Rear", rear)]:
         mask &= (y < r * 0.77) | (
             radius < r * (0.955 if name in ["cycle", "ricksha"] else 0.86)
         )
+        if name == "scooter":
+            # Do not spin the brake housing, kickstand or engine with the tyres.
+            mask = (radius < r * 1.015) & (abs(x) < tread)
         lab[mask] = len(pivot)
         pivot[label + ("Right" if side == 1 else "Left" if side else "Wheel")] = (
             np.array([offset, r, axle])
         )
+if name == "scooter":
+    # Handle assembly including both mirrors. The steering column remains fixed.
+    lab[(z < -0.22) & (y > 0.936)] = len(pivot)
+    pivot["Fork"] = np.array([0, 0.937, -0.446])
 buffer = bytearray()
 views, accessors = [], []
 
@@ -173,17 +189,87 @@ for i, (title, centre) in enumerate(pivot.items()):
     normals = n[vertices]
     normals /= np.maximum(np.linalg.norm(normals, axis=1)[:, None], 1e-8)
     xyz = p[vertices] - centre
-    if i:
+    if title.startswith(("Front", "Rear")):
+        if name == "scooter":
+            r = centre[1]
         d = np.linalg.norm(xyz[:, 1:], axis=1)
         xyz[:, 1:] *= np.minimum(1, r / np.maximum(d, 0.001))[:, None]
-    attrs = dict(
-        POSITION=array(xyz), NORMAL=array(normals), TEXCOORD_0=array(tex[vertices], 2)
-    )
+    uvs = tex[vertices]
+    if name == "scooter" and title == "FrontWheel":
+        # The hidden portion under the mudguard is fused into the body.
+        # Continue the supplied lower tread around the missing arc so
+        # rotating the wheel cannot reveal a flat spot on the road.
+        idx = idx.reshape(-1, 3)
+        patch = idx[
+            (xyz[idx, 1].mean(axis=1) < -0.79 * r) & (d[idx].mean(axis=1) > 0.905 * r)
+        ]
+        points, remap = np.unique(patch, return_inverse=True)
+        idx = np.concatenate((idx, remap.reshape(-1, 3) + len(xyz)))
+        xyz = np.vstack([xyz, xyz[points] * [1, -1, -1]])
+        normals = np.vstack([normals, normals[points] * [1, -1, -1]])
+        uvs = np.vstack([uvs, uvs[points]])
+    attrs = dict(POSITION=array(xyz), NORMAL=array(normals), TEXCOORD_0=array(uvs, 2))
     primitive = dict(
         attributes=attrs, indices=array(idx.flatten(), 1, 5123), material=0
     )
     nodes.append(dict(name=title, mesh=i, translation=centre.tolist()))
     meshes.append(dict(name=title, primitives=[primitive]))
+if name == "scooter":
+    # A single draw per street batch. Bake vertex colours before displaying
+    # the coarse mesh, whose UV seams cannot survive aggressive decimation.
+    subprocess.run(
+        [
+            "node_modules/.bin/gltfpack",
+            "-i",
+            "scooter-fine.glb",
+            "-o",
+            "scooter-park.glb",
+            "-si",
+            "0.15",
+            "-sa",
+            "-noq",
+        ],
+        check=True,
+    )
+    pts, norms, uv, triangles, *_ = orient(name, "-park")
+    image = views[g["images"][0]["bufferView"]]
+    start = image["byteOffset"]
+    rgb = subprocess.run(
+        [
+            "node",
+            "-e",
+            'require("sharp")(require("fs").readFileSync(0)).resize(1024,1024).raw().toBuffer().then(b=>process.stdout.write(b))',
+        ],
+        input=buffer[start : start + image["byteLength"]],
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+    u, v = np.clip(uv * 1024, 0, 1023).astype(int).T
+    colours = np.frombuffer(rgb, np.uint8).reshape(1024, 1024, 3)[v, u] / 255
+    linear = np.where(
+        colours <= 0.04045, colours / 12.92, ((colours + 0.055) / 1.055) ** 2.4
+    )
+    attrs = dict(POSITION=array(pts), NORMAL=array(norms), COLOR_0=array(linear))
+    g["materials"].append(
+        dict(
+            name="Street paint",
+            doubleSided=True,
+            pbrMetallicRoughness=dict(metallicFactor=0.08, roughnessFactor=0.61),
+        )
+    )
+    nodes.append(dict(name="Parked", mesh=len(meshes)))
+    meshes.append(
+        dict(
+            name="Parked",
+            primitives=[
+                dict(
+                    attributes=attrs,
+                    indices=array(triangles.flatten(), 1, 5123),
+                    material=1,
+                )
+            ],
+        )
+    )
 g.update(
     nodes=nodes,
     meshes=meshes,

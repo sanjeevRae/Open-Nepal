@@ -75,6 +75,7 @@ export function driving(
   side: number,
   classic: boolean,
   travel = 0,
+  steering = 0,
 ) {
   a.g.position
     .set(
@@ -87,24 +88,7 @@ export function driving(
   a.g.quaternion.copy(vehicle.quaternion);
   seated(a, !spec?.saddle, classic, 1);
   if (spec?.id === "scooter") {
-    // Feet stay on the floorboard. Grip the bar above the leg shield.
-    for (const i of [0, 1]) {
-      const sign = i ? 1 : -1;
-      reach(
-        a,
-        2 * i + 1,
-        new V(sign * 0.137, 0.345, -0.346),
-        new V(sign * 0.26, 0.1, -1),
-        1,
-      );
-      reach(
-        a,
-        2 * i,
-        new V(sign * 0.32, 1.076, -0.522),
-        new V(sign * 0.3, -1, 0.22),
-        1,
-      );
-    }
+    scooterContact(a, spec, 1, steering);
   } else if (spec?.saddle && !spec.poweredBike) {
     const phase = travel * 1.89;
     // Opposing cranks and a narrower grip than the Bullet.
@@ -129,6 +113,39 @@ export function driving(
         1,
       );
     }
+  }
+}
+
+// The grips rotate with the steering head. Ankle and palm targets are
+// measured in metres from the same origin as the two wheel axles.
+function scooterContact(
+  a: Actor,
+  spec: VehicleSpec,
+  weight: number,
+  steering = 0,
+) {
+  const seat = new V(0, spec.seatY, spec.seatZ);
+  for (const sign of [-1, 1]) {
+    const index = sign + 1;
+    reach(
+      a,
+      index + 1,
+      new V(sign * 0.155, 0.4, -0.203).sub(seat).divide(a.g.scale),
+      new V(sign * 0.31, 0.14, -1),
+      weight,
+    );
+    const grip = new V(sign * 0.342, 1.021, 0.138).applyAxisAngle(
+      up,
+      -steering,
+    );
+    grip.z -= 0.446;
+    reach(
+      a,
+      index,
+      grip.sub(seat).divide(a.g.scale),
+      new V(sign * 0.33, -1, 0.19),
+      weight,
+    );
   }
 }
 
@@ -367,6 +384,7 @@ export function poseTransfer(
       spec.seatZ - (car ? 0.026 : bullet ? 0.3 : 0),
       weight,
     );
+    if (spec.id === "scooter") scooterContact(a, spec, s(p, 0.58, 1));
     // Raise the hips as the driver climbs into a tall cab.
     root.y += (spec.seatY - seatedY) * (car ? s(p, 0.32, 0.73) : settle);
   }
