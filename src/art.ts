@@ -269,7 +269,7 @@ const badge = new T.MeshBasicMaterial({
 });
 // A light-weight, world-aligned reflection for the lacquer, visor and brushed metal.
 // The gradient and building silhouettes are shared across both motorbikes.
-const reflection = painted(512, 128, (c) => {
+export const reflection = painted(512, 128, (c) => {
   const band = c.createLinearGradient(0, 0, 0, 128);
   for (const [k, color] of [
     "#6588bd",
@@ -293,7 +293,7 @@ const reflection = painted(512, 128, (c) => {
     c.fillRect(x + 2, top + 2, 5, 2);
   }
 });
-function polished(color: string, power: number, strength: number) {
+export function polished(color: string, power: number, strength: number) {
   const m = new T.MeshPhongMaterial({
     color,
     shininess: power,
@@ -812,9 +812,9 @@ export function human(
       ball(joints[n], "#841d20", 0, -0.36, -0.018, 0.172, 0.239, 0.19);
     if (riding) {
       limbs[n].rotation.set(
-        hero ? 0.78 : 0.32,
+        hero ? 0.72 : 0.32,
         0,
-        (n ? 1 : -1) * (hero ? 0.146 : 0.04),
+        (n ? 1 : -1) * (hero ? 0.235 : 0.04),
       );
       joints[n].rotation.x = hero ? 0.76 : 0.56;
       limbs[n + 1].rotation.set(1.08, 0, (n ? 1 : -1) * 0.25);

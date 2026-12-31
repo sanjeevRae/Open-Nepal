@@ -2,7 +2,15 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a Bullet or in an inDrive taxi. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+
+## Bullet and inDrive taxi
+
+Stop, then press **V** or choose **Pause → Switch to taxi**. Press **F** to get out or back in. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint. Traffic uses a lighter copy of the inDrive sedan with the same textures as the player car.
+
+The two supplied models arrived as single meshes. `tools/vehicles.py` lists the steps to prepare the three browser assets, correct the axes, split out the moving parts and retain the material maps. The Bullet’s spokes and rims rotate inside the tyres because the original tread and mudguards share geometry. The front assembly steers together. The game fits tinted glass to the sedan and brightens the existing tail lamps under braking. If a vehicle file fails to load, the game can still start with the previous vehicle.
+
+After `npm run build`, run `npm run preview` and then `node vehicles-release.mjs`. To test a deployment, pass its URL as the first argument. This checks the bundle and model bytes, acceleration, braking, vehicle changes, exiting and re-entry on desktop and emulated touch.
 
 ## Bhattay and the older districts
 
@@ -69,7 +77,7 @@ Find Moti and Kali around the market and Seti near Boudha. You can pet them or a
 Use Node 22.12+ or 24. Run `npm ci` and `npm run dev`. Use `npm run build` for strict type checking and a static release in dist. Run `npm run preview` to serve it locally. Requires WebGL 2 and DecompressionStream. No game server, API keys or player requests to map services. Serve via HTTP, with .bin as ordinary binary files and no extra gzip header for the internal compression.
 
 - WASD / arrows to drive, reverse or walk. Space brakes when driving. On foot, drag to turn the camera, hold Shift to sprint and press Space to jump. Buy tea or momos at the market carts to replenish stamina. Slow down at a gold waypoint and press E to interact. The bike assists braking near pickups. Press N near a pedestrian to greet them or E when their name appears.
-- F or the Walk button brakes and gets you off. On foot, F boards a nearby vehicle or calls your bike. Hold the accelerator through a pickup or press it again to keep driving. V changes between a bike and a hatchback when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
+- F or the Walk button brakes and gets you off. On foot, F boards a nearby vehicle or calls your bike. Hold the accelerator through a pickup or press it again to keep driving. V switches between the Bullet and the taxi when stopped. C cycles chase, wide and first person. Drag to look. R resets on a nearby road. H honks and M toggles audio.
 - J opens 19 heritage stops. Gold diamonds on the city map open nearby stops. Tab opens the map. Search 1,703 street names, pick a destination, travel to a district or choose a job. Setting a destination ends the active job. Press T to cycle through late afternoon, midday and twilight. Escape pauses. Audio unlocks on first input unless muted. The pause menu has a quality switch.
 - On touch screens hold the steering and throttle arrows, hold the down arrow to brake and press it again from a stop to reverse, tap the bike to get on/off and tap the prompt to interact. Use Pause to change vehicles, adjust lighting or greet a pedestrian. On foot, push the stick to its edge to run and tap the up arrow to jump. The temple icon opens Heritage. Landscape recommended.
 

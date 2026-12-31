@@ -35,8 +35,8 @@ function rig(g: T.Group, riding: boolean): ReturnType<typeof human> {
     ridingHelmet(helmet);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1;
-      limbs[i * 2].rotation.set(0.74, 0, side * 0.13);
-      joints[i * 2].rotation.x = 0.67;
+      limbs[i * 2].rotation.set(0.635, 0, side * 0.236);
+      joints[i * 2].rotation.x = 0.665;
       limbs[i * 2 + 1].rotation.set(1.08, 0, side * 0.23);
       joints[i * 2 + 1].rotation.x = -1.45;
       ankles[i].rotation.x = 0.39;

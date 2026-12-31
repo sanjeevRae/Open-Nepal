@@ -1,5 +1,5 @@
 import * as T from "three";
-import { V, bike, group, finish, finishes, box, cyl, bake } from "./art";
+import { V, group, finish, finishes, box, cyl, bake } from "./art";
 import { local, angle } from "./street";
 import * as sound from "./sound";
 
@@ -50,12 +50,7 @@ export function applyFinish(name = savedPaint()) {
   finish.color.set(hex);
   localStorage.setItem("bikePaint", color);
 }
-export function roadside(scene: T.Scene) {
-  const body = finish.clone();
-  body.onBeforeCompile = finish.onBeforeCompile;
-  body.customProgramCacheKey = finish.customProgramCacheKey;
-  body.color.set("#1d7184");
-  const broken = bike(body);
+export function roadside(scene: T.Scene, broken: T.Group) {
   broken.position.copy(local(-7.52, -51.5));
   broken.rotation.set(0, -angle + 0.24, 0.18, "YXZ");
   scene.add(broken);

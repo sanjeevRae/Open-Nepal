@@ -1,3 +1,4 @@
+import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./swayambhu";
 import { showWest, westPanel } from "./westTour";
@@ -61,9 +62,7 @@ import {
   topi,
   G,
   pi,
-  bike,
   finishes,
-  hatch,
   human,
   vehicle,
   group,
@@ -132,6 +131,7 @@ async function boot() {
     survey,
     footways,
     bhattay,
+    vehicles,
   ] = await Promise.all([
     data("index"),
     data("places"),
@@ -143,6 +143,7 @@ async function boot() {
       console.warn("Using the classic player model", error);
       return undefined;
     }),
+    loadVehicles(),
     loadRelief(),
     loadWest(),
     loadFrontages(),
@@ -263,24 +264,30 @@ async function boot() {
     ({ walker, rider } = character);
     pause();
   }
-  const sedan = hatch();
+  const sedan = vehicles.taxi.root;
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
   sedan.rotation.y = -angle;
   let motor = bikeRoot;
   const inCar = () => motor === sedan;
+  const activeVehicle = () => (inCar() ? vehicles.taxi : vehicles.player);
+  const carName = vehicles.hasTaxi ? "taxi" : "car";
   applyFinish();
-  const bikeModel = bike();
-  const { broken, tools } = roadside(scene);
-  motor.add(bikeModel, rider, passenger);
+  const { broken, tools } = roadside(scene, vehicles.broken);
+  motor.add(vehicles.player.root, rider, passenger);
+  // The Bullet has separate saddles. The rider, passenger and delivery
+  // box move with the same chassis, including on hills and during lean.
+  rider.position.z = vehicles.bullet ? 0.3 : 0;
   scene.add(walker.g);
   const bag = cargo(bikeRoot);
+  if (vehicles.bullet) bag.position.set(0, 1.17, 0.605);
   const animateMarket = [
     foodCart(scene, false, -86),
     foodCart(scene, true, -33),
   ];
 
-  passenger.position.set(0, 0.02, 0.47);
+  if (vehicles.bullet) passenger.position.set(0, 0.17, 0.703);
+  else passenger.position.set(0, 0.02, 0.47);
   passenger.scale.setScalar(0.91);
   let heading = angle,
     speed = 0,
@@ -344,16 +351,21 @@ async function boot() {
   sedan.add(under);
   const rng = random(77),
     traffic = Array.from({ length: 10 }, (_, i) => {
-      const car = vehicle(
-        i % 4 === 0,
-        ["#fceecf", "#eeae31", "#eb5441", "#f5f5eb", "#53ae9a"][i % 5],
-      );
+      const cab = i % 4 === 0 ? undefined : vehicles.traffic();
+      const car =
+        cab?.root ??
+        vehicle(
+          i % 4 === 0,
+          ["#fceecf", "#eeae31", "#eb5441", "#f5f5eb", "#53ae9a"][i % 5],
+        );
       scene.add(car);
       let blob = shade.clone();
       blob.scale.set(1.25, 1, i % 4 === 0 ? 3.2 : 2.37);
       car.add(blob);
       return {
         car,
+        cab,
+        travel: 0,
         dir: i % 2 ? 1 : -1,
         pace: 6 + rng() * 5,
         dist: i == 0 ? -74 : i == 1 ? 53 : (i % 2 ? -1 : 1) * (80 + i * 19),
@@ -414,6 +426,8 @@ async function boot() {
       desired < o.pace ? 8 : 2,
       dt,
     );
+    o.travel += dt * state.pace;
+    o.cab?.update(o.travel, 0, state.pace - desired > 0.6);
     state.t += state.sign * dt * state.pace;
     if (state.t < 0 || state.t > l.len) {
       let x = state.sign > 0 ? l.X : l.x,
@@ -1514,10 +1528,19 @@ async function boot() {
     motor.rotation.z = 0;
     drive.reset();
     motor.rotation.x = 0;
+    activeVehicle().update(0, 0, false);
     motor = other;
     cam = 0;
     refresh();
-    msg(inCar() ? "Hatchback · Drive with WASD" : "Bhattay Dai’s bike");
+    msg(
+      inCar()
+        ? vehicles.hasTaxi
+          ? "inDrive taxi"
+          : "Hatchback"
+        : vehicles.bullet
+          ? "Bhattay Dai’s Bullet"
+          : "Bhattay Dai’s bike",
+    );
   }
   function nearbyGround(origin: V, a: number, r: number) {
     for (const turn of [
@@ -1567,6 +1590,7 @@ async function boot() {
       }
       speed = 0;
       ride = false;
+      activeVehicle().update(drive.travel, 0, false);
       foot.reset(heading);
       tilt = 0;
       look = 0;
@@ -2191,7 +2215,7 @@ async function boot() {
           ride
             ? inCar()
               ? "Switch to bike"
-              : "Switch to car"
+              : "Switch to " + carName
             : "Enter nearby vehicle",
           () => {
             resume();
@@ -2624,19 +2648,18 @@ async function boot() {
     if (ride) {
       motor.position.copy(player);
       motor.position.y = level;
+      activeVehicle().update(
+        drive.travel,
+        (steer * (inCar() ? 0.34 : 0.15)) / (1 + Math.abs(speed) * 0.026),
+        held.has(" ") || held.has("s") || exiting,
+      );
       if (!inCar()) {
-        bikeModel.userData.stop.color.set(
-          held.has(" ") || held.has("s") ? 0xff5442 : 0xb60e14,
-        );
-        bikeModel.userData.wheels[0].rotation.y =
-          pi / 2 - (steer * 0.28) / (1 + speed * 0.026);
-        for (const wheel of bikeModel.userData.wheels)
-          wheel.rotation.z = -drive.travel / 0.344;
         rider.rotation.x = drive.pitch * 0.65;
         rider.position.y =
+          (vehicles.bullet ? (character === classic ? 0.057 : 0.032) : 0) +
           Math.sin(drive.travel * 2.8) *
-          0.009 *
-          Math.min(1, Math.abs(speed) * 0.1);
+            0.009 *
+            Math.min(1, Math.abs(speed) * 0.1);
       }
       motor.rotation.order = "YXZ";
       motor.rotation.x =
@@ -2994,7 +3017,7 @@ async function boot() {
         : groundDistance(player, bikeRoot.position) < 3.6
           ? "Ride bike"
           : groundDistance(player, sedan.position) < 3.6
-            ? "Drive car"
+            ? "Drive " + carName
             : "Call bike";
     if ($("modeName").textContent !== mode) $("modeName").textContent = mode;
     const dog = availableDog(),
