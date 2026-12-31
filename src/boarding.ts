@@ -150,6 +150,7 @@ export type Transfer = NonNullable<ReturnType<typeof approach>> & {
   leaving: boolean;
   spec?: VehicleSpec;
   exchange: boolean;
+  helmet?: boolean;
   yaw: number;
   center: V;
   phase: "walk" | "seat" | "away";
@@ -176,6 +177,17 @@ export function expelled(t: Transfer) {
   return at(t.stand, t.yaw, t.side * 1.06, 0.22).setY(t.center.y);
 }
 
+// The first part of mounting is dedicated to the helmet. Play it
+// backwards after planting both feet on dismount.
+export const gearFraction = 0.46;
+export function mountProgress(t: Transfer) {
+  return t.helmet
+    ? MathUtils.clamp((t.progress - gearFraction) / (1 - gearFraction), 0, 1)
+    : t.progress;
+}
+export function transferDuration(t: Transfer) {
+  return t.exchange ? 3.82 : t.car ? 2.25 : t.helmet ? 2.72 : 1.54;
+}
 export function advanceTransfer(
   t: Transfer,
   dt: number,
@@ -202,7 +214,7 @@ export function advanceTransfer(
     t.facing = foot.facing;
     foot.velocity.set(0, 0, 0);
   }
-  const duration = t.exchange ? 3.82 : t.car ? 2.25 : 1.54;
+  const duration = transferDuration(t);
   t.progress = MathUtils.clamp(
     t.progress + (t.leaving ? -dt : dt) / duration,
     0,
@@ -211,7 +223,7 @@ export function advanceTransfer(
   // Move the gameplay origin over the same interval as the animated hips.
   const motion = t.exchange ? exchangeAt(t) : undefined;
   const settle = MathUtils.smoothstep(
-    motion ? (t.leaving ? motion.exit : motion.enter) : t.progress,
+    motion ? (t.leaving ? motion.exit : motion.enter) : mountProgress(t),
     t.car ? 0.355 : 0.18,
     t.car ? 0.82 : 0.81,
   );

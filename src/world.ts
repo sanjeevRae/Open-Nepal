@@ -1343,13 +1343,15 @@ function tile(
           x >= b.x && x <= b.X && z >= b.z && z <= b.Z && contains(b.a, x, z),
       ),
     );
-  if (streetDetails) westStreet(streetDetails, props, mesh, blocks);
+  const stands = streetDetails
+    ? westStreet(streetDetails, props, mesh, blocks)
+    : [];
   if (props.children.length) mesh.add(bake(props));
   if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
     mesh.traverse((o) => {
       if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) contour(o);
     });
-  return { mesh, blocks, full };
+  return { mesh, blocks, full, stands };
 }
 export const places: [string, number, number][] = [
   ["Swayambhu", -3658, -1175],

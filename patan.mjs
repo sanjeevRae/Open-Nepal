@@ -60,7 +60,7 @@ try {
     }
     if (landmark) {
       await page.keyboard.press("Enter");
-      await step(190);
+      await step(260);
     }
     await page.keyboard.down("w");
     await step(landmark ? 45 : 100);

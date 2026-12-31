@@ -1,7 +1,7 @@
 import type { VehicleSpec } from "./fleet";
 import { MathUtils, Quaternion, Vector3 as V } from "three";
 import type { human } from "./art";
-import { exchangeAt, turn, type Transfer } from "./boarding";
+import { exchangeAt, mountProgress, turn, type Transfer } from "./boarding";
 
 type Actor = ReturnType<typeof human>;
 const { smoothstep: s, lerp, clamp } = MathUtils;
@@ -11,7 +11,13 @@ export const doorAngle = (p: number) =>
 
 // Two-link IK in the parent frame. Preserve the actual bind offsets of
 // both characters, and steer the bend with a knee/elbow pole vector.
-function reach(a: Actor, index: number, end: V, pole: V, weight: number) {
+export function reach(
+  a: Actor,
+  index: number,
+  end: V,
+  pole: V,
+  weight: number,
+) {
   if (weight <= 0) return;
   const arm = !(index % 2),
     side = index < 2 ? -1 : 1;
@@ -80,7 +86,26 @@ export function driving(
     .add(vehicle.position);
   a.g.quaternion.copy(vehicle.quaternion);
   seated(a, !spec?.saddle, classic, 1);
-  if (spec?.saddle) {
+  if (spec?.id === "scooter") {
+    // Feet stay on the floorboard. Grip the bar above the leg shield.
+    for (const i of [0, 1]) {
+      const sign = i ? 1 : -1;
+      reach(
+        a,
+        2 * i + 1,
+        new V(sign * 0.137, 0.345, -0.346),
+        new V(sign * 0.26, 0.1, -1),
+        1,
+      );
+      reach(
+        a,
+        2 * i,
+        new V(sign * 0.32, 1.076, -0.522),
+        new V(sign * 0.3, -1, 0.22),
+        1,
+      );
+    }
+  } else if (spec?.saddle && !spec.poweredBike) {
     const phase = travel * 1.89;
     // Opposing cranks and a narrower grip than the Bullet.
     for (const i of [0, 1]) {
@@ -187,8 +212,17 @@ export function poseTransfer(
   const { car, side, yaw, spec } = t;
   const exchange = t.exchange ? exchangeAt(t) : undefined;
   const pulling = owner === t.leaving;
-  const p = exchange ? (pulling ? exchange.enter : exchange.exit) : t.progress;
-  const facing = owner || t.leaving ? yaw : t.facing;
+  const p = exchange
+    ? pulling
+      ? exchange.enter
+      : exchange.exit
+    : mountProgress(t);
+  const facing =
+    owner || t.leaving
+      ? yaw
+      : t.helmet
+        ? turn(t.facing, yaw, s(t.progress, 0, 0.33))
+        : t.facing;
   const { torso, g } = a;
   const settle = s(p, car ? 0.355 : 0.18, car ? 0.82 : 0.81);
   const seatedY = car

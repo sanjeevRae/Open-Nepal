@@ -1,4 +1,5 @@
-import { cabSpec, type VehicleSpec } from "./fleet";
+import { loadHelmet, outfit } from "./helmet";
+import { motorbike, scooter, cabSpec, type VehicleSpec } from "./fleet";
 import {
   body,
   blockedMove,
@@ -25,7 +26,7 @@ import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./chaitya";
 import { showWest, westPanel } from "./westTour";
-import { loadWest, westStops } from "./west";
+import { loadWest, westStops, vacant, westCells } from "./west";
 import { explore as showGrid, explorePanel } from "./explore";
 import { districtAt, type District } from "./grid";
 import { lanes as patanStops } from "./patan";
@@ -144,6 +145,7 @@ async function boot() {
     footways,
     bhattay,
     vehicles,
+    helmetModel,
   ] = await Promise.all([
     data("index"),
     data("places"),
@@ -156,6 +158,10 @@ async function boot() {
       return undefined;
     }),
     loadVehicles(),
+    loadHelmet().catch((e) => {
+      console.warn("Helmet unavailable", e);
+      return undefined;
+    }),
     loadRelief(),
     loadWest(),
     loadFrontages(),
@@ -294,6 +300,7 @@ async function boot() {
   // box move with the same chassis, including on hills and during lean.
   rider.position.z = vehicles.bullet ? 0.3 : 0;
   scene.add(walker.g);
+  const bikeGear = helmetModel && outfit(bikeRoot, helmetModel);
   const bag = cargo(bikeRoot);
   if (vehicles.bullet) bag.position.set(0, 1.17, 0.605);
   const animateMarket = [
@@ -373,8 +380,16 @@ async function boot() {
     "suv-white",
     "safa-tempo",
   ];
-  const catalogue = [...vehicles.available, cabSpec];
-  const traffic = [...catalogue, ...vehicles.available].map((spec, i) => {
+  const catalogue = [...vehicles.available, cabSpec, motorbike, scooter];
+  const personalScooterIndex = catalogue.length + vehicles.available.length;
+  const traffic = [
+    ...catalogue,
+    ...vehicles.available,
+    scooter,
+    scooter,
+    scooter,
+    scooter,
+  ].map((spec, i) => {
     const lot = i >= catalogue.length;
     const index = parkedIds.indexOf(spec.id);
     const cab = vehicles.traffic(spec);
@@ -399,13 +414,20 @@ async function boot() {
       flow,
       spec,
       lot,
+      gear:
+        i === personalScooterIndex && helmetModel
+          ? outfit(car, helmetModel, true)
+          : undefined,
+      street: i > personalScooterIndex,
+      spot: undefined as number[] | undefined,
       automatic: lot && index >= 0,
       dir: i % 2 ? 1 : -1,
       dist: lot
         ? ([15, -34, 56, -88, 119, -161][index] ?? 0)
-        : [-74, 53, -38, 101, 86, -114, 140, -158, 166, -193, 207, -227, -52][
-            i
-          ],
+        : [
+            -74, 53, -38, 101, 86, -114, 140, -158, 166, -193, 207, -227, -52,
+            33, -28,
+          ][i],
       reaction: undefined as
         | { start: number; point: V; stand: V; yaw: number; retaliate: boolean }
         | undefined,
@@ -415,6 +437,9 @@ async function boot() {
   const roads = junctions(map.links);
   const fleetVehicle = (v: G) => traffic.find((o) => o.car === v);
   const fleetActive = () => fleetVehicle(motor);
+  const scooterSlot = traffic[personalScooterIndex];
+  const streetScooters = traffic.filter((o) => o.street);
+  const gearFor = (v: G) => (v === bikeRoot ? bikeGear : fleetVehicle(v)?.gear);
   const sizeOf = (v: G) =>
     v === bikeRoot ? bikeSize : (fleetVehicle(v)?.spec ?? taxiSize);
   const parkedBody = (v: G) => body(v.position, -v.rotation.y, sizeOf(v));
@@ -487,11 +512,11 @@ async function boot() {
       "<p>Choose one of the local vehicles. Leave space beside you, then press Enter or tap the vehicle button to get in.</p>",
       [
         ...traffic
-          .filter((o) => o.lot)
+          .filter((o) => o.lot && !o.street)
           .map(
             (o) =>
               [
-                o.spec.name,
+                o === scooterSlot ? "My scooter" : o.spec.name,
                 () => {
                   resume();
                   const others = [
@@ -529,7 +554,41 @@ async function boot() {
     );
   }
   let selectedCar: RoadUser | undefined;
+  // Convert a parked street instance to a controllable scooter near the
+  // player. Only the original map slot is hidden, including its collider.
+  function nearbyScooters() {
+    for (const entry of streetScooters) {
+      if (
+        entry.spot &&
+        entry.car !== motor &&
+        groundDistance(player, entry.car.position) > 22
+      )
+        resetCar(entry);
+    }
+    if (ride || transfer || waiting) return;
+    for (const tile of world.loaded.values())
+      for (const stand of tile.stands) {
+        const [x, z, h] = stand.point;
+        if (
+          Math.hypot(player.x - x, player.z - z) > boardingRange ||
+          vacant.has(stand.point)
+        )
+          continue;
+        const entry = streetScooters.find((o) => !o.spot);
+        if (!entry) return;
+        entry.spot = stand.point;
+        vacant.add(stand.point);
+        stand.sync();
+        entry.flow.taken = true;
+        entry.car.position.set(x, 0, z);
+        entry.car.position.y = pavement(entry.car.position);
+        entry.car.rotation.set(0, -(pi / 2 - h), 0, "YXZ");
+        entry.car.visible = true;
+        entry.cab.update(0, 0, false);
+      }
+  }
   function moveTraffic(dt: number) {
+    nearbyScooters();
     const fixed = occupiedBodies();
     for (const o of traffic) {
       if (o.flow.taken && !(ride && motor === o.car))
@@ -634,6 +693,13 @@ async function boot() {
     }
   }
   function resetCar(o: RoadUser) {
+    if (o.spot) {
+      vacant.delete(o.spot);
+      for (const tile of world.loaded.values())
+        for (const stand of tile.stands)
+          if (stand.point === o.spot) stand.sync();
+      o.spot = undefined;
+    }
     o.flow.lane = undefined;
     o.flow.taken = false;
     o.flow.retry = 0;
@@ -1368,7 +1434,7 @@ async function boot() {
     sound.say("paint");
     panel(
       "Kiran’s garage",
-      "<p>Pick a finish for your tank, rims and helmet. Kiran has covered the paint bill.</p>",
+      "<p>Pick a finish for your bike. Kiran has covered the paint bill.</p>",
       [
         ...finishes.map(([name]): [string, () => void] => [
           name,
@@ -1977,6 +2043,7 @@ async function boot() {
       ...plan,
       spec,
       exchange,
+      helmet: !!gearFor(chosen),
       center,
       car: inCar() && !spec?.saddle,
       leaving,
@@ -3018,7 +3085,7 @@ async function boot() {
             speed,
             lastSpeed,
             steer,
-            inCar(),
+            inCar() && !spec?.poweredBike,
             held.has(" "),
             spec?.halfLength,
           )
@@ -3289,6 +3356,25 @@ async function boot() {
         vehicles.bullet,
         level,
       );
+    // The helmet belongs to the parked vehicle, never to the driver's
+    // temporary control of a traffic vehicle or to the character skin.
+    if (walker.g.userData.topi) walker.g.userData.topi.visible = true;
+    const wearer = ride
+      ? rider.visible
+        ? rider
+        : walker.g
+      : seatMotion?.helmet
+        ? walker.g
+        : undefined;
+    for (const [v, gear] of [
+      [bikeRoot, bikeGear],
+      [scooterSlot.car, scooterSlot.gear],
+    ] as const) {
+      if (!gear) continue;
+      if (v === motor)
+        gear.update(wearer, character === classic, walker, seatMotion);
+      else gear.park();
+    }
     renderTraffic();
     const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
@@ -3528,8 +3614,9 @@ async function boot() {
     }
     sound.engine(
       Math.abs(speed),
-      ride && !fleetActive()?.spec.saddle,
-      inCar(),
+      ride &&
+        (!fleetActive()?.spec.saddle || !!fleetActive()?.spec.poweredBike),
+      inCar() && !fleetActive()?.spec.poweredBike,
       held.has(" "),
     );
     if (!ride) $("energy").style.width = foot.energy + "%";
@@ -3828,6 +3915,19 @@ async function boot() {
       gameMap: map,
       // Test only. Give each vehicle the same clear stretch of Ring Road,
       // then exercise the usual Enter, pause menu and driving inputs.
+      streetStart: (index: number) => {
+        if (!manual) return;
+        const [x, z, h] = Object.values(westCells).flatMap(
+          (c) => c.scooters ?? [],
+        )[index];
+        const yaw = pi / 2 - h;
+        motor = bikeRoot;
+        warp(
+          new V(x + 1.65 * Math.cos(yaw), 0, z + 1.65 * Math.sin(yaw)),
+          yaw,
+          true,
+        );
+      },
       trafficStart: (id?: string) => {
         if (!manual) return;
         clearTransfer();
@@ -3884,6 +3984,12 @@ async function boot() {
         waiting: !!waiting,
         exchange: transfer?.exchange,
         fleet: traffic.findIndex((o) => o.car === motor),
+        helmet: gearFor(motor)?.helmet.userData.state ?? null,
+        bikeHelmet: bikeGear?.helmet.userData.state,
+        scooterHelmet: scooterSlot.gear?.helmet.userData.state,
+        helmetVisible: gearFor(motor)?.helmet.visible,
+        helmetPosition: gearFor(motor)?.helmet.position.toArray(),
+        topiVisible: walker.g.userData.topi?.visible,
         nearby: traffic.findIndex((o) => o.car === nearestVehicle()),
         traffic: traffic.map((o) => ({
           x: o.car.position.x,
@@ -3892,6 +3998,8 @@ async function boot() {
           visible: o.car.visible,
           model: o.spec.id,
           lot: o.lot,
+          personal: o === scooterSlot,
+          street: o.street,
           length: o.spec.halfLength * 2,
           width: o.spec.halfWidth * 2,
           driver: o.driver.g.visible,

@@ -61,7 +61,7 @@ try {
   await travel("Buddha Park");
   await snap("park");
   await key("Enter");
-  await step(190);
+  await step(260);
   await walk(159);
   await snap("statues");
   assert(!(await state()).ride);
@@ -72,7 +72,7 @@ try {
   await snap("twilight");
   await key("t");
   await key("Enter");
-  await step(190);
+  await step(260);
   await walk(165);
   await snap("court");
   await walk(232);

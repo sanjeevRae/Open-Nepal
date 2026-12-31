@@ -45,7 +45,7 @@ try {
       quality: 92,
     });
     await p.keyboard.press("Enter");
-    await p.evaluate(() => window.advance(190));
+    await p.evaluate(() => window.advance(260));
     assert(!(await p.evaluate(() => window.inspectGame().ride)));
     assert(!(await p.evaluate(() => window.inspectGame().blocked)));
   }

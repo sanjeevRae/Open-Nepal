@@ -1,7 +1,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { group, ridingHelmet, type human } from "./art";
+import { type human } from "./art";
 
 // An independent skeleton per pose, one set of texture and vertex buffers.
 // Pose references match the gameplay IK solver used by the classic character.
@@ -30,9 +30,6 @@ function rig(g: T.Group, riding: boolean): ReturnType<typeof human> {
   if (riding) {
     torso.rotation.x = -0.26;
     neck.rotation.x = 0.2;
-    const helmet = group(neck, 0, -0.668, -0.027);
-    helmet.scale.set(0.852, 0.915, 0.842);
-    ridingHelmet(helmet);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1;
       limbs[i * 2].rotation.set(0.635, 0, side * 0.236);

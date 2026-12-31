@@ -103,7 +103,7 @@ try {
   // behind the Bullet with no forward clearance to pull out.
   if (!touch) {
     await press();
-    const off = await step(200);
+    const off = await step(260);
     assert(!off.transfer && !off.ride);
     await page.keyboard.press("Escape");
     await click("Park a vehicle nearby");

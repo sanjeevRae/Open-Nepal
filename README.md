@@ -2,7 +2,15 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 14 playable vehicles. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 15 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+
+## Personal bikes and helmets
+
+Start on the Bullet or, on foot, choose **Pause → Park a vehicle nearby → My scooter**. **Enter** or the touch vehicle button plays the helmet and mounting sequence. On dismount, the rider steps down, lifts off the blue STUDDS helmet and puts it on the seat. Both Bhattay and Classic can use it. Classic wears his topi again on foot.
+
+The helmet stays with its own vehicle. Motorcycles and scooters taken from traffic, and red scooters found parked in the street, have no player helmet. This still applies after getting off and back on. **V** continues to switch the personal Bullet and taxi when stopped.
+
+The supplied helmet is simplified and compressed for WebGL with its original colour, surface and normal maps. See `tools/helmet.mjs` for conversion. The scooter uses the existing street model in `west.glb`. With Vite running on port 5173, test with `node helmet-check.mjs` and `CLASSIC=1 TOUCH=1 node helmet-check.mjs`. Use `SCOOTER=1 node fleet-release.mjs` with the preview server or a published URL.
 
 ## Driving around Kathmandu
 

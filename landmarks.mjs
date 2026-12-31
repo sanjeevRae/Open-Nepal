@@ -65,7 +65,7 @@ try {
       await page.keyboard.press("Escape");
     }
     await page.keyboard.press("Enter");
-    await page.evaluate(() => window.advance(190));
+    await page.evaluate(() => window.advance(260));
     assert(!(await page.evaluate(() => window.inspectGame())).ride);
     await page.keyboard.down("w");
     await page.evaluate(() => window.advance(45));

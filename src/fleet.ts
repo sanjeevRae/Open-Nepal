@@ -15,6 +15,7 @@ export type VehicleSpec = {
   top: number;
   maxSpeed: number;
   saddle: boolean;
+  poweredBike?: boolean;
 };
 function vehicle(
   id: string,
@@ -231,3 +232,42 @@ export const cabSpec = vehicle(
   1.29,
   33,
 );
+
+// The player's Bullet and the two road users can share meshes without
+// sharing ownership. Motorcycles and scooters have pegs, not pedals.
+export const motorbike = {
+  ...vehicle(
+    "motorbike",
+    "Motorcycle",
+    0.96,
+    2.4,
+    1.32,
+    0,
+    0.032,
+    0.3,
+    0,
+    0,
+    0,
+    0,
+    32,
+  ),
+  poweredBike: true,
+};
+export const scooter = {
+  ...vehicle(
+    "scooter",
+    "Scooter",
+    0.84,
+    1.9,
+    1.36,
+    0,
+    0.012,
+    0.17,
+    0,
+    0,
+    0,
+    0,
+    21,
+  ),
+  poweredBike: true,
+};

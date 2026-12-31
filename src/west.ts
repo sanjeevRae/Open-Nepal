@@ -1,3 +1,4 @@
+import { scooterRig } from "./scooter";
 import { elevation } from "./relief";
 import { shadowPaint } from "./market";
 import * as T from "three";
@@ -30,6 +31,10 @@ export async function loadWest() {
     m.material.side = T.DoubleSide;
     models.set(name, m);
   }
+}
+
+export function makeScooter() {
+  return scooterRig(models.get("Scooter")!);
 }
 
 const signs = [
@@ -326,6 +331,10 @@ function stall(g: G, i: number) {
 
 // Reuse material and vertex buffers across cells. Only the placement buffers
 // belong to the streamed tile. Apply elevation to positions, never to the GLB.
+// Spot identity comes from the persistent map data, not from a streamed
+// mesh. A taken scooter must not reappear when its tile is rebuilt.
+export const vacant = new WeakSet<number[]>();
+export type ScooterSpot = { point: number[]; sync: () => void };
 export function westStreet(
   cell: Cell,
   g: G,
@@ -345,7 +354,9 @@ export function westStreet(
       [-1, 1],
     ])
       a.push(x + (p * w * c + q * d * s) / 2, z + (q * d * c - p * w * s) / 2);
-    blocks.push({ a, x: x - u, z: z - v, X: x + u, Z: z + v });
+    const outline = { a, x: x - u, z: z - v, X: x + u, Z: z + v };
+    blocks.push(outline);
+    return outline;
   }
   for (const [x, z, h] of cell.rails ?? []) {
     const t = group(g, x, 0, z, h);
@@ -398,6 +409,7 @@ export function westStreet(
     stall(group(g, x, 0, z, h), Math.abs(Math.round(x * 73 + z * 59)));
     block(x, z, h, 3.22, 1.91);
   }
+  const stands: ScooterSpot[] = [];
   function populate(
     name: string,
     points: number[][],
@@ -418,8 +430,36 @@ export function westStreet(
         i,
         mat.makeRotationY(h).setPosition(x, y + elevation(x, z), z),
       );
-      block(x, z, h, w, d);
-      shade(g, x, z, h, 1.9 * w, 2.5 * d);
+      const outline = block(x, z, h, w, d);
+      if (name !== "Scooter") {
+        shade(g, x, z, h, 1.9 * w, 2.5 * d);
+        return;
+      }
+      const shape = outline.a,
+        parked = mat.clone(),
+        point = points[i];
+      const shadow = new T.InstancedMesh(contactPlane, shadowPaint, 1);
+      shadow.setMatrixAt(
+        0,
+        new T.Matrix4()
+          .makeRotationY(h)
+          .scale(new V(1.9 * w, 1, 2.5 * d))
+          .setPosition(x, y + elevation(x, z) + 0.021, z),
+      );
+      mesh.add(shadow);
+      function sync() {
+        const empty = vacant.has(point);
+        shadow.visible = !empty;
+        outline.a = empty ? [] : shape;
+        batch.setMatrixAt(
+          i,
+          empty ? new T.Matrix4().makeScale(0, 0, 0) : parked,
+        );
+        batch.instanceMatrix.needsUpdate = true;
+        batch.boundingSphere = null;
+      }
+      stands.push({ point, sync });
+      sync();
     });
     batch.name = name;
     batch.castShadow = batch.receiveShadow = true;
@@ -427,4 +467,5 @@ export function westStreet(
   }
   populate("ProduceCart", cell.carts ?? [], 1.9, 1.05, 0.015);
   populate("Scooter", cell.scooters ?? [], 1.79, 0.65, 0.037);
+  return stands;
 }

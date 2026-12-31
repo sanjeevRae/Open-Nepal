@@ -9,7 +9,7 @@ import {
   pedestrian,
   bike,
 } from "./src/traffic.ts";
-import { fleet, cabSpec } from "./src/fleet.ts";
+import { fleet, cabSpec, motorbike, scooter } from "./src/fleet.ts";
 import { approach, at, vehicleGap } from "./src/boarding.ts";
 import { Vector3 } from "three";
 const links = [
@@ -17,7 +17,7 @@ const links = [
   { x: -100, z: 0, X: 100, Z: 0, angle: Math.PI / 2, len: 200, w: 16 },
 ];
 const roads = junctions(links);
-const models = [...fleet, cabSpec];
+const models = [...fleet, cabSpec, motorbike, scooter];
 const dt = 1 / 60;
 let checks = 0;
 const center = new Vector3(12, 0, -158);

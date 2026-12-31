@@ -80,7 +80,7 @@ try {
     const mid = await advance(car ? 64 : 46, id + "-exit");
     assert(mid.leaving && !mid.ride && mid.transfer === "seat");
     if (car) assert(mid.door > 0.9);
-    const off = await advance(172, id + "-stand");
+    const off = await advance(218, id + "-stand");
     assert(!off.ride && !off.transfer);
     await enter();
     const walk = await advance(9, id + "-walk");
@@ -103,7 +103,7 @@ try {
     assert.equal(v.transfer, "seat");
     let frame = 0;
     for (const f of [0.22, 0.4, 0.55, 0.72, 0.88]) {
-      const step = Math.round((f - v.progress) * (car ? 135 : 92.4));
+      const step = Math.round((f - v.progress) * (car ? 135 : 163.2));
       if (step > 0) v = await advance(step, id + "-enter-" + ++frame);
       assert(!v.ride && v.transfer === "seat" && !v.leaving);
       if (car && f > 0.38 && f < 0.72) assert(v.door > 0.95);

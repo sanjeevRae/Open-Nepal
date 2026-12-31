@@ -1,3 +1,4 @@
+import { makeScooter } from "./west";
 import { fleet, type VehicleSpec } from "./fleet";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { frontDoors } from "./doors";
@@ -274,6 +275,8 @@ export async function loadVehicles() {
     door: playerCab?.door ?? (() => {}),
     taxi: playerCab ?? { root: hatch(), update() {} },
     traffic: (spec: VehicleSpec) => {
+      if (spec.id === "scooter") return makeScooter();
+      if (spec.id === "motorbike") return { ...makeBike(body), door() {} };
       const model = models[fleet.indexOf(spec)];
       if (!model) return cab(true) ?? { root: hatch(), update() {}, door() {} };
       const instance = rig(

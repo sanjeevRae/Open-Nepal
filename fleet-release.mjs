@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 
 const url = process.argv[2] || "http://localhost:4173/";
-const output = "qa-output/fleet-release";
+const scooter = !!process.env.SCOOTER;
+const output = scooter ? "qa-output/helmet-release" : "qa-output/fleet-release";
 mkdirSync(output, { recursive: true });
 const bundle = readFileSync("dist/index.html", "utf8").match(
   /src="\.\/(assets\/index-[^"]+\.js)"/,
@@ -13,6 +14,8 @@ const bundle = readFileSync("dist/index.html", "utf8").match(
 const assets = [
   bundle,
   "bullet.glb",
+  "helmet.glb",
+  "west.glb",
   "taxi.glb",
   "taxi-traffic.glb",
   ...fleet.map(({ id }) => "fleet/" + id + ".glb"),
@@ -116,24 +119,27 @@ try {
     console.log("Verified live bundle and all vehicle files", assets.length);
     const click = async (button) => (touch ? button.tap() : button.click());
     const btn = (name) => page.getByRole("button", { name, exact: true });
+    if (scooter) await snapshot("riding-bullet");
     await enter();
     await page.locator("#hud.walking").waitFor({ state: "attached" });
     await modeIs("Ride bike");
+    if (scooter) await snapshot("parked-bullet");
     await click(page.locator("#pause"));
     await click(btn("Park a vehicle nearby"));
     for (const spec of fleet)
       assert(await btn(spec.name).isVisible(), spec.name);
-    console.log("All 12 vehicle choices are present");
-    const choice = "White SUV";
-    await click(btn(choice));
+    assert(await btn("My scooter").isVisible());
+    console.log("Vehicle choices and personal scooter present");
+    const choice = scooter ? "Scooter" : "White SUV";
+    await click(btn(scooter ? "My scooter" : choice));
     await modeIs("Drive " + choice);
     await enter();
-    await modeIs("Getting in");
+    await modeIs(scooter ? "Mounting" : "Getting in");
     await snapshot("boarding");
     await page.locator("#hud.walking").waitFor({ state: "detached" });
     await modeIs("Walk");
     console.log("Boarded", choice);
-    await drive("white-suv");
+    await drive(scooter ? "scooter" : "white-suv");
     await enter();
     await page.locator("#hud.walking").waitFor({ state: "attached" });
     await modeIs("Drive " + choice);

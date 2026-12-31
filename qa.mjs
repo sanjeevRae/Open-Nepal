@@ -9,6 +9,7 @@ try {
     viewport: { width: 640, height: 430 },
     hasTouch: true,
   });
+  page.setDefaultTimeout(180000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -39,10 +40,11 @@ try {
   await key("v");
   assert(!(await state()).car);
   await key("Enter");
-  await run(190);
+  await run(260);
   assert(!(await state()).ride);
   await key("Enter");
-  await run(190);
+  await run(260);
+  assert((await state()).ride && (await state()).helmet === "worn");
   await go(410);
   console.log("Pickup", (await state()).dist);
   await key("e");
@@ -66,7 +68,7 @@ try {
   await go(215);
   console.log("Arena", (await state()).dist);
   await key("Enter");
-  await run(190);
+  await run(260);
   await key("e");
   for (let i = 0; i < 3; i++) {
     await key("e");
