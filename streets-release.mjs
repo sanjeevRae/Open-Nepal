@@ -52,6 +52,7 @@ try {
         expected,
         "map/frontages.bin",
         "map/streetscape.bin",
+        "map/meadows.bin",
         "west.glb",
         "bhattay.glb",
       ]) {
@@ -100,7 +101,7 @@ try {
     await page.waitForFunction(
       () => document.querySelector("#tileLabel")?.textContent,
     );
-    assert.equal(bytes.length, 5);
+    assert.equal(bytes.length, 6);
     assert(
       (await Promise.all(bytes)).every(Boolean),
       "Published JS or scene data differs from build",

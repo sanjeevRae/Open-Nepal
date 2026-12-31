@@ -26,6 +26,10 @@ try {
   const rows = await page.evaluate(async () => {
     const { districts, districtAt } = await import("/src/grid.ts");
     const { World, data } = await import("/src/world.ts");
+    const { Raycaster } =
+      await import("/node_modules/three/src/core/Raycaster.js");
+    const grassRay = new Raycaster(undefined, undefined, 0, 128);
+    grassRay.ray.direction.set(0, -1, 0);
     const { V, G } = await import("/src/art.ts");
     const { elevation } = await import("/src/heritage.ts");
     const { Drive } = await import("/src/motion.ts");
@@ -75,6 +79,20 @@ try {
           [...w.want.keys()].every((k) => w.loaded.get(k)?.full) &&
           w.loaded.has(Math.floor(x / 240) + "_" + Math.floor(z / 240));
         const reasons = [];
+        // Flat park geometry must never hide the road or the player on hills.
+        const ground = elevation(x, z);
+        grassRay.ray.origin.set(x, ground + 128, z);
+        for (const { mesh } of w.loaded.values()) {
+          for (const child of mesh.children) {
+            if (child.material?.name !== "park lawn") continue;
+            if (
+              grassRay
+                .intersectObject(child, false)
+                .some((hit) => hit.point.y > ground + 0.05)
+            )
+              reasons.push("raised grass");
+          }
+        }
         if (!ok) reasons.push("loading");
         if (d.connected !== road.has(id) || !!d.width !== walk.has(id))
           reasons.push("route");

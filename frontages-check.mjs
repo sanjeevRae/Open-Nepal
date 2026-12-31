@@ -155,3 +155,41 @@ console.log(
 assert.equal(counts.shops, 10807);
 assert.equal(counts.street, 12937);
 assert.equal(counts.scooters, 1718);
+
+// AF32 used to disappear under grass from a kilometre-wide polygon.
+// Check the global lattice and make sure the compressed bands still cover it.
+const meadowRows = map("meadows");
+for (const [row, edges] of Object.entries(meadowRows)) {
+  assert(Math.abs(+row) <= 550 && edges.length % 2 === 0);
+  assert(
+    edges.every(
+      (n, i) =>
+        Number.isInteger(n) &&
+        n >= -550 &&
+        n <= 551 &&
+        (!i || n > edges[i - 1]),
+    ),
+  );
+}
+assert(
+  meadowRows[547].some(
+    (a, i, row) => i % 2 === 0 && a <= 550 && row[i + 1] > 550,
+  ),
+);
+// AD20 has a bend directly in front of the arrival. Keep the building
+// outside both carriageways and their footways.
+const corner = cells["4_19"].setbacks[53];
+const [roads] = sourceCell("4_19");
+assert.equal(corner.length, 8);
+for (const i of [57, 58]) {
+  const [, a, b, c, d] = roads[i];
+  const u = c - a,
+    v = d - b;
+  const width = survey["4_19"][0][i][0] / 10;
+  for (let j = 0; j < corner.length; j += 2) {
+    const x = corner[j] * 2 - a,
+      z = corner[j + 1] * 2 - b;
+    const t = Math.max(0, Math.min(1, (x * u + z * v) / (u * u + v * v)));
+    assert(Math.hypot(x - u * t, z - v * t) / 2 >= width / 2 + 1.19);
+  }
+}

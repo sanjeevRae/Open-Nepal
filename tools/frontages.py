@@ -320,6 +320,19 @@ def generate(i, j):
         result.setdefault("shops", {}).setdefault(ix, edge)
         if len(result["shops"]) >= 8:
             break
+    # The corner lot in front of AD20 projects into both surveyed road
+    # segments. Reserve the lane and a 1.2 m footway, retaining its lot ID.
+    if k == "4_19":
+        lot = next(poly for poly, ix, _ in houses if ix == 53)
+        fitted = lot
+        for line, width, ix, *_ in streets:
+            if ix in (57, 58):
+                fitted = fitted.difference(line.buffer(width / 2 + 1.2))
+        fitted = fitted.simplify(0.08)
+        assert fitted.geom_type == "Polygon" and fitted.area > lot.area * 0.75
+        result["setbacks"] = {
+            53: out(*(v for xy in list(fitted.exterior.coords)[:-1] for v in xy))
+        }
     return {k: v for k, v in result.items() if v}
 
 

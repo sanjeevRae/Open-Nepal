@@ -56,13 +56,18 @@ import {
 type Tones = Record<number, [warm: number, green: number, pale: number]>;
 let tones: Tones = {},
   extraStreets: Record<string, Cell> = {};
+// Hillside land use on the terrain's 10 m lattice. Row spans use an
+// exclusive end column. Beyond this belt the whole field is already grass.
+const meadowRows: Record<number, number[]> = {};
 export async function loadFrontages() {
-  const [fronts, analysis] = await Promise.all([
+  const [fronts, analysis, meadows] = await Promise.all([
     data("frontages"),
     data("streetscape"),
+    data("meadows"),
   ]);
   [tones, extraStreets] = fronts;
   loadStudy(analysis);
+  Object.assign(meadowRows, meadows);
 }
 const precincts = valleySites.filter(([, , , , type]) =>
   [
@@ -110,7 +115,11 @@ function streetFinish(x: number, z: number, style: number) {
 export type Path = number[];
 export async function data(k: string) {
   const version =
-    k === "streetscape" || k === "frontages" ? "street3" : "valley1";
+    k === "frontages" || k === "meadows"
+      ? "terrain1"
+      : k === "streetscape"
+        ? "street3"
+        : "valley1";
   const r = await fetch("./map/" + k + ".bin?v=" + version);
   if (!r.ok || !r.body) throw Error("Map tile " + k);
   return new Response(
@@ -146,6 +155,11 @@ const base = new T.MeshLambertMaterial({
   side: T.DoubleSide,
 });
 const grass = scanned("grass_ground", 2.34, 2.34, 0xc0e3aa);
+grass.name = "park lawn";
+// One land-use polygon can span several kilometres. Interpolating its
+// corner heights can put a flat sheet above the player on a valley floor.
+// Use the terrain itself for any park that reaches the elevation blend.
+const onHillside = (ring: number[]) => ring.some((c) => Math.abs(c) > 8700);
 const commons: Record<string, number[][]> = openGrounds;
 const cobbles = new T.MeshLambertMaterial({
   map: texture("stone", 1.38),
@@ -293,6 +307,7 @@ function tile(
     blocks: Block[] = [];
   // Leave the playing fields and parade grounds open.
   for (const ring of commons[k] ?? []) {
+    if (onHillside(ring)) continue;
     const pts: T.Vector2[] = [];
     for (let j = 0; j < ring.length; j += 2)
       pts.push(new T.Vector2(ring[j] / 2, ring[j + 1] / 2));
@@ -679,7 +694,10 @@ function tile(
     for (let [index, poly] of arr.entries()) {
       const water = !j && poly[0] === 1;
       if (!j) poly = poly.slice(1);
-      const adjusted = j ? westCells[k]?.setbacks?.[index] : undefined;
+      // Use the same footprint for the full mesh, distant mesh and collider.
+      const adjusted = j
+        ? (westCells[k] ?? extraStreets[k])?.setbacks?.[index]
+        : undefined;
       let a = adjusted ?? poly.map((v) => v / 2),
         pts: T.Vector2[] = [];
       for (let i = 0; i < a.length; i += 2)
@@ -716,6 +734,7 @@ function tile(
           if (!avoidTree(px, pz) && contains(a, px, pz)) tree(props, px, pz, r);
         }
       }
+      if (!j && !water && onHillside(poly)) continue;
       // Stable design per building, with OSM floor, use and roof tags when present.
       const tag = j ? (tags[k]?.[index] ?? 0) : 0;
       const [form, sector, facadeTone, cap, overhang] = j
@@ -1229,6 +1248,7 @@ function tile(
   // Plant only along the real field perimeter. Exclude tile boundaries
   // introduced by clipping so trees never run across the parade ground.
   for (const ring of commons[k] ?? []) {
+    if (onHillside(ring)) continue;
     const rng = random(ii * 4181 + jj + 923);
     for (let i = 0; i < ring.length; i += 2) {
       const a = ring[i] / 2,
@@ -1656,6 +1676,19 @@ export function environment(scene: T.Scene) {
         const hill = 1 - T.MathUtils.smoothstep(radius(px, pz), 205, 315);
         const noise = 0.13 * Math.sin(px * 0.044) + 0.11 * Math.sin(pz * 0.023);
         biome.setX(i, Math.min(1, Math.max(outer, hill) * (1.23 + noise)));
+      }
+      // Paint the mapped parks into the moving field, anchored to world
+      // coordinates. Both index buffers read the same vertex weights.
+      const left = x / 10 - 60;
+      for (let row = 0; row <= 120; row++) {
+        const edges = meadowRows[z / 10 - 60 + row];
+        if (!edges) continue;
+        for (let j = 0; j < edges.length; j += 2) {
+          const start = Math.max(0, edges[j] - left);
+          const end = Math.min(121, edges[j + 1] - left);
+          if (start < end)
+            biome.array.fill(1, row * 121 + start, row * 121 + end);
+        }
       }
       biome.needsUpdate = true;
       field.geometry.computeVertexNormals();

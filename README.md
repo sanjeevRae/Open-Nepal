@@ -51,10 +51,11 @@ With Python, Pillow, NumPy and Shapely 2 installed, regenerate from the packed m
 ```sh
 python tools/frontages.py account1.zip account2.zip account3.zip
 python tools/streetscape.py account1.zip account2.zip account3.zip
+python tools/meadows.py
 node frontages-check.mjs
 ```
 
-The generators fit 10,807 shopfronts and 12,937 street sections to the map and identify 28,002 candidate front walls and 6,093 lane ends. The check runs without the archives. With the development server on port 5173, run `node south-check.mjs` for eight southern stops, `TOUCH=1 node south-check.mjs` for two touch arrivals, and `node grid-sweep.mjs` for all starts. After `npm run build`, `node streets-release.mjs <site-url>` compares the JavaScript, street data and GLBs with the local build and tests the public desktop and touch controls in Chromium. Set `GRAPHICS_TIER=Lite` for software rendering.
+Hillside parks use the terrain’s 10 m grid to keep grass below roads. At AD20 the building beside the bend uses the same adjusted outline for drawing and collisions. The generators fit 10,807 shopfronts and 12,937 street sections to the map and identify 28,002 candidate front walls and 6,093 lane ends. The check runs without the archives. With the development server on port 5173, run `node south-check.mjs` for eight southern stops, `TOUCH=1 node south-check.mjs` for two touch arrivals, and `node grid-sweep.mjs` for all starts. After `npm run build`, `node streets-release.mjs <site-url>` compares the JavaScript, street data and GLBs with the local build and tests the public desktop and touch controls in Chromium. Set `GRAPHICS_TIER=Lite` for software rendering.
 
 ## West Kathmandu
 
