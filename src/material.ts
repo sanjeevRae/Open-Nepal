@@ -27,8 +27,11 @@ paintLines.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     "#include <map_fragment>",
     `
-  float chip = texture2D(map, vMapUv*2.5).r;
-  diffuseColor.rgb=mix(vec3(.083,.078,.07),diffuseColor.rgb,smoothstep(.35,.78,chip));
+  float chip = texture2D(map, vMapUv*3.9).r;
+  float fade = texture2D(map, vMapUv*.66).r;
+  float coverage = smoothstep(.26,.66,chip*.65+fade*.35);
+  if(coverage<.055) discard;
+  diffuseColor.rgb=mix(vec3(.155,.15,.136),diffuseColor.rgb,coverage*.91);
  `,
   );
 };
@@ -77,17 +80,25 @@ road.onBeforeCompile = (shader) => {
     float rut=abs(fract((vColor.r+.0001)*vColor.g)-.5);
     float tyre=1.-smoothstep(.052,.15,abs(rut-.212));
     float polished=texture2D(wetMask,vMapUv*.42).r*(1.-rim);
+    // Uneven strips of darker laid asphalt near wheel tracks. The seam
+    // fades at grazing angles to avoid sparkling as the bike accelerates.
+    float edge=abs(vColor.r-.38*sign(vColor.r)+.085*(chips-.5)+.037*(grit-.5));
+    float aa=clamp(fwidth(edge),.005,.11);
+    float fresh=smoothstep(.53,.62,patches*.76+chips*.24)*(1.-smoothstep(.145-aa,.145+aa,edge));
+    float seal=(1.-smoothstep(.007,.015+aa,abs(edge-.151)))*smoothstep(.49,.64,patches);
+
     diffuseColor.rgb*=clamp(.31+.67*chips+.34*patches+.29*grit,.46,1.32)*(1.-.18*tyre);
     vec3 dust=mix(vec3(.157,.144,.131),vec3(.303,.221,.153),vColor.b);
     diffuseColor.rgb=mix(diffuseColor.rgb,dust*(.31+chips*.64),rim*.67);
-    diffuseColor.rgb*=1.-.15*polished;
+    diffuseColor.rgb*=(1.-.15*polished)*(1.-.29*fresh-.36*seal);
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.94,.98,1.08),fresh);
     `,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `
     #include <roughnessmap_fragment>
-    roughnessFactor=clamp(.52+.47*roughnessFactor+.17*rim-.095*tyre-.19*polished,.55,1.);
+    roughnessFactor=clamp(.52+.47*roughnessFactor+.17*rim-.095*tyre-.19*polished-.09*fresh-.15*seal,.48,1.);
     `,
       )
       .replace(
@@ -125,7 +136,8 @@ facades.onBeforeCompile = (shader) => {
   float style=mod(seed,32.);
   bool useNew=floorIndex<1.? (residential||mod(style+column,3.)==0.) : mod(style,3.)!=0.;
   float row=floorIndex<1.?(residential?1.:useNew?0.:mod(style+column,2.)):2.+mod(floor(style/4.),2.);
-  float variant=mod(style+(floorIndex<1.&&!residential?column:0.),4.);
+  float upper = floorIndex>=1. && !residential && mod(style,2.)==1. ? mod(column,2.) : 0.;
+  float variant=mod(style+(floorIndex<1.&&!residential?column:upper),4.);
   vec2 tile = vec2(variant,3.-row);
   vec2 st = (tile + .018 + .964*fract(q))*.25;
   vec4 wall= useNew?textureGrad(newHomes,st,dFdx(vMapUv)*.241,dFdy(vMapUv)*.241):textureGrad(map,st,dFdx(vMapUv)*.241,dFdy(vMapUv)*.241);
@@ -161,5 +173,23 @@ export function scanned(name: string, x: number, y = x, tint = 0xffffff) {
   });
 }
 export const pavers = scanned("red_brick_pavers", 8 / 1.8);
+// Dust and irregular moisture stay visible when individual bricks mip away.
+pavers.onBeforeCompile = (shader) => {
+  shader.uniforms.wear = { value: wear };
+  shader.fragmentShader =
+    "uniform sampler2D wear;\n" +
+    shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+    #include <map_fragment>
+    float stain=texture2D(wear,vMapUv*.162).r;
+    float fleck=texture2D(wear,vMapUv*1.43).r;
+    float dry=smoothstep(.28,.76,stain*.64+fleck*.36);
+    float clay=dot(diffuseColor.rgb,vec3(.45,.42,.13));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.23,1.,.84)*clay,.42+.36*dry);
+    diffuseColor.rgb*=(.74+dry*.53+fleck*.2);
+    `,
+    );
+};
 export const gravel = scanned("gravel", 3.4);
 export const pavement = scanned("concrete_pavement", 3.7);

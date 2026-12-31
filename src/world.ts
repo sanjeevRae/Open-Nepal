@@ -1,3 +1,5 @@
+import { setts, hatch, footShade } from "./lane";
+import { Distribution } from "./distribution";
 import { loadStudy, patch, streetHouse, study } from "./streetscape";
 import { courtWall } from "./ornament";
 import { tile as roofTile } from "./nepali";
@@ -107,7 +109,9 @@ function streetFinish(x: number, z: number, style: number) {
 }
 export type Path = number[];
 export async function data(k: string) {
-  const r = await fetch("./map/" + k + ".bin?v=valley1");
+  const r = await fetch(
+    "./map/" + k + ".bin?v=" + (k === "streetscape" ? "street2" : "valley1"),
+  );
   if (!r.ok || !r.body) throw Error("Map tile " + k);
   return new Response(
     r.body.pipeThrough(new DecompressionStream("gzip")),
@@ -207,6 +211,10 @@ function tile(
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
   const lotStudy = patch(k);
+  const network = new Distribution();
+  const aprons = new Faces(),
+    ironwork = new Faces(),
+    ambientShade = new Faces();
   const streetDetails = full ? (westCells[k] ?? extraStreets[k]) : undefined;
   const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
@@ -244,6 +252,7 @@ function tile(
             [a, B],
           ].map(pos),
           "white",
+          [a, b, A, b, A, B, a, B].map((value) => value / 8),
         );
       }
   }
@@ -282,7 +291,7 @@ function tile(
     lanes = new Faces(),
     props = new G(),
     blocks: Block[] = [];
-  // Keep large open grounds free of the randomly placed park trees.
+  // Leave the playing fields and parade grounds open.
   for (const ring of commons[k] ?? []) {
     const pts: T.Vector2[] = [];
     for (let j = 0; j < ring.length; j += 2)
@@ -371,13 +380,24 @@ function tile(
     const paving = surface
       ? ground(surface)
       : courtyardLane
-        ? sample[3] >= 45
-          ? brickLane
-          : concrete
+        ? sample[6] >= 29
+          ? aprons
+          : sample[3] >= 45
+            ? brickLane
+            : concrete
         : w < 5
           ? lanes
           : asphalt;
-    strip(0, w, 0.002, "white", paving, -w * 0.12, len + w * 0.12);
+    const apronTone = sample && sample[3] > 28 ? "#fff3dc" : "#e4e7e8";
+    strip(
+      0,
+      w,
+      0.002,
+      paving === aprons ? apronTone : "white",
+      paving,
+      -w * 0.12,
+      len + w * 0.12,
+    );
     const count = laneCount || (w >= 12 ? 4 : w >= 6 ? 2 : 1);
     if (paving === asphalt) {
       let offset = asphalt.c.length - 12;
@@ -402,7 +422,7 @@ function tile(
             0.013,
           );
         for (let i = 0; i < 12; i++) {
-          brickLane.add(
+          aprons.add(
             [pt(0, t - dir * 0.15, 0.013), edge(i, 0.51), edge(i + 1, 0.51)],
             "white",
             [],
@@ -427,6 +447,32 @@ function tile(
     const authored = along(x + dx / 2, z + dz / 2);
     const market =
       Math.abs(authored.x) < 24 && authored.z > -202 && authored.z < 29;
+    // Match the texture in the side bands while preserving surveyed
+    // roadway materials and leaving intersections and bridges clear.
+    const walkSurface = sample && sample[6] >= 29 ? aprons : concrete;
+    if (
+      !bridge &&
+      (detailed || sample || market) &&
+      len > 12 &&
+      w > 3.5 &&
+      (wi + ii + jj) % 3 === 0
+    ) {
+      const u = (wi % 2 ? 1 : -1) * (w * 0.5 - 0.88),
+        v = len * (0.36 + 0.23 * (wi % 2));
+      const radius = 0.384;
+      ironwork.add(
+        [
+          pt(u - radius, v - radius, 0.017),
+          pt(u + radius, v - radius, 0.017),
+          pt(u + radius, v + radius, 0.017),
+          pt(u - radius, v + radius, 0.017),
+        ],
+        "#fff",
+        [0, 0, 1, 0, 1, 1, 0, 1],
+      );
+      for (const s of [-1, 1])
+        strip(u + s * 0.41, 0.04, 0.016, "#62594e", top, v - 0.41, v + 0.41);
+    }
     if (!market) {
       for (const side of [-1, 1]) {
         const foot = sidewalk
@@ -442,8 +488,8 @@ function tile(
                 offset + side * 0.81,
                 1.64,
                 0.041,
-                "white",
-                concrete,
+                walkSurface === aprons ? apronTone : "white",
+                walkSurface,
                 from,
                 to,
               );
@@ -483,7 +529,15 @@ function tile(
             }
             continue;
           }
-          strip(side * (w / 2 + 0.81), 1.64, 0.041, "white", concrete, 0, len);
+          strip(
+            side * (w / 2 + 0.81),
+            1.64,
+            0.041,
+            walkSurface === aprons ? apronTone : "white",
+            walkSurface,
+            0,
+            len,
+          );
           strip(side * (w / 2 + 0.081), 0.17, 0.063, "#b3a493", top, 0, len);
           strip(side * (w / 2 - 0.097), 0.17, 0.023, "#493f36", top, 0, len);
           top.add(
@@ -570,7 +624,7 @@ function tile(
       for (let line = 1; line < count; line++) {
         const across = (line / count - 0.5) * w;
         if (line * 2 === count && !oneway)
-          strip(across, 0.142, 0.026, "#e6b954");
+          strip(across, w >= 10 ? 0.142 : 0.112, 0.026, "#e1b65b");
         else
           for (let i = 0; i < len; i += 6.8)
             strip(
@@ -926,7 +980,9 @@ function tile(
       blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
       const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
       const extra = lotStudy?.[0][index];
-      if (full && !court && !school && !adjusted && !shop && extra) {
+      const customFront =
+        full && !court && !school && !adjusted && !shop && extra;
+      if (customFront && extra) {
         const [i, clear] = extra,
           p = pts[i],
           q = pts[(i + 1) % pts.length];
@@ -942,6 +998,7 @@ function tile(
             !!home,
             !pitched,
             false,
+            network,
           );
       }
       if (localShop && h > 4.8 && !pitched) {
@@ -959,12 +1016,30 @@ function tile(
           false,
           true,
           true,
+          network,
         );
       }
       for (let i = 0; i < pts.length; i++) {
         let p = pts[i],
           u = pts[(i + 1) % pts.length],
           n = Math.max(1, Math.round(p.distanceTo(u) / 3.7));
+        if (full && p.distanceToSquared(u) > 2.25) {
+          // Feather occlusion away from the edge, even when dynamic
+          // shadows are off. This follows the footprint winding on slopes.
+          const dir = (sign * (shop ? 1.43 : 0.96)) / p.distanceTo(u);
+          const dx = (p.y - u.y) * dir,
+            dz = (u.x - p.x) * dir;
+          ambientShade.add(
+            [
+              [p.x, 0.061, p.y],
+              [u.x, 0.061, u.y],
+              [u.x + dx, 0.061, u.y + dz],
+              [p.x + dx, 0.061, p.y + dz],
+            ],
+            "#ffffff",
+            [0, 0, 1, 0, 1, 1, 0, 1],
+          );
+        }
         if (full && court) {
           const width = p.distanceTo(u);
           if (!width) continue;
@@ -1116,7 +1191,11 @@ function tile(
               band(0, len, y, y + 0.06, 0.19, 0.14, "#d7c6b2");
             }
           }
-          if (!home && (style + i) % 4 < 3) {
+          if (
+            !home &&
+            (style + i) % 4 < 3 &&
+            !(customFront && customFront[0] === i && customFront[1] >= 4)
+          ) {
             const color = ["#9d4338", "#386559", "#39546a"][(u0 + i) % 3];
             band(0.23, len - 0.23, 2.97, 2.5, 0, 0.87, color);
             band(0.23, len - 0.23, 2.5, 2.32, 0.87, 0.87, color);
@@ -1147,6 +1226,35 @@ function tile(
         );
       }
     }
+  // Plant only along the real field perimeter. Exclude tile boundaries
+  // introduced by clipping so trees never run across the parade ground.
+  for (const ring of commons[k] ?? []) {
+    const rng = random(ii * 4181 + jj + 923);
+    for (let i = 0; i < ring.length; i += 2) {
+      const a = ring[i] / 2,
+        b = ring[i + 1] / 2;
+      const dx = ring[(i + 2) % ring.length] / 2 - a,
+        dz = ring[(i + 3) % ring.length] / 2 - b;
+      const len = Math.hypot(dx, dz);
+      if ((!dx && !(a % 240)) || (!dz && !(b % 240))) continue;
+      for (let t = 3.7; t < len - 2; t += 6 + rng() * 4) {
+        for (const off of [2.8, -2.8]) {
+          const x = a + (dx * t + dz * off) / len,
+            z = b + (dz * t - dx * off) / len;
+          if (
+            !contains(ring, x * 2, z * 2) ||
+            avoidTree(x, z) ||
+            blocks.some(
+              (h) => x > h.x - 2 && x < h.X + 2 && z > h.z - 2 && z < h.Z + 2,
+            )
+          )
+            continue;
+          canopy(props, x, z, rng);
+          break;
+        }
+      }
+    }
+  }
   // Sparse cells still need a landscape. Keep growth away from seams, travel
   // starts and the edges of river corridors, including in unbundled cells.
   if (
@@ -1216,6 +1324,9 @@ function tile(
   reflection.build(mesh, pond);
   publicFront.build(mesh, campusWall, true);
   patterned.build(mesh, walls, true);
+  aprons.build(mesh, setts);
+  ambientShade.build(mesh, footShade);
+  ironwork.build(mesh, hatch);
   brickLane.build(mesh, pavers);
   dirt.build(mesh, gravel);
   concrete.build(mesh, pavement);
@@ -1225,6 +1336,13 @@ function tile(
   lawns.build(mesh, grass);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
+  if (full)
+    mesh.userData.utilitySpans = network.build(props, streetDetails, (x, z) =>
+      blocks.some(
+        (b) =>
+          x >= b.x && x <= b.X && z >= b.z && z <= b.Z && contains(b.a, x, z),
+      ),
+    );
   if (streetDetails) westStreet(streetDetails, props, mesh, blocks);
   if (props.children.length) mesh.add(bake(props));
   if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
@@ -1345,7 +1463,14 @@ export function environment(scene: T.Scene) {
     near: 1,
     far: 205,
   });
-  sun.shadow.normalBias = 0.041;
+  sun.shadow.radius = 2.2;
+  // Lock the shadow camera to whole texels in light space. Translating
+  // along the sun direction leaves the projected footprint unchanged.
+  const rightAxis = new V(),
+    upAxis = new V();
+  const texel =
+    (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  sun.shadow.normalBias = 0.031;
   sun.shadow.bias = -0.00021;
   const ambient = new T.HemisphereLight("#ebefff", "#ddc1b2", 1.31);
   const headlight = new T.SpotLight(0xffe4b3, 0, 37, 0.5, 0.74, 1.55);
@@ -1469,6 +1594,8 @@ export function environment(scene: T.Scene) {
       active = mode;
       const t = periods[mode];
       sunDir.value.fromArray(t.dir);
+      rightAxis.crossVectors(sun.up, sunDir.value).normalize();
+      upAxis.crossVectors(sunDir.value, rightAxis).normalize();
       dusk.value = +(mode === 2);
       warmth.value = mode === 1 ? 0.1 : 1;
       sun.intensity = t.power;
@@ -1535,6 +1662,13 @@ export function environment(scene: T.Scene) {
     }
     sun.target.position.copy(p);
     sun.target.position.y = elevation(p.x, p.z);
+    for (const axis of [rightAxis, upAxis]) {
+      const d = sun.target.position.dot(axis);
+      sun.target.position.addScaledVector(
+        axis,
+        Math.round(d / texel) * texel - d,
+      );
+    }
     sun.position.copy(sunDir.value).add(sun.target.position);
     sites(p);
     shrine.visible = shrine.position.distanceTo(p) < 395;

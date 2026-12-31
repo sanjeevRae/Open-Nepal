@@ -72,12 +72,44 @@ def measure(stream):
     edge = abs(np.diff(ground, axis=1))
     bounded = mask[:, 1:] & mask[:, :-1]
     relief = np.mean(edge[bounded] > 9) if bounded.sum() > 60 else 0.08
+    # Additional samples from the two near sidewalls. Use coherent colour
+    # fields only, rejecting sky, vegetation, lettering and deep shadow.
+    street = sides(0.275, 0.545, 0.036, 0.239)
+    spread = np.ptp(street, axis=2)
+    light = street.mean(axis=2)
+    calm = np.abs(np.diff(light, axis=1, prepend=light[:, :1])) < 8
+    pigment = street[
+        (spread > 19)
+        & (spread < 100)
+        & (light > 62)
+        & (light < 206)
+        & calm
+        & (street[:, :, 2] < street[:, :, 0] + 18)
+        & (street[:, :, 1] < street[:, :, 0] + 7)
+    ]
+    if len(pigment) < 26:
+        pigment = walls
+    hue = np.median(pigment / pigment.max(axis=1, keepdims=True), axis=0)
+    accent = "#%02x%02x%02x" % tuple(np.rint((0.08 + 0.92 * hue) * 218).astype(int))
+    # Look for repeated short seams in the roadway, away from the rider.
+    # Use horizontal and vertical contrast so road paint alone scores low.
+    grey = lower.mean(axis=2)
+    cross = abs(np.diff(grey, axis=0))
+    rows = mask[1:] & mask[:-1]
+    cross_relief = np.mean(cross[rows] > 8) if rows.sum() > 60 else 0
+    joints = int(np.clip(np.sqrt(cross_relief * relief) * 310, 0, 100))
+    # Green coverage on the walls drives hanging planters and balcony vines.
+    r, g, b = street.transpose(2, 0, 1)
+    garden = int(np.clip(np.mean((g > r + 5) & (g > b + 13) & (g > 43)) * 780, 0, 100))
     return [
         paint(0.09),
         paint(0.64),
         int(np.clip(density * 540, 0, 100)),
         int(np.clip(warm * 3, 0, 100)),
         int(np.clip(relief * 240, 0, 100)),
+        accent,
+        joints,
+        garden,
     ]
 
 
@@ -121,7 +153,9 @@ profiles_by_id = profiles(sys.argv[1:])
 for k in ["K11", "K12", "B25", "P15", "P23", "N15", "P24", "Q12", "Q14", "P27"]:
     print(k, profiles_by_id[(ord(k[0]) - 65) * 32 + int(k[1:]) - 1])
 print(
-    np.percentile([v[2:] for v in profiles_by_id.values()], [10, 50, 90], axis=0),
+    np.percentile(
+        [v[2:5] + v[6:] for v in profiles_by_id.values()], [10, 50, 90], axis=0
+    ),
     flush=True,
 )
 detail = read("detail")[0]

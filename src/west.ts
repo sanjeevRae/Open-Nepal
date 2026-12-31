@@ -55,7 +55,14 @@ const ink = "#29292b",
   steel = "#526062";
 let boards: T.MeshLambertMaterial;
 const panels: T.PlaneGeometry[] = [];
-function sign(g: G, i: number, w: number, h: number, y: number, z: number) {
+export function sign(
+  g: G,
+  i: number,
+  w: number,
+  h: number,
+  y: number,
+  z: number,
+) {
   boards ??= new T.MeshLambertMaterial({
     map: painted(1024, 2048, (c) => {
       const r = random(12);

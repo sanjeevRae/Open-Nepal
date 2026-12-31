@@ -1,12 +1,22 @@
-import { G, group, ball, rod, cyl, box, pi } from "./art";
-import { stone } from "./material";
-const rock = "#5b5249",
-  edge = "#807564",
+import * as T from "three";
+import { G, group, ball, rod, cyl, box, pi, put } from "./art";
+import { faceShape } from "./figure";
+import { stone, texture } from "./material";
+const grain = texture("wear", 1.6);
+const rock = new T.MeshPhongMaterial({
+    map: grain,
+    color: 0xb4a28c,
+    bumpMap: grain,
+    bumpScale: 0.006,
+    specular: 0x151210,
+    shininess: 9,
+  }),
+  edge = new T.MeshLambertMaterial({ map: grain, color: 0xe0caa9 }),
   bronze = "#927044";
 // Local +Z is the direction the guardian faces.
 function figure(
   g: G,
-  c: string,
+  c: string | T.Material,
   seated = false,
   crown = false,
   prayer = false,
@@ -16,9 +26,55 @@ function figure(
   ball(body, c, 0, 0.55, 0, 0.73, 0.36, 0.425);
   ball(body, c, 0, 0.03, 0, 0.53, 0.29, 0.42);
   cyl(body, c, 0, 0.78, 0, 0.108, 0.35);
-  ball(body, c, 0, 0.94, 0, 0.38, 0.48, 0.39);
-  ball(body, c, 0, 1.08, 0, 0.41, 0.285, 0.426);
-  rod(body, c, [0, 1, 0.18], [0, 0.915, 0.235], 0.034);
+  if (c === rock) {
+    const head = group(body, 0, 0.734, 0.034, pi);
+    head.scale.setScalar(1.49);
+    put(head, faceShape(crown ? 3 : 5), rock, 0, -0.757, 0);
+    // Carved headband, crest, belt and garment folds on the guardians.
+    cyl(body, edge, 0, 1.104, 0, 0.184, 0.056, 1, 16);
+    cyl(body, rock, 0, 1.171, 0, 0.185, 0.097, 0.67, 16);
+    if (!crown) ball(body, rock, 0, 1.246, -0.025, 0.191, 0.135, 0.164);
+    cyl(body, edge, 0, 0.041, 0, 0.275, 0.097, 0.96, 16);
+    for (const side of [-1, 1]) {
+      rod(
+        body,
+        edge,
+        [0, 0.03, 0.243],
+        [0.18 * side, -0.25, 0.239],
+        0.052,
+        0.82,
+        8,
+      );
+      rod(
+        body,
+        rock,
+        [0.137 * side, -0.095, 0.159],
+        [0.245 * side, -0.282, 0.151],
+        0.176,
+        0.81,
+        10,
+      );
+      ball(body, edge, side * 0.143, 0.847, 0.014, 0.065, 0.114, 0.069);
+      cyl(body, edge, 0.282 * side, -0.712, 0.024, 0.109, 0.057, 1, 9);
+    }
+    for (let j = -5; j <= 5; j++) {
+      const a = j * 0.275;
+      ball(
+        body,
+        edge,
+        0.249 * Math.sin(a),
+        0.56 - 0.134 * Math.cos(a),
+        0.215 * Math.cos(a),
+        0.055,
+        0.068,
+        0.055,
+      );
+    }
+  } else {
+    ball(body, c, 0, 0.94, 0, 0.38, 0.48, 0.39);
+    ball(body, c, 0, 1.08, 0, 0.41, 0.285, 0.426);
+    rod(body, c, [0, 1, 0.18], [0, 0.915, 0.235], 0.034);
+  }
   if (crown) {
     cyl(body, bronze, 0, 1.27, 0, 0.24, 0.34, 0.17, 9);
     ball(body, bronze, 0, 1.49, 0, 0.105, 0.134, 0.105);

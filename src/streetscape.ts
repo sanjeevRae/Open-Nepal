@@ -13,6 +13,9 @@ import {
 } from "./art";
 import { districtAt } from "./grid";
 import { stone } from "./material";
+import type { Distribution } from "./distribution";
+import { frontage } from "./street";
+import { sign } from "./west";
 
 // The image study only influences appearance. Positions come from the
 // surveyed way or building edge, in the same cell as its existing mesh.
@@ -22,6 +25,9 @@ type Study = [
   detail: number,
   warmth: number,
   texture: number,
+  pigment: string,
+  paving: number,
+  planting: number,
 ];
 type Patch = [Record<number, [edge: number, clearanceDM: number]>, number[]];
 let studies: Record<number, Study> = {},
@@ -93,6 +99,7 @@ export function streetHouse(
   home: boolean,
   flat: boolean,
   hasShop: boolean,
+  distribution: Distribution,
 ) {
   const w = left.distanceTo(right),
     x = (left.x + right.x) / 2,
@@ -113,11 +120,125 @@ export function streetHouse(
     depth = Math.min(0.77, clear * 0.88);
   const cream = profile?.[seed % 2 === 0 ? 0 : 1] ?? "#dfd2b8";
   const trim = ["#8e7865", "#785043", "#556970", "#526763"][seed % 4];
+  // Wall brackets are above vehicle clearance and within the setback.
+  if (h > 5.94 && clear > 0.48) {
+    const Y = Math.min(6.15, h - 0.36),
+      X = (seed % 2 ? 1 : -1) * (L - 0.18);
+    const yaw = f.rotation.y;
+    distribution.mount(
+      x + Math.cos(yaw) * X + 0.38 * Math.sin(yaw),
+      z - Math.sin(yaw) * X + 0.38 * Math.cos(yaw),
+      Y,
+      yaw,
+    );
+  }
+  const paint = profile?.[5] ?? cream;
   if (!hasShop) {
     box(f, "#64544a", 0, 0.13, 0.033, w, 0.26, 0.085);
     const n = Math.max(1, Math.round(w / 3.7)),
       bay = w / n;
-    if (!home && rand() < 0.54 && step > 2.6 && bay < 5) {
+    if (step > 2.6 && clear >= 0.35 && bay < 5) {
+      const base = Math.min(step, 3.24);
+      if (home) {
+        // A coloured recessed steel gate framed by rendered piers and a
+        // projecting rain brow. Keep the entrance on its own building lot.
+        const X = (seed % 2 ? 1 : -1) * (w - bay) * 0.5;
+        const span = Math.min(bay - 0.18, 2.98),
+          high = base - 0.43;
+        const gate = group(f, X, 0.1, 0.05);
+        box(gate, wire, 0, high * 0.5, 0, span, high, 0.115);
+        const leaf = ["#42605c", "#544043", "#53636d", "#67433a"][seed % 4];
+        for (const side of [-1, 1]) {
+          const a = side * span * 0.246;
+          box(
+            gate,
+            leaf,
+            a,
+            high * 0.397,
+            0.083,
+            span * 0.475,
+            high * 0.76,
+            0.047,
+          );
+          box(
+            gate,
+            paint,
+            side * (span * 0.5 + 0.03),
+            high * 0.5,
+            0.06,
+            0.18,
+            high + 0.13,
+            0.21,
+          );
+          for (const v of [0.12, 0.73])
+            box(gate, steel, a, high * v, 0.135, span * 0.46, 0.073, 0.064);
+          box(
+            gate,
+            "#b4a581",
+            side * 0.084,
+            high * 0.44,
+            0.14,
+            0.033,
+            0.24,
+            0.056,
+          );
+        }
+        for (let k = -5; k <= 5; k++)
+          box(
+            gate,
+            steel,
+            (k * span) / 11,
+            high * 0.883,
+            0.071,
+            0.038,
+            0.23 * high,
+            0.051,
+          );
+        box(gate, cream, 0, high + 0.075, 0.12, span + 0.37, 0.18, 0.35);
+        box(gate, stone, 0, 0.009, 0.131, span, 0.13, 0.29);
+      } else {
+        const shop = (seed >>> 9) % 12;
+        const H = base - 0.72;
+        const span = w - 0.28;
+        box(f, wire, 0, H * 0.5 + 0.14, 0.043, span, H, 0.079);
+        for (let k = 0; k < n; k++) {
+          const X = (k - (n - 1) / 2) * bay;
+          if ((k + seed) % 3 === 0)
+            panel(f, shutter, X, 0.14 + H / 2, 0.099, bay - 0.21, H);
+          else
+            frontage(
+              f,
+              (shop + 2 * k) % 8,
+              X,
+              0.14 + H / 2,
+              0.099,
+              bay - 0.21,
+              H,
+            );
+          box(
+            f,
+            paint,
+            X - bay * 0.5 + 0.067,
+            0.12 + H / 2,
+            0.12,
+            0.17,
+            H + 0.08,
+            0.24,
+          );
+          box(f, stone, X, 0.092, depth * 0.4, bay - 0.058, 0.16, depth * 0.8);
+        }
+        const signs = Math.ceil(w / 8);
+        for (let k = 0; k < signs; k++)
+          sign(
+            group(f, ((k + 0.5 - signs / 2) * span) / signs, 0, 0),
+            (shop + k) % 12,
+            span / signs - 0.04,
+            0.54,
+            base - 0.27,
+            0.222,
+          );
+      }
+    } else if (!home && rand() < 0.54 && step > 2.6 && bay < 5) {
       const X = ((seed % 2 ? 1 : -1) * (w - bay)) / 2;
       const H = Math.min(2.34, step - 0.52);
       box(f, wire, X, H / 2 + 0.14, 0.036, bay - 0.05, H + 0.19, 0.096);
@@ -157,7 +278,7 @@ export function streetHouse(
             0.9,
             0.038,
           );
-        if (seed % 3 !== 0)
+        if ((seed >>> 8) % 100 < 38 + (profile?.[7] ?? 12) * 0.62)
           for (let j = 0; j < 3; j++) {
             const X = -len * 0.41 + j * 0.334;
             cyl(f, flowerPot, X, y + 0.387, depth * 0.48, 0.102, 0.26, 1.36, 7);
@@ -175,6 +296,44 @@ export function streetHouse(
               ).rotation.z = -0.42 * s;
           }
       }
+    }
+  }
+  if (h > 5.65 && clear > 0.36 && !hasShop && w < 18) {
+    const count = Math.max(1, Math.round(w / 3.7)),
+      bay = w / count;
+    const bronze = seed % 2 ? "#372d26" : "#413e38";
+    const glass = ["#53595a", "#393b39", "#50433d", "#444e51"][seed % 4];
+    for (let floor = 1; floor < Math.min(4, floors); floor++) {
+      const y = step * (floor + 0.5);
+      const X = (((seed + floor) % count) + 0.5 - count / 2) * bay;
+      const width = Math.min(bay * 0.73, 2.68),
+        H = Math.min(1.69, step * 0.55);
+      box(f, bronze, X, y, 0.038, width, H, 0.125);
+      for (const s of [-1, 1]) {
+        box(
+          f,
+          glass,
+          X + s * width * 0.234,
+          y,
+          0.104,
+          width * 0.423,
+          H * 0.86,
+          0.037,
+        );
+        box(f, bronze, X + s * width * 0.235, y, 0.14, 0.046, H * 0.88, 0.053);
+      }
+      box(f, bronze, X, y + 0.29 * H, 0.141, width, 0.056, 0.055);
+      box(f, cream, X, y - 0.53 * H, 0.118, width + 0.23, 0.117, 0.28);
+      box(
+        f,
+        paint,
+        X,
+        y + 0.56 * H,
+        0.15,
+        width + 0.37,
+        0.13,
+        0.37,
+      ).rotation.x = 0.08;
     }
   }
   if (flat) {

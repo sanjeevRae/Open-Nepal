@@ -52,6 +52,7 @@ try {
     const [keys] = await data("index");
     const w = new World(new G(), new Set(keys));
     const results = [];
+    const spans = new Map();
     const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
     // Build a separate real neighbourhood without submitting it to WebGL. Visit
     // successive columns in alternating directions for local cache reuse.
@@ -68,6 +69,8 @@ try {
           for (let i = 0; i < 9 && w.pending.size; i++) w.tick();
           if (++tries > 500) throw new Error("streaming timed out in " + id);
         }
+        for (const [key, cell] of w.loaded)
+          if (cell.full) spans.set(key, cell.mesh.userData.utilitySpans ?? 0);
         const ok =
           [...w.want.keys()].every((k) => w.loaded.get(k)?.full) &&
           w.loaded.has(Math.floor(x / 240) + "_" + Math.floor(z / 240));
@@ -121,6 +124,18 @@ try {
           " exceptions",
       );
     }
+    const active = [...spans.values()].filter((n) => n > 0);
+    if (!active.length || active.some((n) => !Number.isInteger(n) || n > 14))
+      throw new Error("Invalid overhead connections");
+    console.log(
+      "Sweep utility spans " +
+        active.reduce((a, b) => a + b, 0) +
+        " in " +
+        active.length +
+        " of " +
+        spans.size +
+        " streamed cells",
+    );
     for (const k of [...w.loaded.keys()]) w.remove(k);
     if (w.blocks.size) throw Error("Stale colliders");
     return results;

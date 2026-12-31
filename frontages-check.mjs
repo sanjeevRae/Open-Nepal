@@ -25,10 +25,15 @@ function sourceCell(id) {
 const [profiles, lots] = map("streetscape");
 assert.equal(Object.keys(profiles).length, 305);
 for (const [index, sample] of Object.entries(profiles)) {
-  assert(grid.tiles[index] && sample.length === 5);
-  assert(sample.slice(0, 2).every((c) => /^#[0-9a-f]{6}$/.test(c)));
+  assert(grid.tiles[index] && sample.length === 8);
   assert(
-    sample.slice(2).every((i) => Number.isInteger(i) && i >= 0 && i <= 100),
+    [sample[0], sample[1], sample[5]].every((c) => /^#[0-9a-f]{6}$/.test(c)),
+  );
+  assert(
+    sample
+      .slice(2, 5)
+      .concat(sample.slice(6))
+      .every((i) => Number.isInteger(i) && i >= 0 && i <= 100),
   );
 }
 let fronts = 0,

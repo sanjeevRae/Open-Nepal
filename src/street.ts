@@ -62,11 +62,11 @@ const foliage = new T.MeshLambertMaterial({
   alphaTest: 0.48,
   map: painted(512, 512, (c) => {
     let rnd = random(114);
-    for (let k = 0; k < 155; k++) {
+    for (let k = 0; k < 132; k++) {
       let theta = rnd() * pi * 2,
         r =
           Math.sqrt(rnd()) *
-          (198 + 17 * Math.sin(theta * 6) + 16 * Math.sin(theta * 9)),
+          (184 + 32 * Math.sin(theta * 5) + 24 * Math.sin(theta * 9)),
         x = 256 + Math.sin(theta) * r,
         y = 256 + Math.cos(theta) * r;
       let shade = 0.64 + ((512 - y) / 512) * 0.44 + rnd() * 0.32;
@@ -109,15 +109,50 @@ export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
   t.scale.setScalar(0.65 + r() * 0.51);
   cyl(t, "#594233", 0, 2.41, 0, 0.207, 4.87, 0.62, 7);
   for (let i = 0; i < 8; i++) {
-    let a = i * 2.4,
-      h = 4.25 + r() * 2.98,
-      d = (7.9 - h) * 0.78,
+    let a = i * 2.4 + x * 0.93 + z * 0.67,
+      h = 4.3 + r() * 3.62,
+      d = (8.6 - h) * (0.52 + 0.17 * Math.cos(x + a)),
       X = Math.sin(a) * d,
       Z = Math.cos(a) * d;
     rod(t, "#47372a", [0, 2.2 + r(), 0], [X, h, Z], 0.097, 0.23, 5);
-    let w = r() * 1.6 + 3;
+    let w = r() * 1.6 + 2.74;
+    // Secondary forks use the parent's bearing and keep the placement
+    // random stream untouched for neighbouring trees and street furniture.
+    if (i % 2 === 0) {
+      const X2 = X * 0.76 + 1.01 * Math.cos(a),
+        Z2 = Z * 0.76 - 1.01 * Math.sin(a);
+      rod(
+        t,
+        "#584332",
+        [X * 0.53, 2.53 + (h - 2.53) * 0.53, Z * 0.53],
+        [X2, h - 0.26, Z2],
+        0.064,
+        0.26,
+        4,
+      );
+      const tip = panel(
+        t,
+        foliage,
+        X2,
+        h - 0.23,
+        Z2,
+        w * 0.67,
+        w * 0.58,
+        a + 0.4,
+      );
+      tip.rotation.x = 0.34;
+    }
     for (let j = 0; j < 2; j++) {
-      let crown = panel(t, foliage, X, h, Z, w, w * 0.84, a + (pi * j) / 2);
+      let crown = panel(
+        t,
+        foliage,
+        X,
+        h,
+        Z,
+        w,
+        w * (0.82 + 0.16 * Math.sin(a)),
+        a + (pi * j) / 2,
+      );
       crown.rotation.x = r() * 0.67 - 0.3;
     }
   }

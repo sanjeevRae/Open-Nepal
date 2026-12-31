@@ -1,9 +1,10 @@
-import { frieze, archedDoor, offering } from "./ornament";
+import { frieze, archedDoor, offering, jaali, valance } from "./ornament";
 // Original structures. Dimensions are in metres, the local entrance faces +Z.
 import * as T from "three";
 import { box, cyl, rod, ball, group, G, pi, put } from "./art";
-import { stone, lime, goldLeaf, scanned } from "./material";
+import { stone, lime, goldLeaf, scanned, texture } from "./material";
 import { tile, masonry } from "./nepali";
+import { faceShape, scalp } from "./figure";
 import { guardian } from "./sculpture";
 
 const wood = "#38211a",
@@ -47,6 +48,37 @@ function eaves(g: G, base: number, r: number, neck: number, rise: number) {
   for (let side = 0; side < 4; side++) {
     const face = group(g, 0, base, 0, (side * pi) / 2);
     put(face, sheet, clay, 0, 0, 0);
+    // Follow the swept eave at each rafter and add aged copper drip edges.
+    const rafters = Math.max(8, Math.round((2 * r) / 0.39));
+    for (let j = 0; j < rafters; j++) {
+      const u = ((j + 0.5) / rafters) * 2 - 1;
+      const [x, y, z] = pt(u, 0);
+      const q = pt(u, 0.28);
+      rod(
+        face,
+        trim,
+        [x, y - 0.087, z + 0.04],
+        [q[0], q[1] - 0.07, q[2]],
+        0.046,
+        1,
+        5,
+      );
+      cyl(
+        face,
+        copper,
+        x,
+        y - 0.087,
+        z + 0.062,
+        0.049,
+        0.051,
+        0.95,
+        7,
+      ).rotation.x = pi / 2;
+    }
+    if (r > 2.5) {
+      frieze(face, -0.185, r + 0.038, 1.56 * r, 0.184);
+      valance(face, -0.25, r + 0.027, 1.53 * r, 0.228);
+    }
     for (let i = -5; i < 5; i++) {
       const a = pt(i / 5, 0),
         b = pt((i + 1) / 5, 0);
@@ -112,22 +144,48 @@ function gallery(
       box(f, wood, x, h / 2, r, 0.21, h, 0.21);
       box(f, trim, x, h - 0.41, r, 0.51, 0.29, 0.4);
       box(f, trim, x, 0.24, r, 0.3, 0.46, 0.3);
-      if (!open)
-        for (let j = 1; j <= 5; j++)
-          box(
+      const span = (2 * r) / bays;
+      for (const [y, a] of [
+        [0.48, 0.293],
+        [h - 0.62, 0.318],
+        [h - 0.52, 0.412],
+      ])
+        box(f, wood, x, y, r, a, 0.092, a);
+      if (!open) {
+        put(
+          f,
+          screen,
+          jaali,
+          x + span / 2,
+          h / 2,
+          r - 0.032,
+          span - 0.21,
+          h - 0.69,
+        );
+        for (const j of [1, 2])
+          box(f, trim, x + (span * j) / 3, h / 2, r, 0.056, h - 0.61, 0.086);
+        box(f, trim, x + span / 2, h * 0.373, r, span - 0.18, 0.096, 0.09);
+      } else {
+        for (const sign of [-1, 1])
+          rod(
             f,
             trim,
-            x + (j * r) / (bays * 3),
-            h / 2,
-            r - 0.04,
-            0.04,
-            h - 0.5,
-            0.051,
+            [x, h - 0.75, r],
+            [x + sign * span * 0.32, h - 0.27, r],
+            0.085,
+            0.67,
+            6,
           );
+      }
     }
     for (const dh of [0.09, 0.36, h - 0.23, h - 0.05])
       box(f, dh === 0.36 ? trim : wood, 0, dh, r, r * 2 + 0.36, 0.15, 0.31);
     if (open) {
+      const entrance = group(f);
+      entrance.scale.setScalar(h / 4);
+      archedDoor(entrance, core / entrance.scale.x + 0.152);
+      for (const s of [-1, 1])
+        offering(f, s * (core - 0.51), 0.04, core + 0.536, 0.59);
       box(f, dark, 0, h * 0.43, core, 0.91, h * 0.86, 0.09);
       for (let i = -2; i <= 2; i++)
         box(f, trim, i * 0.16, h * 0.4, core + 0.06, 0.05, h * 0.78, 0.1);
@@ -151,6 +209,43 @@ function finial(g: G, y: number, h: number) {
     );
   cyl(f, goldLeaf, 0, 1.56, 0, 0.17, 0.88, 0.035, 16);
 }
+// Eight stones across and sixteen courses down in stone.webp. Map the
+// visible riser to one course even when the solid block extends to grade.
+const stairStone = new T.MeshStandardMaterial({
+  map: stone.map,
+  bumpMap: stone.map,
+  bumpScale: 0.018,
+  roughness: 0.83,
+  color: 0xead8bf,
+});
+function stair(
+  g: G,
+  top: number,
+  z: number,
+  w: number,
+  d: number,
+  rise: number,
+  row: number,
+  solid = false,
+) {
+  const h = solid ? top : rise + 0.01;
+  const slab = new T.BoxGeometry(w, h, d);
+  const { position, normal, uv } = slab.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      Z = position.getZ(i) + z;
+    const horizontal = Math.abs(normal.getY(i)) > 0.5;
+    const u = Math.abs(normal.getX(i)) > 0.5 ? Z : x;
+    const v = horizontal
+      ? Z / 6.4
+      : (row + 0.02 + 0.96 * (1 + (y - h * 0.5) / rise)) / 16;
+    uv.setXY(i, (u / 6.4 + (row % 2) / 16) / 5, v / 5);
+  }
+  put(g, slab, stairStone, 0, top - h * 0.5, z);
+  // The overhanging nose casts a small shadow on the course beneath.
+  box(g, edging, 0, top - 0.038, z, w + 0.042, 0.041, d + 0.042);
+}
 export function nyatapola(g: G) {
   for (let j = 0; j < 5; j++) {
     const y = j * 2,
@@ -169,7 +264,10 @@ export function nyatapola(g: G) {
       );
     for (const sign of [-1, 1]) {
       const pedestal = group(g, sign * 3.54, y + 2, r - 0.64);
-      box(pedestal, stone, 0, 0.28, 0, 1.6, 0.56, 1.64);
+      box(pedestal, cutStone, 0, 0.28, 0, 1.6, 0.56, 1.64);
+      box(pedestal, edging, 0, 0.094, 0, 1.75, 0.176, 1.79);
+      box(pedestal, ashlar, 0, 0.499, 0, 1.73, 0.122, 1.76);
+      frieze(pedestal, 0.317, 0.826, 1.48, 0.214, true);
       guardian(pedestal, j);
     }
   }
@@ -177,7 +275,7 @@ export function nyatapola(g: G) {
   for (let j = 0; j < 50; j++) {
     const z = 17.43 - j * 0.255,
       y = (j + 1) * 0.2;
-    box(g, stone, 0, y / 2, z, 5, y, 0.267);
+    stair(g, y, z, 5, 0.267, 0.2, j, true);
     for (const s of [-1, 1])
       box(g, ashlar, s * 2.59, y / 2 + 0.17, z, 0.32, y + 0.33, 0.27);
   }
@@ -199,7 +297,7 @@ export function nyatapola(g: G) {
 }
 export function kasthamandap(g: G) {
   for (let j = 0; j < 3; j++)
-    box(g, stone, 0, 0.15 + 0.3 * j, 0, 21.6 - j, 0.32, 21.6 - j);
+    stair(g, 0.31 + 0.3 * j, 0, 21.6 - j, 21.6 - j, 0.3, j);
   for (let i = 0; i < 3; i++) {
     const y = [0.9, 7.6, 12.05][i],
       h = [4.25, 2.94, 2.6][i],
@@ -223,22 +321,162 @@ export function kasthamandap(g: G) {
   finial(g, 16.85, 1.37);
 }
 
-// The Patan shrine has twenty smaller pinnacles around the central shikhara.
+// Scalloped spandrels cut out of a continuous lintel, seen against the
+// recessed inner sanctum. Cache the three bay widths for the Patan tiers.
+const screen = new T.PlaneGeometry();
+const arches = new Map<number, T.BufferGeometry>();
+function arcade(g: G, x: number, z: number, width: number) {
+  let b = arches.get(width);
+  if (!b) {
+    const s = new T.Shape();
+    const r = width * 0.5;
+    s.moveTo(-r, 0.76);
+    s.lineTo(-r, 0);
+    for (let i = 0; i < 7; i++) {
+      const at = (j: number) =>
+        new T.Vector2(
+          -r * Math.cos((j * pi) / 7),
+          0.571 * Math.sin((j * pi) / 7),
+        );
+      const a = at(i),
+        q = at(i + 1);
+      s.quadraticCurveTo((a.x + q.x) * 0.56, (a.y + q.y) / 2 + 0.116, q.x, q.y);
+    }
+    s.lineTo(r, 0.76);
+    s.closePath();
+    b = new T.ExtrudeGeometry(s, {
+      depth: 0.32,
+      bevelThickness: 0.021,
+      bevelSize: 0.014,
+      bevelSegments: 1,
+      curveSegments: 4,
+    });
+    arches.set(width, b);
+  }
+  put(g, b, cutStone, x, 2.394, z - 0.166);
+  for (const side of [-1, 1]) {
+    const X = x + side * width * 0.35;
+    const rosette = group(g, X, 2.924, z + 0.181);
+    cyl(rosette, edging, 0, 0, 0, 0.095, 0.042, 1, 9).rotation.x = pi / 2;
+    cyl(rosette, cutStone, 0, 0, 0.024, 0.061, 0.041, 0.72, 9).rotation.x =
+      pi / 2;
+  }
+}
+const cutStone = new T.MeshPhongMaterial({
+  map: stone.map,
+  color: 0xf3e4ce,
+  bumpMap: lime.map,
+  bumpScale: 0.014,
+  specular: 0x14110c,
+  shininess: 7,
+});
+const edging = new T.MeshLambertMaterial({ map: stone.map, color: 0x927960 });
+const crownMetal = new T.MeshStandardMaterial({
+  map: goldLeaf.map,
+  color: 0xffcc76,
+  roughness: 0.45,
+  metalness: 0.34,
+});
+
+// A fluted stone shikhara with a curving profile and stepped courses.
+// Interleaved relief bands leave highlights on alternating vertical ribs.
 function pinnacle(g: G, x: number, y: number, z: number, r: number, h: number) {
   const f = group(g, x, y, z);
-  for (let i = 0; i < 9; i++) {
-    const radius = r * (1 - 0.64 * (i / 9) ** 2),
-      level = (i * h) / 11;
-    cyl(f, ashlar, 0, level + h / 22, 0, radius, h / 10.7, 0.93, 12);
-    cyl(f, "#624e3f", 0, level, 0, radius * 1.04, h / 68, 1, 12);
+  const central = r > 2;
+  const rings = central ? 16 : 8,
+    ribs = central ? 16 : 8;
+  const profile = (t: number) => r * (1 - 0.73 * t ** 1.72);
+  const pos: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  const segments = ribs * 4;
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings;
+    for (let k = 0; k <= segments; k++) {
+      const theta = (2 * pi * k) / segments;
+      const radius = profile(t) * [1, 0.94, 0.91, 0.94][k % 4];
+      const i = pos.length / 3;
+      pos.push(
+        radius * Math.sin(theta),
+        t * h * 0.802,
+        radius * Math.cos(theta),
+      );
+      uv.push((k / segments) * 1.35, t * 1.4);
+      if (j && k)
+        indices.push(
+          i - segments - 2,
+          i - segments - 1,
+          i,
+          i - segments - 2,
+          i,
+          i - 1,
+        );
+    }
+    if (j > 0 && j < rings) {
+      const course = j % 4 === 0;
+      cyl(
+        f,
+        course ? cutStone : ashlar,
+        0,
+        h * 0.802 * t,
+        0,
+        profile(t) * (course ? 1.04 : 1.002),
+        h * (course ? 0.013 : 0.006),
+        0.98,
+        ribs * 2,
+      );
+    }
   }
-  cyl(f, ashlar, 0, h * 0.84, 0, 0.57 * r, h * 0.08, 0.83, 16);
-  ball(f, goldLeaf, 0, h * 0.91, 0, r * 0.58, h * 0.088, r * 0.58);
-  cyl(f, goldLeaf, 0, h * 0.964, 0, 0.16 * r, h * 0.092, 0.02, 10);
+  const b = new T.BufferGeometry();
+  b.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  b.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  b.setIndex(indices);
+  b.computeVertexNormals();
+  put(f, b, cutStone, 0, 0, 0);
+  if (central) {
+    for (let j = 0; j < 8; j++) {
+      const side = group(f, 0, 0, 0, (j * pi) / 4);
+      for (let i = 0; i < 3; i++) {
+        const t = 0.138 + i * 0.181;
+        const q = group(side, 0, h * 0.802 * t, profile(t) - 0.065);
+        q.rotation.x = -0.14 - i * 0.075;
+        box(q, edging, 0, 0, 0, 0.7, 0.95, 0.135);
+        box(q, ashlar, 0, -0.03, 0.087, 0.56, 0.77, 0.113);
+        frieze(q, 0, 0.155, 0.49, 0.42, true);
+        for (const s of [-1, 1])
+          box(q, cutStone, s * 0.336, 0.459, 0.1, 0.74, 0.1, 0.21).rotation.z =
+            -s * 0.61;
+        box(q, cutStone, 0, -0.51, 0.067, 0.93, 0.127, 0.235);
+      }
+    }
+  }
+  for (const [t, rad, dh, ratio] of [
+    [0.79, 0.33, 0.035, 1.04],
+    [0.812, 0.46, 0.028, 0.94],
+    [0.84, 0.38, 0.042, 0.81],
+    [0.859, 0.4, 0.018, 0.95],
+  ])
+    cyl(f, cutStone, 0, t * h, 0, r * rad, dh * h, ratio, ribs * 2);
+  for (let k = 0; k < ribs; k++) {
+    const a = (k * 2 * pi) / ribs;
+    ball(
+      f,
+      ashlar,
+      0.32 * r * Math.cos(a),
+      0.836 * h,
+      0.32 * r * Math.sin(a),
+      0.164 * r,
+      0.049 * h,
+      0.164 * r,
+    );
+  }
+  cyl(f, crownMetal, 0, h * 0.887, 0, r * 0.226, h * 0.052, 1.34, 16);
+  ball(f, crownMetal, 0, h * 0.92, 0, r * 0.52, h * 0.072, r * 0.52);
+  cyl(f, crownMetal, 0, h * 0.964, 0, r * 0.13, h * 0.102, 0.02, 12);
 }
 export function krishna(g: G) {
   for (let j = 0; j < 6; j++)
-    box(g, stone, 0, 0.19 + j * 0.38, 0, 14 - j * 0.64, 0.39, 14 - j * 0.64);
+    stair(g, 0.385 + j * 0.38, 0, 14 - j * 0.64, 14 - j * 0.64, 0.38, j);
   for (let k = 0; k < 3; k++) {
     const y = 2.28 + k * 3.47,
       r = [5.18, 4.15, 2.82][k],
@@ -261,19 +499,9 @@ export function krishna(g: G) {
         cyl(f, ashlar, x, 1.55, r, 0.172, 3.1, 1, 8);
         for (const dh of [0.27, 2.72])
           box(f, ashlar, x, dh, r, 0.48, 0.57, 0.5);
-        for (const s of [-1, 1]) {
-          const beam = box(
-            f,
-            ashlar,
-            x + half + s * half * 0.5,
-            2.73,
-            r,
-            1.22 * half,
-            0.32,
-            0.45,
-          );
-          beam.rotation.z = -s * 0.49;
-        }
+        for (const y of [0.51, 0.68, 2.45])
+          cyl(f, cutStone, x, y, r, 0.239, 0.105, 1.052, 10);
+        arcade(f, x + half, r, half * 2);
       }
     }
     for (const [dy, extent] of [
@@ -292,11 +520,6 @@ export function krishna(g: G) {
         const s = group(g, 0, y + 3.46, 0, (Math.floor(j / 2) * pi) / 2);
         pinnacle(s, ((j % 2) - 1) * r, 0, r, 0.71, 3.34);
       }
-  }
-  for (let j = 0; j < 16; j++) {
-    const f = group(g, 0, 12.68, 0, (j * pi) / 8);
-    rod(f, ashlar, [0, 0, 2.72], [0, 4.5, 2.47], 0.144, 1, 6);
-    rod(f, ashlar, [0, 4.5, 2.47], [0, 8.38, 1.25], 0.144, 0.76, 6);
   }
   pinnacle(g, 0, 12.68, 0, 2.81, 10.5);
 }
@@ -414,80 +637,242 @@ export function dharahara(g: G) {
     cyl(g, goldLeaf, 0, 66.77 + j * 0.64, 0, 0.33 - j * 0.03, 0.18, 1, 12);
 }
 
-// Shahid Gate. The four portraits sit on the wings below the central niche.
+// The five cast memorials use the game's neutral head meshes as a
+// sculpting base. They are symbolic figures, not identified portraits.
+const patina = new T.MeshPhongMaterial({
+  map: texture("hammered", 0.87),
+  color: 0x66584c,
+  specular: 0x92816a,
+  shininess: 16,
+  side: T.DoubleSide,
+});
+function castPortrait(g: G, x: number, y: number, i: number) {
+  const f = group(g, x, y, 0);
+  box(f, cutStone, 0, 0.105, 0, 1.32, 0.21, 1.18);
+  box(f, ashlar, 0, 0.361, 0, 1.08, 0.36, 1.06);
+  box(f, cutStone, 0, 0.56, 0, 1.25, 0.092, 1.17);
+  for (const side of [-1, 1])
+    box(f, patina, 0, 0.355, side * 0.54, 0.76, 0.224, 0.034);
+  const torso = new T.LatheGeometry(
+    [
+      [0.38, 0.6],
+      [0.39, 0.68],
+      [0.424, 0.81],
+      [0.57, 0.988],
+      [0.55, 1.069],
+      [0.46, 1.137],
+      [0.24, 1.21],
+      [0.162, 1.26],
+      [0.147, 1.427],
+    ].map(([a, b]) => new T.Vector2(a, b)),
+    22,
+  );
+  put(f, torso, patina, 0, 0, 0, 1, 1, 0.647);
+  for (const s of [-1, 1]) {
+    rod(
+      f,
+      patina,
+      [s * 0.22, 1.235, 0.12],
+      [s * 0.079, 0.84, 0.25],
+      0.043,
+      0.62,
+    );
+    rod(
+      f,
+      patina,
+      [s * 0.175, 1.242, 0.157],
+      [s * 0.31, 1.15, 0.198],
+      0.056,
+      0.93,
+    );
+  }
+  const head = group(f, 0, 1.37, 0, pi + (i - 2) * 0.065);
+  head.scale.setScalar(1.92);
+  const face = faceShape([2, 5, 4, 1, 6][i]);
+  put(head, face, patina, 0, -0.757, 0);
+  put(head, scalp(face, i), "#42382f", 0, -0.757, 0);
+  for (const s of [-1, 1]) {
+    ball(head, patina, s * 0.093, 0.145, -0.016, 0.035, 0.064, 0.031);
+    if (i % 2)
+      rod(
+        head,
+        patina,
+        [0, 0.103, -0.13],
+        [s * 0.044, 0.092, -0.112],
+        0.012,
+        0.57,
+        6,
+      );
+  }
+  if (i !== 1) {
+    const cap = cyl(head, patina, 0, 0.278, -0.016, 0.116, 0.102, 0.89, 14);
+    cap.rotation.z = (i - 1) * 0.074;
+    cyl(head, patina, 0, 0.237, -0.016, 0.118, 0.016, 0.98, 14);
+  }
+}
+
+// Sweep bevelled bands from foot to apex as a single piece. Building both
+// sides in local coordinates preserves the winding through the static bake.
+function memorialArch(
+  g: G,
+  x: number,
+  y: number,
+  r: number,
+  h: number,
+  width: number,
+) {
+  const f = group(g, x, y, 0);
+  const section = (offset: number) => {
+    const a: T.Vector2[] = [];
+    for (let step = -24; step <= 24; step++) {
+      const s = step < 0 ? -1 : 1;
+      const t = 1 - Math.abs(step) / 24;
+      a.push(
+        new T.Vector2(
+          s * (r + offset) * (1 - t ** 1.75),
+          (h + offset) * (1 - (1 - t) ** 1.4),
+        ),
+      );
+    }
+    return a;
+  };
+  for (const [lo, hi, depth, mt] of [
+    [-0.5, 0.5, 1.45, cutStone],
+    [-0.49, -0.387, 1.55, ashlar],
+    [0.35, 0.51, 1.56, ashlar],
+    [-0.34, -0.3, 1.512, edging],
+    [0.27, 0.3, 1.512, edging],
+  ] as const) {
+    const s = new T.Shape([
+      ...section(lo * width),
+      ...section(hi * width).reverse(),
+    ]);
+    const geo = new T.ExtrudeGeometry(s, {
+      depth,
+      bevelThickness: 0.013,
+      bevelSize: 0.009,
+      bevelSegments: 1,
+    });
+    put(f, geo, mt, 0, 0, -depth / 2);
+  }
+  for (const s of [-1, 1])
+    for (let i = 1; i < 11; i++) {
+      const t = i / 11;
+      const X = s * r * (1 - t ** 1.75),
+        Y = h * (1 - (1 - t) ** 1.4);
+      const bead = box(f, ashlar, X, Y, 0, width * 0.58, 0.032, 1.472);
+      bead.rotation.z = Math.atan2(
+        s * r * 1.75 * t ** 0.75,
+        h * 1.4 * (1 - t) ** 0.4,
+      );
+    }
+}
+
 export function shahidGate(g: G) {
-  const granite = new T.MeshLambertMaterial({
-    map: stone.map,
-    color: 0xd9c3a1,
-  });
-  // Low perimeter with clear entrances on the north and south sides.
+  // Preserve the open N/S approaches and existing circular fence clearance.
   for (let i = 0; i < 48; i++) {
     const a = (i * pi) / 24;
     if (Math.abs(Math.sin(a)) < 0.31) continue;
     const f = group(g, 0, 0, 0, a);
-    box(f, granite, 0, 0.21, 14.2, 1.89, 0.43, 0.49);
-    box(f, granite, 0, 0.81, 14.2, 0.29, 1.34, 0.31);
-    box(f, "#453e34", 0, 1.22, 14.2, 1.9, 0.064, 0.067);
+    box(f, ashlar, 0, 0.21, 14.2, 1.89, 0.43, 0.49);
+    box(f, cutStone, 0, 0.43, 14.2, 1.91, 0.092, 0.56);
+    box(f, cutStone, 0, 0.81, 14.2, 0.29, 1.34, 0.31);
+    box(f, edging, 0, 1.49, 14.2, 0.38, 0.1, 0.37);
+    for (const y of [0.57, 1.22])
+      box(f, "#453e34", 0, y, 14.2, 1.9, 0.064, 0.067);
     for (let j = -2; j <= 2; j++)
       box(f, "#413f37", j * 0.36, 0.88, 14.2, 0.039, 0.93, 0.039);
-  }
-  const bust = (x: number, y: number) => {
-    const f = group(g, x, y, 0);
-    const bronze = "#3e3025";
-    box(f, granite, 0, 0.19, 0, 1.04, 0.39, 1.13);
-    cyl(f, bronze, 0, 0.58, 0, 0.31, 0.43, 0.79, 8);
-    ball(f, bronze, 0, 0.86, 0, 1, 0.55, 0.52);
-    ball(f, bronze, 0, 1.34, 0, 0.47, 0.63, 0.48);
-    cyl(f, bronze, 0, 1.61, 0, 0.265, 0.26, 0.95, 10);
-    for (const sign of [-1, 1])
-      rod(f, bronze, [0, 1.38, sign * 0.19], [0, 1.3, sign * 0.28], 0.052);
-  };
-  const arch = (
-    x: number,
-    y: number,
-    half: number,
-    h: number,
-    wall: number,
-  ) => {
-    for (const s of [-1, 1]) {
-      const f = group(g, x, y, 0);
-      f.scale.x = s;
-      // Fit a pointed arch with block voussoirs following its tangent.
-      for (let i = 0; i < 16; i++) {
-        const pt = (n: number) => [
-          half * (1 - n ** 1.65),
-          h * (1 - (1 - n) ** 1.43),
-        ];
-        const [u, v] = pt(i / 16),
-          [a, b] = pt((i + 1) / 16);
-        const q = box(
+    // Low clipped planting around the existing fence.
+    for (let j = 0; j < 3; j++) {
+      const q = (i * 3 + j) % 5;
+      ball(
+        f,
+        ["#435736", "#677233", "#384e30", "#566a36", "#59653b"][q],
+        (j - 1) * 0.56,
+        0.28,
+        13.46,
+        0.92,
+        0.65 + 0.054 * q,
+        0.86,
+      );
+      for (let u = -1; u <= 1; u++)
+        ball(
           f,
-          granite,
-          (u + a) / 2,
-          (v + b) / 2,
-          0,
-          wall,
-          Math.hypot(b - v, a - u) + 0.16,
-          1.46,
+          u === 0 ? "#cc6420" : "#eda82e",
+          (j - 1) * 0.56 + 0.19 * u,
+          0.57 + 0.028 * q,
+          13.21 + 0.1 * u,
+          0.12,
+          0.132,
+          0.119,
+          true,
         );
-        q.rotation.z = Math.atan2(u - a, b - v);
-      }
     }
-  };
-  for (const s of [-1, 1]) {
-    box(g, granite, s * 6, 0.61, 0, 1.64, 1.22, 2.12);
-    box(g, granite, s * 12.13, 1.45, 0, 1.22, 2.9, 1.6);
-    arch(s * 9.04, 1.5, 2.84, 2.98, 0.81);
-    box(g, granite, s * 9.25, 4.27, 0, 6.74, 0.47, 1.67);
-    for (let i = 0; i < 2; i++) bust(s * (7.86 + i * 2.2), 4.5);
-    box(g, granite, s * 1.85, 9.43, 0, 0.57, 3.64, 1.62);
   }
-  arch(0, 0.63, 6.14, 7.28, 1.17);
-  box(g, granite, 0, 8, 0, 4.03, 0.6, 1.87);
-  arch(0, 8.26, 1.74, 2.56, 0.47);
-  bust(0, 8.3);
-  box(g, granite, 0, 11.04, 0, 6.54, 0.48, 1.72);
-  for (const s of [-1, 1])
-    rod(g, granite, [0, 12.45, 0], [s * 3.21, 11.14, 0], 0.28, 1, 6);
-  finial(g, 12.31, 1.13);
+  const path = group(g, 0, 0.063, 0);
+  box(path, ashlar, 0, -0.095, 0, 5.85, 0.186, 27.88);
+  for (const s of [-1, 1]) {
+    for (const x of [2.94, 2.74])
+      box(path, edging, s * x, -0.043, 0, 0.11, 0.094, 27.82);
+    for (const x of [6, 12.13]) {
+      const w = x === 6 ? 1.72 : 1.36;
+      for (const [y, r, h] of [
+        [0.12, 0.43, 0.24],
+        [0.31, 0.22, 0.16],
+        [0.92, 0, 1.11],
+        [1.46, 0.16, 0.136],
+        [1.57, 0.3, 0.11],
+      ])
+        box(g, y === 0.92 ? ashlar : cutStone, s * x, y, 0, w + r, h, 1.84 + r);
+      for (const z of [-0.93, 0.93])
+        frieze(
+          group(g, s * x, 0, 0, z < 0 ? pi : 0),
+          0.934,
+          Math.abs(z),
+          w * 0.85,
+          0.332,
+          true,
+        );
+    }
+    memorialArch(g, s * 9.04, 1.48, 2.98, 2.85, 0.787);
+    for (const [y, h, w] of [
+      [4.18, 0.19, 6.54],
+      [4.39, 0.29, 6.74],
+      [4.59, 0.113, 6.97],
+    ])
+      box(g, y === 4.39 ? edging : cutStone, s * 9.07, y, 0, w, h, 1.85);
+    for (let i = 0; i < 2; i++)
+      castPortrait(g, s * (7.82 + i * 2.42), 4.63, s < 0 ? i : 3 + i);
+    box(g, cutStone, s * 1.85, 9.43, 0, 0.57, 3.64, 1.62);
+    for (const y of [8.49, 10.65])
+      box(g, ashlar, s * 1.85, y, 0, 0.74, 0.19, 1.81);
+  }
+  memorialArch(g, 0, 0.79, 6.14, 7.08, 1.168);
+  box(g, cutStone, 0, 8, 0, 4.69, 0.61, 2.017);
+  memorialArch(g, 0, 8.28, 1.74, 2.56, 0.47);
+  castPortrait(g, 0, 8.33, 2);
+  box(g, ashlar, 0, 11.04, 0, 6.54, 0.48, 1.87);
+  const pediment = new T.Shape([
+    new T.Vector2(-3.1, 0),
+    new T.Vector2(0, 1.28),
+    new T.Vector2(3.1, 0),
+  ]);
+  put(
+    g,
+    new T.ExtrudeGeometry(pediment, { depth: 1.28, bevelEnabled: false }),
+    cutStone,
+    0,
+    11.24,
+    -0.64,
+  );
+  for (const s of [-1, 1]) {
+    rod(g, ashlar, [0, 12.57, 0], [s * 3.4, 11.19, 0], 0.27, 1, 8).scale.z =
+      0.99;
+    const front = group(g, 0, 0, 0, s > 0 ? 0 : pi);
+    frieze(front, 11.03, 0.94, 6.28, 0.25, true);
+    frieze(front, 8, 1.017, 4.5, 0.31, true);
+    cyl(front, crownMetal, 0, 11.72, 0.673, 0.304, 0.132, 1, 18).rotation.x =
+      pi / 2;
+  }
+  finial(g, 12.57, 1.08);
 }
