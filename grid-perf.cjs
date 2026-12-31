@@ -5,6 +5,7 @@ const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 const root = path.resolve(process.argv[2] || "dist");
 const label = process.env.BENCH_LABEL || "production";
+const tile = process.env.TILE || "I19";
 fs.mkdirSync("qa-output/grid", { recursive: true });
 const server = createServer((req, res) => {
   const name = new URL(req.url, "http://127.0.0.1").pathname;
@@ -66,10 +67,11 @@ server.listen(0, "127.0.0.1", async () => {
     await page.goto("http://127.0.0.1:" + server.address().port + "/");
     await page.waitForSelector("#loading", { state: "hidden" });
     await page.keyboard.press("g");
-    await page.fill("#gridQuery", "I19");
+    await page.fill("#gridQuery", tile);
     await page.click("#gridRide");
     await page.waitForFunction(
-      () => document.querySelector("#tileLabel").textContent === "I19",
+      (id) => document.querySelector("#tileLabel").textContent === id,
+      tile,
     );
     if (process.env.LITE) {
       await page.keyboard.press("Escape");

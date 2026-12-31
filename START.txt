@@ -6,6 +6,7 @@ python -m http.server 8000 --bind 127.0.0.1
 Then visit http://127.0.0.1:8000 in a modern WebGL 2 browser.
 Keep map files as binary files without automatic decompression.
 
+Press L for West Kathmandu, or G for the full valley grid.
 Tab or minimap opens the map. Choose Travel to district for the temples.
 Search by name or select a category for schools, colleges and health facilities.
 Visit moves to a nearby road. Route lets you drive there.

@@ -4,6 +4,16 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## West Kathmandu
+
+Press **L**, or open **G → West tour**. On a touch screen use the minimap, **Explore 1,024 tiles**, then **West tour**. Pick **Walk** or **Drive** at any of ten stops. **Start 10-stop ride** takes your current vehicle to Machha Pokhari. Follow the gold navigation line through Balaju, Kimdol and Tahachal to Kalimati Market. Reaching each stop sets the next destination. Starting a different journey ends the tour. **Walk at the stupa** takes you directly to the Swayambhunath courtyard.
+
+The western streets use 13 OSM way references and nearby major roads. The generator fits signs and shutters to street-facing building edges, leaves breaks in the kerbs for intersecting roads and fits stalls along service roads inside the mapped Kalimati market. Three conflicting footprints are trimmed back to the road edge. The road survey and buildings supply the layout. The screenshots guided the visual design of streets, overhead cables and shopfronts. Store names, stall locations and most individual facades are illustrative. The stupa’s four eye panels use an attributed photograph, with the separate licence in [swayambhu-eye.txt](public/licenses/swayambhu-eye.txt).
+
+To regenerate the street layout, run `python tools/west.py /path/to/survey.gz` using Shapely 2 and the matching survey from `tools/survey.py`. For the original models run `blender -b -t 2 -P tools/west_models.py` with Blender 4.3. Both outputs are included. Playing requires neither tool.
+
+With the dev server on port 5173, run `node west-check.mjs`, `TOUCH=1 node west-check.mjs` and `node west-route.mjs`. The last test streams the neighbourhood along each leg and checks the road centreline at intervals of at most 50 cm. Run `node grid-sweep.mjs` then `python tools/west_progress.py /path/to/tiles.csv` to produce a 1,024-row status file in `qa-output/west/progress.csv`. For performance measurements after a build use `TILE=K12 BENCH_LABEL=west-production node grid-perf.cjs`.
+
 ## Explore the Kathmandu grid
 
 Press **G**, or tap the minimap and choose **Explore 1,024 tiles**. Select a square, move with the arrow keys on the grid, or search by neighbourhood or tile ID. Try I19 for Ring Road, O09 for Swayambhu, B02 for open ground and Z19 for Patan. **Walk here** parks your current vehicle nearby. **Drive here** brings it with you. **Set route** leaves you in place with directions. Each option switches the current job to free roam. Outside the grid, the surrounding valley remains accessible.
