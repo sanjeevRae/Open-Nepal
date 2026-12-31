@@ -13,7 +13,9 @@ Visit moves to a nearby road. Route lets you drive there.
 Drag to orbit after travel, then move to return to street level.
 Use WASD or arrows to move and Enter to get on or off. Stop and press V to
 switch between the Bullet and the taxi.
-On foot, choose Pause > Park a vehicle nearby to try any of the 12 new vehicles.
+On foot, choose Pause > Park a vehicle nearby > My scooter to call your scooter.
+Enter picks up or puts down the helmet on your own Bullet or scooter.
+Take a motorcycle or scooter from the street to ride it without your helmet.
 Press Enter near traffic to stop a driver and take their vehicle.
 Some drivers will try to take it back if you stay stopped.
 Use Space to brake, C for camera, E to interact and R to reset on a road.
