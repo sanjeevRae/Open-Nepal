@@ -1,3 +1,4 @@
+import { elevation } from "./relief";
 import { shadowPaint } from "./market";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -5,7 +6,7 @@ import { box, cyl, rod, group, put, painted, random, G, V } from "./art";
 import { tree, frontage } from "./street";
 import layout from "./west.json";
 
-type Cell = {
+export type Cell = {
   street?: number[];
   setbacks?: Record<string, number[]>;
   pavement?: Record<string, number[][]>;
@@ -120,6 +121,33 @@ export function westShop(
       bay - 0.09,
       2.17,
     );
+    // Partially lowered, rolled-steel shutters with a separate bottom rail.
+    if (i && (style + i) % 3 === 0) {
+      const depth = 0.186;
+      const slats = 8 + (style % 11);
+      const enamel = ["#64807b", "#617783", "#957866", "#717977"][style % 4];
+      box(
+        g,
+        enamel,
+        X,
+        2.397 - slats * 0.055,
+        depth,
+        bay - 0.135,
+        slats * 0.11,
+        0.032,
+      );
+      for (let j = 1; j <= slats; j++)
+        box(
+          g,
+          j === slats ? ink : "#405053",
+          X,
+          2.397 - j * 0.11,
+          depth + 0.024,
+          bay - 0.136,
+          j === slats ? 0.055 : 0.013,
+          0.021,
+        );
+    }
     box(g, steel, X - bay / 2, 1.33, 0.19, 0.114, 2.44, 0.124);
   }
   box(g, steel, w / 2, 1.33, 0.19, 0.114, 2.44, 0.124);
@@ -132,6 +160,32 @@ export function westShop(
       0.21;
     box(g, tint, 0, 2.397 - depth * 0.107, depth, w, 0.153, 0.038);
     box(g, cream, 0, 2.346 - depth * 0.107, depth + 0.021, w, 0.023, 0.012);
+    if (style % 3 === 0) {
+      const bands = Math.ceil(w / 0.52);
+      for (let j = 0; j < bands; j++) {
+        const px = w * ((j + 0.5) / bands - 0.5);
+        box(
+          g,
+          cream,
+          px,
+          2.504,
+          depth * 0.5,
+          0.19,
+          0.015,
+          depth * 1.02,
+        ).rotation.x = 0.21;
+        box(
+          g,
+          cream,
+          px,
+          2.4 - depth * 0.107,
+          depth + 0.024,
+          0.19,
+          0.14,
+          0.011,
+        );
+      }
+    }
     for (const s of [-1, 1])
       rod(
         g,
@@ -152,6 +206,13 @@ export function westShop(
     top - h / 2,
     front + 0.07,
   );
+  if (height > 4.65 && depth > 0.95 && style % 4 === 1) {
+    const blade = group(g, w * 0.45, 3.64, 0.73, Math.PI / 2);
+    box(blade, ink, 0, 0.39, 0, 1.66, 0.064, 0.071);
+    box(blade, shade, 0, 0, 0, 1.44, 0.62, 0.12);
+    for (const side of [0, Math.PI])
+      sign(group(blade, 0, 0, 0, side), facade, 1.42, 0.58, 0, 0.064);
+  }
   if (height > 5.85 && depth > 0.75 && r() > 0.35) {
     const b = Math.min(w, 3 + 4 * r());
     box(g, "#b7a896", 0, 3.32, depth / 2, b, 0.18, depth);
@@ -346,7 +407,10 @@ export function westStreet(
     );
     const mat = new T.Matrix4();
     points.forEach(([x, z, h], i) => {
-      batch.setMatrixAt(i, mat.makeRotationY(h).setPosition(x, y, z));
+      batch.setMatrixAt(
+        i,
+        mat.makeRotationY(h).setPosition(x, y + elevation(x, z), z),
+      );
       block(x, z, h, w, d);
       shade(g, x, z, h, 1.9 * w, 2.5 * d);
     });

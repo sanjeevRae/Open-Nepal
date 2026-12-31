@@ -1,3 +1,4 @@
+import { frieze, valance } from "./ornament";
 // Adapted from the two supplied Swayambhunath HTML scenes. Keep the
 // courtyard in the second scene's coordinates, with the plinth at y=50.
 import * as T from "three";
@@ -911,6 +912,7 @@ export function swayambhu(parent: T.Object3D) {
   for (let i = 0; i < 4; i++) {
     const side = group(scene, 0, 0, 0, (i * PI) / 2);
     put(side, face, eyes, 0, 65.07, 4.025, 7.74, 5.02, 1);
+    frieze(side, 67.99, 4.56, 9.05, 0.413);
     put(side, relief, eyes, 0, 68.66, 4.72);
     for (const s of [-1, 1]) {
       block(side, gilded, s * 3.935, 65.03, 4.035, 0.18, 5.06, 0.17);
@@ -1329,10 +1331,18 @@ function entrance(parent: T.Object3D, brick: T.Material, gold: T.Material) {
     block(g, "#221b1a", b, 1.71, 7.26, 2.08, 1.1, 0.05);
     for (const dx of [-0.64, 0, 0.64])
       block(g, gold, b + dx, 1.71, 7.3, 0.052, 1.15, 0.04);
+    frieze(group(g, b, 0, 0), 2.93, 7.3, 4.54, 0.35);
     block(g, wood, b, 1.1, 7.36, 2.79, 0.12, 0.7);
   }
   block(g, wood, 0, 5.8, 0, 13.8, 1.65, 1.37);
   roof(0, 7.47, 0, 15.6, 3.6, 1.8);
+  for (const yaw of [0, PI]) {
+    const lintel = group(g, 0, 0, 0, yaw);
+    frieze(lintel, 5.02, 0.716, 13.8, 0.18);
+    valance(lintel, 6.5, 1.835, 15.66, 0.32);
+    for (const side of [-1, 1])
+      frieze(group(lintel, side * 5.7, 0, 0), 6.1, 1.285, 2.55, 0.375);
+  }
   for (let i = -4; i <= 4; i++) {
     const x = i * 1.5,
       y = 8.7 - Math.abs(i) * 0.23;

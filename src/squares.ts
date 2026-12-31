@@ -1,3 +1,4 @@
+import { frieze, archedDoor, offering } from "./ornament";
 // Original structures. Dimensions are in metres, the local entrance faces +Z.
 import * as T from "three";
 import { box, cyl, rod, ball, group, G, pi, put } from "./art";
@@ -104,6 +105,8 @@ function gallery(
   box(g, open ? masonry : dark, 0, y + h / 2, 0, core * 2, h, core * 2);
   for (let k = 0; k < 4; k++) {
     const f = group(g, 0, y, 0, (k * pi) / 2);
+    frieze(f, h - 0.185, r + 0.167, r * 2 + 0.3, 0.303);
+    if (open) frieze(f, 0.31, r + 0.164, r * 2, 0.22);
     for (let i = 0; i < bays; i++) {
       const x = r * ((2 * i) / bays - 1);
       box(f, wood, x, h / 2, r, 0.21, h, 0.21);
@@ -243,10 +246,18 @@ export function krishna(g: G) {
     box(g, ashlar, 0, y + 1.66, 0, r * 1.05, 3.32, r * 1.05);
     for (let side = 0; side < 4; side++) {
       const f = group(g, 0, y, 0, (side * pi) / 2);
+      frieze(f, 3.23, r + 0.51, 2 * r + 1, 0.21, true);
+      if (k === 0)
+        for (const sign of [-1, 1]) offering(f, sign * 2, 0, r + 0.365, 0.73);
       box(f, "#241d1b", 0, 1.36, 0.53 * r, 1.16, 2.73, 0.08);
       for (let j = 0; j < bays; j++) {
         const x = r * ((2 * j) / bays - 1),
           half = r / bays;
+        if (k > 0 || Math.abs(x + half) > 1.4) {
+          box(f, ashlar, x + half, 0.87, r, half * 2, 0.145, 0.188);
+          for (const off of [-0.48, 0, 0.48])
+            cyl(f, ashlar, x + half + off * half, 0.46, r, 0.053, 0.81, 1, 6);
+        }
         cyl(f, ashlar, x, 1.55, r, 0.172, 3.1, 1, 8);
         for (const dh of [0.27, 2.72])
           box(f, ashlar, x, dh, r, 0.48, 0.57, 0.5);
@@ -293,6 +304,15 @@ export function dharahara(g: G) {
   for (let i = 0; i < 10; i++)
     cyl(g, stone, 0, 0.09 + 0.18 * i, 0, 12.6 - 0.55 * i, 0.19, 1, 48);
 
+  // Paved apron, inset radial joints and an entrance facing the plaza.
+  cyl(g, stone, 0, 0.011, 0, 17.35, 0.082, 1, 96);
+  for (let j = 0; j < 48; j++) {
+    const axis = group(g, 0, 0, 0, (pi * j) / 24);
+    box(axis, "#705d4b", 0, 0.058, 14.94, 0.07, 0.015, 4.79);
+    for (const r of [13.09, 16.89])
+      box(axis, "#b4a081", 0, 0.057, r, r * 0.132, 0.012, 0.21);
+  }
+  archedDoor(group(g, 0, 1.795, 0), 6.53);
   // 72 m to the tip including the bronze mast.
   cyl(g, white, 0, 27.5, 0, 6.6, 55, 0.69, 64);
   for (let i = 0; i < 9; i++) {
@@ -319,6 +339,18 @@ export function dharahara(g: G) {
     cyl(f, white, 0, 1.8, 4.68, 0.114, 3.6, 1, 8);
     cyl(f, wood, 0, 0.8, 6.87, 0.055, 1.58, 1, 6);
     box(f, wood, 0, 1.59, 6.87, 1.14, 0.08, 0.095);
+    box(f, wood, 0, 0.41, 6.87, 1.14, 0.08, 0.095);
+    for (const s of [-1, 1])
+      rod(
+        f,
+        "#705c49",
+        [-0.53, 0.99 - s * 0.55, 6.87],
+        [0.53, 0.99 + s * 0.55, 6.87],
+        0.029,
+        1,
+        5,
+      );
+    box(f, white, 0, -0.26, 6.52, 0.34, 0.52, 0.65);
   }
   for (let i = 0; i < 3; i++)
     cyl(g, white, 0, 59.4 + i * 0.29, 0, 5.1 - i * 0.24, 0.32, 1, 48);

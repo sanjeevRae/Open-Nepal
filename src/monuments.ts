@@ -1,3 +1,4 @@
+import { frieze, valance, offering } from "./ornament";
 // Original exterior interpretations. Local dimensions are scaled onto the OSM rectangle.
 import { G, box, ball, cyl, group, pi, rod } from "./art";
 import { stone, lime, goldLeaf } from "./material";
@@ -39,6 +40,8 @@ function canopy(g: G, y: number, span: number, rise: number) {
       cyl(wall, goldLeaf, a, -0.6, span / 2, 0.118, 0.21, 0.5, 8);
     }
     const r = span / 2;
+    frieze(wall, -0.132, r + 0.061, span, 0.24);
+    valance(wall, -0.26, r + 0.058, span, 0.305);
     rod(
       wall,
       gold,
@@ -74,6 +77,10 @@ export function goldenTemple(g: G, monastery = false) {
           box(f, gold, x, row, r + 0.14, 0.33, 0.11, 0.41);
         rod(f, timber, [x, 2.83, r + 0.15], [x * 1.23, 4.41, r + 1.96], 0.113);
       }
+      frieze(f, 4.15, r + 0.34, 2 * r, 0.36);
+      if (!k)
+        for (const sign of [-1, 1])
+          offering(f, sign * r * 0.69, 0, r + 0.46, 0.94);
       const silver = monastery ? goldLeaf : "#d6c7ae";
       box(f, shadow, 0, 1.58, r + 0.074, r * 1.09, 3.12, 0.25);
       for (let i = -1; i <= 1; i++) {

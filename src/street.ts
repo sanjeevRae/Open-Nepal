@@ -1,3 +1,4 @@
+import { frieze } from "./ornament";
 import { newari, hillHouse, triplePagoda } from "./nepali";
 import { homes, facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
@@ -323,6 +324,7 @@ export function pagoda(g: T.Object3D) {
       }
       box(face, dark, 0, 1.4, w * 0.5, w * 0.37, 2.8, 0.15);
       box(face, gold, 0, 2.78, w * 0.5, w * 0.39, 0.142, 0.22);
+      frieze(face, 2.62, w * 0.52 + 0.168, w + 0.2, 0.245);
     }
     for (let k = 0; k < 4; k++) {
       let roof = cyl(

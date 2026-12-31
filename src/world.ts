@@ -1,4 +1,6 @@
-import { westCells, westShop, westStreet } from "./west";
+import { courtWall } from "./ornament";
+import { tile as roofTile } from "./nepali";
+import { type Cell, westCells, westShop, westStreet } from "./west";
 import { coverage, districtAt, districtKeys } from "./grid";
 import { inPark } from "./buddhaPark";
 import {
@@ -47,6 +49,54 @@ import {
   stupa,
   pagoda,
 } from "./street";
+// Unpainted buildings use a per-district mix. Surveyed finishes always take precedence.
+type Tones = Record<number, [warm: number, green: number, pale: number]>;
+let tones: Tones = {},
+  extraStreets: Record<string, Cell> = {};
+export async function loadFrontages() {
+  [tones, extraStreets] = await data("frontages");
+}
+const precincts = valleySites.filter(([, , , , type]) =>
+  [
+    "five",
+    "hall",
+    "gold",
+    "stone",
+    "triple",
+    "double",
+    "terracotta",
+    "vihara",
+  ].includes(type),
+);
+const courtBrick = scanned("red_bricks_04", 1, 1, 0xbd8665);
+const roofClay = new T.MeshLambertMaterial({
+  map: roofTile.map,
+  side: T.DoubleSide,
+  color: 0xe0c5a8,
+});
+const earthen = ["#dca086", "#c9826c", "#de9d7b", "#bf7963"];
+const limewash = ["#f9ead4", "#ede2d1", "#fff4e1", "#ddded9"];
+const plaster = [
+  "#ee9b72",
+  "#ffdda7",
+  "#a9d8d1",
+  "#efd8bd",
+  "#c66850",
+  "#eeba87",
+  "#c5b3a6",
+  "#f5eded",
+];
+function streetFinish(x: number, z: number, style: number) {
+  const district = districtAt(x, z);
+  const palette = district && tones[district.index];
+  if (palette) {
+    const [warm, , pale] = palette;
+    const pick = (style >>> 7) % 100;
+    if (pick < 10 + warm * 0.55) return earthen[style % 4];
+    if (pick > 90 - pale * 0.48) return limewash[style % 4];
+  }
+  return plaster[style % 8];
+}
 export type Path = number[];
 export async function data(k: string) {
   const r = await fetch("./map/" + k + ".bin?v=valley1");
@@ -148,9 +198,11 @@ function tile(
   const [ii, jj] = k.split("_").map(Number),
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
-  const west = full ? westCells[k] : undefined;
+  const streetDetails = full ? (westCells[k] ?? extraStreets[k]) : undefined;
   const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
+  const brickWalls = new Faces(),
+    hips = new Faces();
   const asphalt = new Faces(),
     brickLane = new Faces(),
     dirt = new Faces(),
@@ -315,7 +367,7 @@ function tile(
       }
     }
     if (!full) continue;
-    const detailed = west?.street?.includes(wi);
+    const detailed = streetDetails?.street?.includes(wi);
     const painted = (paving === asphalt || surface === 4) && w >= 5;
     const authored = along(x + dx / 2, z + dz / 2);
     const market =
@@ -328,7 +380,8 @@ function tile(
         if (foot) {
           if (detailed && !bridge) {
             const offset = (side * w) / 2;
-            for (const [which, from, to] of west?.pavement?.[wi] ?? []) {
+            for (const [which, from, to] of streetDetails?.pavement?.[wi] ??
+              []) {
               if (which !== side) continue;
               strip(
                 offset + side * 0.81,
@@ -525,34 +578,44 @@ function tile(
           Math.imul(Math.round(z * 7), 19349663),
       );
       const use = sector || (tag >> 5) & 3;
+      // For anonymous outbuildings on the edge of a court, avoid guessing
+      // a tall apartment or an air-conditioned shop. Keep tagged structures.
+      const court =
+        j &&
+        !school &&
+        !use &&
+        !facadeTone &&
+        !form &&
+        !(tag >> 7) &&
+        !shops?.[index] &&
+        !streetDetails?.shops?.[index] &&
+        precincts.some(
+          ([, cx, cz, r]) => (cx - x) ** 2 + (cz - z) ** 2 < (r + 52) ** 2,
+        );
       const home = use ? use === 1 : style % 5 < 3;
       const pitched =
         !school &&
         (form
           ? form !== 2
-          : tag >> 7 === 1 || (!(tag >> 7) && home && style % 5 === 0));
+          : court ||
+            tag >> 7 === 1 ||
+            (!(tag >> 7) && home && style % 5 === 0));
       const stories = j
           ? recorded
             ? Math.max(1, Math.round(recorded / 3.08))
-            : tag & 31 || 1 + (style % 4) + Number(style % 7 === 0)
+            : tag & 31 ||
+              (court
+                ? Math.abs(T.ShapeUtils.area(pts)) < 58
+                  ? 1
+                  : 2
+                : 1 + (style % 4) + Number(style % 7 === 0))
           : 0,
         h = j ? recorded || (use === 3 ? 5.2 : stories * 3.08) : -0.055;
-      const col =
-        facadeTone ||
-        [
-          "#ee9b72",
-          "#ffdda7",
-          "#a9d8d1",
-          "#efd8bd",
-          "#c66850",
-          "#eeba87",
-          "#c5b3a6",
-          "#f5eded",
-        ][style % 8];
+      const col = facadeTone || (court ? "#af6952" : streetFinish(x, z, style));
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
-      const localShop = j && !school && west?.shops?.[index];
+      const localShop = j && !school && streetDetails?.shops?.[index];
       const shop = localShop || (j && !school && shops?.[index]);
       if (shop && h >= 2.9) {
         if (localShop) westShop(props, shop, h, style);
@@ -742,6 +805,23 @@ function tile(
             triangle(a, b, A, col);
             triangle(c, d, D, col);
           }
+        } else if (court && !cap) {
+          for (let i = 0; i < pts.length; i++) {
+            const A = edge(i),
+              B = edge(i + 1);
+            const extend = ([u, , v]: number[]) => [
+              u + (u - x) * 0.095,
+              h - 0.12,
+              v + (v - z) * 0.095,
+            ];
+            const width = pts[i].distanceTo(pts[(i + 1) % pts.length]) / 6;
+            hips.add(
+              [extend(A), extend(B), [x, h + rise, z]],
+              "#ffffff",
+              [0, 0, width, 0, width / 2, 1],
+              [0, 1, 2],
+            );
+          }
         } else
           for (let i = 0; i < pts.length; i++)
             triangle(edge(i), edge(i + 1), [x, h + rise, z], tint);
@@ -752,6 +832,31 @@ function tile(
         let p = pts[i],
           u = pts[(i + 1) % pts.length],
           n = Math.max(1, Math.round(p.distanceTo(u) / 3.7));
+        if (full && court) {
+          const width = p.distanceTo(u);
+          if (!width) continue;
+          brickWalls.add(
+            [
+              [p.x, -0.2, p.y],
+              [u.x, -0.2, u.y],
+              [u.x, h, u.y],
+              [p.x, h, p.y],
+            ],
+            "#fff",
+            [0, 0, width / 3, 0, width / 3, h / 3, 0, h / 3],
+          );
+          if (width > 1.1) {
+            const face = group(
+              props,
+              (p.x + u.x) / 2,
+              0,
+              (p.y + u.y) / 2,
+              Math.atan2(sign * (p.y - u.y), sign * (u.x - p.x)),
+            );
+            courtWall(face, width, h, stories, (i + style) % 2 === 0);
+          }
+          continue;
+        }
         if (school || (full && home && style % 4 === 1)) {
           const variant = (style % 4) + (Math.floor(style / 7) % 4);
           const u0 = 0.004 + (variant % 2) * 0.5,
@@ -969,6 +1074,8 @@ function tile(
   if (full) for (const p of poi) if (!inPark(p[0], p[1])) feature(props, p);
   if (full) boards(props, k);
   if (full) streetscape(props, k, mesh.userData.lamps);
+  brickWalls.build(mesh, courtBrick, true);
+  hips.build(mesh, roofClay, true);
   reflection.build(mesh, pond);
   publicFront.build(mesh, campusWall, true);
   patterned.build(mesh, walls, true);
@@ -981,7 +1088,7 @@ function tile(
   lawns.build(mesh, grass);
   top.build(mesh, base, full);
   front.build(mesh, full ? facades : base, full);
-  if (west) westStreet(west, props, mesh, blocks);
+  if (streetDetails) westStreet(streetDetails, props, mesh, blocks);
   if (props.children.length) mesh.add(bake(props));
   if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
     mesh.traverse((o) => {

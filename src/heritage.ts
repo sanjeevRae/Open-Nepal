@@ -1,3 +1,4 @@
+import { frieze, valance, offering } from "./ornament";
 import { buddhaPark, parkX, parkZ, inPark } from "./buddhaPark";
 import { swayambhu, summitHit, summitWheel } from "./swayambhu";
 import { kasthamandap, krishna, dharahara } from "./squares";
@@ -243,23 +244,25 @@ export function turnWheels(p: V) {
     niches;
   spinStart = performance.now();
 }
+// Request the small stupa maps alongside the initial street textures. Loading
+// on first approach used to leave a black dome through the arrival shot.
+const floor = new T.MeshLambertMaterial({ map: texture("stone", 23, 23) });
+const hammered = new T.MeshPhongMaterial({
+  map: texture("hammered"),
+  shininess: 24,
+  specular: 0xe8af5a,
+});
+const face = new T.MeshLambertMaterial({
+  map: texture("harmika"),
+  emissive: 0x382514,
+});
+// Stretch the upper saffron arches down to the visible part of the hemisphere.
+const dome = texture("dome", 1, 0.55);
+dome.offset.y = 0.45;
+const plaster = new T.MeshLambertMaterial({ map: dome, emissive: 0x302714 });
 function boudha(scene: T.Scene) {
   const g = group(scene, 4141.6, 0, -2376.1);
-  const floor = new T.MeshLambertMaterial({ map: texture("stone", 23, 23) });
   cyl(g, floor, 0, -0.083, 0, 52, 0.24, 1, 96);
-  const hammered = new T.MeshPhongMaterial({
-    map: texture("hammered"),
-    shininess: 24,
-    specular: 0xe8af5a,
-  });
-  const face = new T.MeshLambertMaterial({
-    map: texture("harmika"),
-    emissive: 0x382514,
-  });
-  // Stretch the upper saffron arches down to the visible part of the hemisphere.
-  const dome = texture("dome", 1, 0.55);
-  dome.offset.y = 0.45;
-  const plaster = new T.MeshLambertMaterial({ map: dome, emissive: 0x302714 });
   const a = group(g);
   a.scale.set(0.97, 0.91, 0.97);
   // Stepped mandala terraces and votive chaityas.
@@ -316,6 +319,13 @@ function boudha(scene: T.Scene) {
     blue = "#213d76";
   box(a, red, 0, 23.85, 0, 7.45, 0.88, 7.45);
   box(a, blue, 0, 24.42, 0, 7.25, 0.65, 7.25);
+  for (let j = 0; j < 4; j++) {
+    const band = group(a, 0, 0, 0, (j * pi) / 2);
+    frieze(band, 24.41, 3.634, 7.24, 0.34);
+    valance(band, 23.93, 3.741, 7.48, 0.46);
+    for (const s of [-1, 1])
+      box(band, hammered, s * 3.14, 21.72, 3.22, 0.13, 3.57, 0.146);
+  }
   for (let i = 0; i < 13; i++) {
     const w = 5.25 - (i * 3.75) / 12,
       y = 24.75 + i * 0.56;
@@ -335,6 +345,8 @@ function boudha(scene: T.Scene) {
   box(shrine, lime, 0, 2.6, 0, 9.2, 5.2, 6.2);
   box(shrine, red, 0, 4.95, 0, 9.4, 1.05, 6.4);
   box(shrine, wood, 0, 1.5, 3.12, 2.2, 3, 0.35);
+  frieze(shrine, 4.99, 3.215, 9.38, 0.47);
+  for (const s of [-1, 1]) offering(shrine, s * 1.54, 0.055, 3.4);
   const cap = group(shrine, 0, 6.25, 0);
   cap.scale.set(1.15, 0.85, 0.78);
   cyl(cap, "#4e4746", 0, 0, 0, 6.8, 1.8, 0.01, 4).rotation.y = pi / 4;
@@ -346,6 +358,7 @@ function boudha(scene: T.Scene) {
     box(wall, "#781f17", 0, 2.12, 39.55, 1.55, 0.19, 0.52).rotation.x = 0.18;
     for (const y of [0.81, 1.79])
       box(wall, bronze, 0, y, 39.62, 1.41, 0.07, 0.24);
+    frieze(wall, 2.4, 39.51, 1.57, 0.265);
     if (i % 3 === 0) {
       cyl(wall, lime, 0, 3.19, 39.44, 0.42, 0.49, 0.63, 8);
       cyl(wall, lime, 0, 3.72, 39.44, 0.24, 0.69, 0.06, 8);

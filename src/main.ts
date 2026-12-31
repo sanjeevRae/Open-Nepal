@@ -7,7 +7,6 @@ import { lanes as patanStops } from "./patan";
 import { registerSurvey } from "./survey";
 import { registerFacilities, facilities } from "./campus";
 import { loadRelief } from "./relief";
-import { setTags } from "./world";
 import { sites, directory as gazetteer, loadSites } from "./valley";
 import { loadFigures, residentDetail } from "./figure";
 import { express, stride, gait } from "./acting";
@@ -71,7 +70,15 @@ import {
   random,
 } from "./art";
 import { along, local, angle } from "./street";
-import { data, World, environment, places, contains } from "./world";
+import {
+  loadFrontages,
+  setTags,
+  data,
+  World,
+  environment,
+  places,
+  contains,
+} from "./world";
 import { MapView, speedometer } from "./map";
 import * as sound from "./sound";
 const $ = (id: string) => document.getElementById(id)!;
@@ -126,6 +133,7 @@ async function boot() {
       data("walk"),
       loadRelief(),
       loadWest(),
+      loadFrontages(),
       loadHarmika(),
     ]);
   registerSurvey(survey);

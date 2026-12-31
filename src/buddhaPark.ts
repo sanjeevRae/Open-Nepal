@@ -1,3 +1,4 @@
+import { offering } from "./ornament";
 // Three statues and the painted lotus plinths from the second HTML scene.
 import * as T from "three";
 import { bake, group, painted, V } from "./art";
@@ -547,6 +548,15 @@ export function buddhaPark(parent: T.Scene) {
     const top = plinth(z, 2, w, h);
     idol(z, seat(z, top, s, two), s, k);
   }
+  for (const z of [-9.2, 0, 9.2])
+    for (const side of [-1, 1])
+      offering(
+        root,
+        3.65,
+        0.045,
+        z + side * (z ? 2.54 : 3.26),
+        z ? 0.91 : 1.14,
+      );
   const ground = group(root, 4, 0, 0);
   const apron = new T.Mesh(new T.BoxGeometry(16, 0.17, 30), tiles);
   apron.position.y = -0.04;
