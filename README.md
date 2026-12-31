@@ -4,6 +4,14 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot, on a motorbike or in a hatchback. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## Bhattay and the older districts
+
+Bhattay is the default playable character. Press **Escape → Character** or use the pause button to switch between Bhattay and Classic. The game remembers your choice on this device. The walking and riding versions share one set of textures and geometry. The supplied static mesh was simplified and fitted to a 12-bone skeleton for the existing movement solver. It has head motion but no facial animation clips. The classic model remains playable if the GLB cannot load. See `tools/bhattay.py` to reproduce the optimized file from the original mesh.
+
+The street pass uses 305 usable views from the two supplied archives to estimate local wall colors and greenery. The generator interpolates only across adjacent grid cells with at least two reference neighbours. New shop fronts, kerbs and street furniture follow the existing OSM geometry. The photographs and screenshots are not included. Temple details and buildings without survey data are artistic approximations. In particular, Patan and Bhaktapur extend beyond the captured streets.
+
+Run `python tools/frontages.py account1.zip account2.zip` with the two original archives and the packed map to regenerate `public/map/frontages.bin`. Run `node frontages-check.mjs` without the archives to check the packed data. After `npm run build`, `node streets-release.mjs <site-url>` compares the JavaScript, street data and GLBs with the local build and tests the public desktop and touch controls in Chromium. Set `GRAPHICS_TIER=Lite` for software rendering.
+
 ## West Kathmandu
 
 Press **L**, or open **G → West tour**. On a touch screen use the minimap, **Explore 1,024 tiles**, then **West tour**. Pick **Walk** or **Drive** at any of ten stops. **Start 10-stop ride** takes your current vehicle to Machha Pokhari. Follow the gold navigation line through Balaju, Kimdol and Tahachal to Kalimati Market. Reaching each stop sets the next destination. Starting a different journey ends the tour. **Walk at the stupa** takes you directly to the Swayambhunath courtyard.

@@ -1,3 +1,4 @@
+import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./swayambhu";
 import { showWest, westPanel } from "./westTour";
 import { loadWest, westStops } from "./west";
@@ -123,19 +124,30 @@ const scenicViews: Record<
   stone: { height: 23, target: 0.46 },
 };
 async function boot() {
-  const [[keys, paths, outline], points, campuses, tags, survey, footways] =
-    await Promise.all([
-      data("index"),
-      data("places"),
-      data("campuses"),
-      data("tags"),
-      data("detail"),
-      data("walk"),
-      loadRelief(),
-      loadWest(),
-      loadFrontages(),
-      loadHarmika(),
-    ]);
+  const [
+    [keys, paths, outline],
+    points,
+    campuses,
+    tags,
+    survey,
+    footways,
+    bhattay,
+  ] = await Promise.all([
+    data("index"),
+    data("places"),
+    data("campuses"),
+    data("tags"),
+    data("detail"),
+    data("walk"),
+    loadBhattay().catch((error) => {
+      console.warn("Using the classic player model", error);
+      return undefined;
+    }),
+    loadRelief(),
+    loadWest(),
+    loadFrontages(),
+    loadHarmika(),
+  ]);
   registerSurvey(survey);
   loadSites(points);
   setTags(tags);
@@ -224,9 +236,33 @@ async function boot() {
   const streets: typeof places = await data("streets");
   const player = local(-2, -1),
     bikeRoot = group(scene),
-    rider = human(true, true).g,
-    walker = human(false, true),
+    classic = { rider: human(true, true).g, walker: human(false, true) },
     passenger = human(true, false, residents[8].color, 8, 9).g;
+  let character =
+    bhattay && localStorage.getItem("character") !== "classic"
+      ? bhattay
+      : classic;
+  let { walker, rider } = character;
+  function changeCharacter() {
+    if (!bhattay) return;
+    character = character === classic ? bhattay : classic;
+    localStorage.setItem(
+      "character",
+      character === classic ? "classic" : "bhattay",
+    );
+    for (const [old, next] of [
+      [walker.g, character.walker.g],
+      [rider, character.rider],
+    ]) {
+      next.position.copy(old.position);
+      next.quaternion.copy(old.quaternion);
+      next.visible = old.visible;
+      old.parent?.add(next);
+      old.removeFromParent();
+    }
+    ({ walker, rider } = character);
+    pause();
+  }
   const sedan = hatch();
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
@@ -420,7 +456,8 @@ async function boot() {
     shadow.scale.set(0.6, 1, 0.48);
     actor.add(shadow);
   }
-  addShade(walker.g);
+  addShade(classic.walker.g);
+  if (bhattay) addShade(bhattay.walker.g);
   const locals = residents.map((profile, index) => {
     const actor = makeResident(index),
       home = local(profile.x, profile.z);
@@ -2163,6 +2200,15 @@ async function boot() {
         ],
         ["City map", city],
         ["Kiran’s garage", paintShop],
+        ...(bhattay
+          ? [
+              [
+                "Character · " +
+                  (character === classic ? "Classic" : "Bhattay"),
+                changeCharacter,
+              ] as [string, () => void],
+            ]
+          : []),
         [
           "Explore on foot",
           () => {
@@ -3170,6 +3216,7 @@ async function boot() {
       },
       inspectGame: () => ({
         quality,
+        character: character === classic ? "classic" : "bhattay",
         district: districtAt(player.x, player.z)?.id,
         ready: !bootArea,
         routeNodes: map.routes.line.length,

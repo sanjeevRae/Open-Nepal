@@ -48,3 +48,8 @@ the same Nepal extract. Three building edges are trimmed where the road
 centreline entered the footprint. Shop names, market stalls, parked scooters
 and utility placements are illustrative. See swayambhu-eye.txt for the
 separate photo credit and license.
+
+map/frontages.bin is part of the same ODbL database. It includes approximate
+shopfronts, sidewalk sections and decorations fitted to packed OSM edges.
+Color and foliage estimates come from user-supplied street references.
+The placement of street furniture and the shop names are illustrative.

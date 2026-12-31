@@ -675,6 +675,13 @@ function head(torso: G, index: number) {
     ball(torso, "#995e44", side * 0.099, 0.884, 0.005, 0.022, 0.061, 0.036);
   }
 }
+export function ridingHelmet(torso: G) {
+  ball(torso, "#181c25", 0, 0.946, -0.022, 0.385, 0.416, 0.409);
+  ball(torso, helmetShell, 0, 1, -0.025, 0.391, 0.306, 0.423);
+  ball(torso, visor, 0, 0.956, -0.073, 0.396, 0.231, 0.391);
+  ball(torso, finish, 0, 0.939, -0.021, 0.073, 0.44, 0.443);
+  ball(torso, dark, 0, 0.824, -0.023, 0.38, 0.125, 0.409);
+}
 export function human(
   riding = false,
   hero = false,
@@ -722,11 +729,7 @@ export function human(
     }
     panel(torso, badge, 0, 0.371, 0.144, 0.215, 0.175);
     if (riding) {
-      ball(torso, "#181c25", 0, 0.946, -0.022, 0.385, 0.416, 0.409);
-      ball(torso, helmetShell, 0, 1, -0.025, 0.391, 0.306, 0.423);
-      ball(torso, visor, 0, 0.956, -0.073, 0.396, 0.231, 0.391);
-      ball(torso, finish, 0, 0.939, -0.021, 0.073, 0.44, 0.443);
-      ball(torso, dark, 0, 0.824, -0.023, 0.38, 0.125, 0.409);
+      ridingHelmet(torso);
     } else {
       cyl(skull, topi, 0, 1.064, 0, 0.126, 0.139, 0.91, 24).scale.z = 0.155;
       for (const y of [1.012, 1.026])

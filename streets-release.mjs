@@ -22,7 +22,16 @@ try {
         ? { width: 390, height: 845 }
         : { width: 1050, height: 625 },
     });
+    const tier = process.env.GRAPHICS_TIER;
+    if (tier) {
+      assert(["Lite", "Eco", "High"].includes(tier));
+      await page.addInitScript(
+        (t) => localStorage.setItem("graphicsTier", t),
+        tier,
+      );
+    }
     page.setDefaultTimeout(120000);
+    console.log(touch ? "Touch" : "Desktop", tier || "auto", url);
     const errors = [];
     page.on("pageerror", (e) => {
       errors.push(e.message);
@@ -39,7 +48,12 @@ try {
     });
     const bytes = [];
     page.on("response", (res) => {
-      for (const f of [expected, "map/frontages.bin", "west.glb"]) {
+      for (const f of [
+        expected,
+        "map/frontages.bin",
+        "west.glb",
+        "bhattay.glb",
+      ]) {
         if (new URL(res.url()).pathname.endsWith("/" + f))
           bytes.push(
             res
@@ -85,13 +99,22 @@ try {
     await page.waitForFunction(
       () => document.querySelector("#tileLabel")?.textContent,
     );
-    assert.equal(bytes.length, 3);
+    assert.equal(bytes.length, 4);
     assert(
       (await Promise.all(bytes)).every(Boolean),
       "Published JS or scene data differs from build",
     );
+    console.log("Build and both GLBs match the release.");
     await snap(touch ? "start-touch" : "start");
     if (!touch) {
+      const toggle = (name) =>
+        page.getByRole("button", { name: "Character · " + name, exact: true });
+      await page.keyboard.press("Escape");
+      await toggle("Bhattay").click();
+      await toggle("Classic").click();
+      await toggle("Bhattay").waitFor();
+      console.log("Character switch passed");
+      await page.keyboard.press("Escape");
       await page.keyboard.down("w");
       await page.waitForFunction(
         () => Number(document.querySelector("#value").textContent) >= 10,

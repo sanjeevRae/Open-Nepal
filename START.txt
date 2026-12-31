@@ -13,7 +13,8 @@ Visit moves to a nearby road. Route lets you drive there.
 Drag to orbit after travel, then move to return to street level.
 Use WASD or arrows to move, F to walk or ride, V to change vehicles,
 Space to brake, C for camera, E to interact and R to reset on a road.
-Escape pauses. T cycles lighting. J opens Heritage. P opens Meet locals.
+Escape pauses. Choose Character to switch between Bhattay and Classic.
+T cycles lighting. J opens Heritage. P opens Meet locals.
 
 These are approximate reconstructions. Do not use for real-world navigation.
 Map data © OpenStreetMap contributors. See licenses/map.txt.

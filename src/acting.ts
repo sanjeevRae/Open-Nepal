@@ -10,10 +10,10 @@ export function express(
   gaze = 0,
 ) {
   const { neck, mood, face } = actor.userData;
-  if (!neck || !mood) return;
+  if (!neck) return;
   const blink = (time + face * 0.73) % (3.1 + 0.21 * (face % 4));
   const closing = Math.max(0, 1 - Math.abs(blink - 0.082) / 0.082);
-  mood.set(speech, closing, smile);
+  mood?.set(speech, closing, smile);
   neck.rotation.set(
     0.025 * Math.sin(time * 2.4) + 0.064 * speech,
     MathUtils.clamp(gaze, -0.54, 0.54) + 0.032 * Math.sin(time * 1.4 + face),
