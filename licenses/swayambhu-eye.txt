@@ -4,6 +4,6 @@ https://creativecommons.org/licenses/by-sa/4.0/
 © Kabinder Magar, licensed under Creative Commons Attribution-ShareAlike 4.0 International.
 
 The original photo is included unchanged as swayambhu-eye.jpg. The eye panels
-and gilt relief on the four faces of the Swayambhunath stupa use perspective
+and gilt relief on the Swayambhunath stupa and smaller chaityas use perspective
 correction and surface shading in Three.js. The resulting panel textures are
 also offered under CC BY-SA 4.0. No endorsement is implied.
