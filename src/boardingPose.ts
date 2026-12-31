@@ -57,11 +57,16 @@ function reach(a: Actor, index: number, end: V, pole: V, weight: number) {
   if (!arm) ankle.quaternion.slerp(top.multiply(bottom).invert(), weight);
 }
 
+// Both the sliding boot and the final driving pose end in the footwell.
+// Keep these targets in metres, including for the shorter Classic rig.
+const footwell = new V(0.126, 0.26, -0.606);
+const seatHeight = -0.56;
 export function seated(
   actor: Actor,
   car: boolean,
   classic: boolean,
   amount: number,
+  moving = false,
 ) {
   const { torso, limbs, joints, ankles } = actor;
   const neck = actor.g.userData.neck;
@@ -98,19 +103,25 @@ export function seated(
       car ? 1.0 : classic ? 0.76 : 0.665,
       amount,
     );
-    blend(
-      car ? 1.61 : 1.08,
-      0,
-      side * (car ? 0.08 : classic ? 0.25 : 0.23),
-      n + 1,
-    );
-    joints[n + 1].rotation.x = lerp(
-      joints[n + 1].rotation.x,
-      car ? -1.28 : -1.45,
-      amount,
-    );
+    if (car) {
+      if (!moving)
+        reach(
+          actor,
+          n + 1,
+          new V(
+            side * footwell.x,
+            footwell.y - seatHeight,
+            footwell.z - 0.026,
+          ).divide(actor.g.scale),
+          new V(0.1 * side, 0.17, -1),
+          amount,
+        );
+      continue;
+    }
+    blend(1.08, 0, side * (classic ? 0.25 : 0.23), n + 1);
+    joints[n + 1].rotation.x = lerp(joints[n + 1].rotation.x, -1.45, amount);
     ankles[i].rotation.set(
-      lerp(ankles[i].rotation.x, car ? -0.29 : 0.39, amount),
+      lerp(ankles[i].rotation.x, 0.39, amount),
       0,
       ankles[i].rotation.z * (1 - amount),
     );
@@ -130,7 +141,7 @@ export function poseTransfer(
   const { torso, g } = a;
   const settle = s(p, car ? 0.355 : 0.18, car ? 0.82 : 0.81);
   const seatedY = car
-    ? -0.56
+    ? seatHeight
     : bullet
       ? classic
         ? 0.057
@@ -218,26 +229,30 @@ export function poseTransfer(
     torso.rotation.z += side * 0.17 * dip;
     neck.rotation.x -= 0.17 * dip;
     const sit = s(p, 0.695, 0.897);
-    seated(a, true, classic, sit);
+    seated(a, true, classic, sit, true);
     for (let i = 0; i < 2; i++) {
       const sign = i ? 1 : -1,
         outer = sign === side;
       const f = outer ? last : first;
       const boot = local(
-        lerp(side * 1.26 + sign * 0.142, side * 0.333 + sign * 0.11, f),
-        0.092 + f * 0.119 + 0.217 * Math.sin(f * Math.PI),
-        0.32 - f * 0.926,
+        lerp(side * 1.26 + sign * 0.142, side * 0.333 + sign * footwell.x, f),
+        lerp(0.092, footwell.y, f) + 0.187 * Math.sin(f * Math.PI),
+        lerp(0.32, footwell.z, f),
       );
       reach(
         a,
         i * 2 + 1,
         boot,
-        new V(side * (0.32 + 0.5 * dip), 0.17, -1),
-        plant * (1 - s(p, 0.724, 0.907)),
+        new V(
+          lerp(side * (0.32 + 0.5 * dip), sign * 0.1, sit),
+          0.17 + 0.64 * dip,
+          -1,
+        ),
+        plant,
       );
       const hold = outer
         ? s(p, 0.01, 0.13) * (1 - s(p, 0.32, 0.478)) +
-          s(p, 0.677, 0.786) * (1 - s(p, 0.9, 1))
+          s(p, 0.6, 0.799) * (1 - s(p, 0.9, 1))
         : s(p, 0.282, 0.464) * (1 - s(p, 0.685, 0.906));
       const handle = outer
         ? local(

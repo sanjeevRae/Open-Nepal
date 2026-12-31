@@ -45,10 +45,7 @@ try {
       root = vec(),
       keys = new Set(),
       v = vec();
-    const update = () => {
-      const speed = foot.move(1 / 60, 0, keys, root, () => false);
-      walker.g.position.copy(root);
-      walker.g.position.y = foot.height + stride(walker, foot, frames++ / 60);
+    const checkHands = () => {
       walker.g.updateMatrixWorld(true);
       mesh.skeleton.update();
       for (const { elbow, points } of hands) {
@@ -61,6 +58,12 @@ try {
           wristError = Math.max(wristError, v.distanceTo(rest));
         }
       }
+    };
+    const update = () => {
+      const speed = foot.move(1 / 60, 0, keys, root, () => false);
+      walker.g.position.copy(root);
+      walker.g.position.y = foot.height + stride(walker, foot, frames++ / 60);
+      checkHands();
       return speed;
     };
     const cycles = [];
@@ -108,7 +111,63 @@ try {
     }
     keys.clear();
     for (let i = 0; i < 95; i++) update();
+    // Sample the real skin on both sides and through the switch to driving.
+    const { poseTransfer, seated } = await import("/src/boardingPose.ts");
+    const center = vec().set(20, 15, 355),
+      yaw = 1.53;
+    let boardingFrames = 0,
+      lowestSole = Infinity,
+      footwell = Infinity,
+      snap = 0;
+    const soles = () =>
+      Math.min(
+        ...walker.ankles.flatMap((ankle) =>
+          [0.078, -0.204].map(
+            (z) => ankle.localToWorld(vec().set(0, -0.088, z)).y - center.y,
+          ),
+        ),
+      );
+    const still = new Foot();
+    for (const car of [false, true]) {
+      for (const side of [-1, 1]) {
+        const count = car ? 135 : 93;
+        for (let n = 0; n <= count; n++) {
+          walker.g.position.copy(center);
+          walker.g.rotation.set(0, -yaw, 0);
+          for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
+          walker.g.position.y += stride(walker, still, n / 60);
+          poseTransfer(
+            walker,
+            { car, side, center, yaw, facing: yaw, progress: n / count },
+            false,
+            true,
+            center.y,
+          );
+          checkHands();
+          lowestSole = Math.min(lowestSole, soles());
+          boardingFrames++;
+        }
+        if (car) {
+          const previous = walker.ankles.map((ankle) =>
+            ankle.getWorldPosition(vec()),
+          );
+          seated(walker, true, false, 1);
+          checkHands();
+          footwell = Math.min(footwell, soles());
+          walker.ankles.forEach((ankle, i) => {
+            snap = Math.max(
+              snap,
+              ankle.getWorldPosition(vec()).distanceTo(previous[i]),
+            );
+          });
+        }
+      }
+    }
     return {
+      boardingFrames,
+      lowestSole,
+      footwell,
+      snap,
       vertices: hands.map((h) => h.points.length),
       frames,
       wristError,
@@ -121,6 +180,11 @@ try {
   });
   console.log(metrics);
   assert(metrics.vertices.every((n) => n > 400) && metrics.wristError < 1e-5);
+  assert(
+    metrics.lowestSole > -0.006 &&
+      metrics.footwell > 0.15 &&
+      metrics.snap < 0.001,
+  );
   const [walk, run] = metrics.cycles;
   assert(
     walk.speed > 1.6 &&
