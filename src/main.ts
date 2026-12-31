@@ -381,6 +381,9 @@ async function boot() {
     "safa-tempo",
   ];
   const catalogue = [...vehicles.available, cabSpec, motorbike, scooter];
+  // Leave enough space for the widest vehicle plus the lateral buffer
+  // used by followingSpeed. Otherwise a parked SUV can stall a whole lane.
+  const passingSpace = Math.max(...catalogue.map((o) => o.halfWidth)) + 0.45;
   const personalScooterIndex = catalogue.length + vehicles.available.length;
   const traffic = [
     ...catalogue,
@@ -634,7 +637,7 @@ async function boot() {
           const yaw = l.angle + (sign < 0 ? pi : 0);
           const curb = Math.max(
             l.w * 0.5 - o.spec.halfWidth - 0.18,
-            l.w * 0.26 + o.spec.halfWidth + 1.35,
+            Math.min(4.08, l.w * 0.26) + o.spec.halfWidth + passingSpace,
           );
           const q = seg.p
             .clone()
