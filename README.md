@@ -42,7 +42,7 @@ Both characters walk at 1.8 m/s. Hold Shift or push the stick to its edge to spr
 
 Press **G** and choose **Walk** at B25 for the stone lane at Khadka Bhadrakali, P15 for Lut Chok or K08 for Buddha Chowk. Open the minimap and choose **Travel to district** for the arches and memorial busts at Shahid Gate, the stone towers of Krishna Mandir, or the carved timber screens at Nyatapola and Kasthamandap.
 
-Try **G → W06 → Walk** for Maitri Nagar or **G → AD20 → Drive** for the Satdobato area. Search **Hakha Marg** or **Yala Mula** for AA19 in Patan. On touch devices, open the minimap and choose **Explore 1,024 tiles**.
+Try **G → W06 → Walk** for Maitri Nagar or **G → AD20 → Drive** for the Satdobato area. At **Z29** in Kaushaltar, ride under the pedestrian bridge or climb the stairs from the outer footpaths. Search **Hakha Marg** or **Yala Mula** for AA19 in Patan. On touch devices, open the minimap and choose **Explore 1,024 tiles**.
 
 The street renderer uses 590 usable views from three supplied archives (11, 294 and 285). For 98 more tiles, it interpolates colors from at least two adjacent references. The other 336 tiles use the map and default materials. The third archive spans V16 through AF32, with 326 folders and 285 images. Missing views retain the underlying streets and buildings. The references guide entrance colors, planting, and paving for untagged lanes. Street widths, routes and building footprints come from the map data. Tagged surfaces, special buildings and authored shopfronts take priority. The placement of shops, fabrics and street furniture is illustrative. Neither the archives nor their images ship in the game.
 

@@ -49,6 +49,35 @@ try {
   await page.goto(url);
   await ready();
   const report = [];
+  // At Z29 both pairs of stairs should lead to the same deck. A player
+  // crossing the same coordinates underneath it must stay at road level.
+  const levels = await page.evaluate(async () => {
+    const { crossingHeight } = await import("/src/kaushaltar.ts");
+    const length = Math.hypot(2.5, 32);
+    const sample = (x, z, h) =>
+      crossingHeight(
+        4398.25 + (32 * x - 2.5 * z) / length,
+        2826.5 + (2.5 * x + 32 * z) / length,
+        h,
+      );
+    const results = [];
+    for (const sign of [-1, 1]) {
+      let level = 0;
+      for (let i = 130; i >= 0; i--)
+        level = sample((sign * i) / 10, length / 2, level);
+      results.push(level);
+      for (let i = 0; i <= 320; i++)
+        level = sample(0, length * (0.5 - i / 320), level);
+      results.push(level);
+      for (let i = 0; i <= 130; i++)
+        level = sample((sign * i) / 10, -length / 2, level);
+      results.push(level);
+      for (let i = -120; i <= 120; i++) level = sample(i / 10, sign * 7, level);
+      results.push(level);
+    }
+    return results;
+  });
+  assert.deepEqual(levels, [6, 6, 0, 0, 6, 6, 0, 0]);
   for (const [id, ride] of touch
     ? [
         ["AA19", false],

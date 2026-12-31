@@ -1,3 +1,4 @@
+import { crossingHeight } from "./kaushaltar";
 import { loadHelmet, outfit } from "./helmet";
 import { motorbike, scooter, cabSpec, type VehicleSpec } from "./fleet";
 import {
@@ -448,18 +449,20 @@ async function boot() {
   const parkedBody = (v: G) => body(v.position, -v.rotation.y, sizeOf(v));
   let waiting: RoadUser | undefined;
   let previousVehicle = motor;
+  let onBridge = 0;
   function occupiedBodies() {
     const fixed: Body[] = [];
     for (const v of [sedan, bikeRoot])
       if (!ride || motor !== v) fixed.push(parkedBody(v));
-    fixed.push(
-      body(
-        player,
-        ride ? heading : foot.facing,
-        ride ? sizeOf(motor) : pedestrian,
-        ride ? speed : 0,
-      ),
-    );
+    if (onBridge < 2)
+      fixed.push(
+        body(
+          player,
+          ride ? heading : foot.facing,
+          ride ? sizeOf(motor) : pedestrian,
+          ride ? speed : 0,
+        ),
+      );
     if (broken.visible) fixed.push(parkedBodyBike());
     if (transfer?.phase === "seat") {
       fixed.push(body(transfer.stand, transfer.yaw, pedestrian));
@@ -1972,6 +1975,10 @@ async function boot() {
       msg("Finish on foot or choose another job");
       return;
     }
+    if (onBridge > 0) {
+      msg("Come down the steps to board");
+      return;
+    }
     if (!ride && (foot.height > 0 || foot.vertical > 0)) {
       msg("Land before getting in");
       return;
@@ -2230,6 +2237,7 @@ async function boot() {
     drive.reset();
     fallen = carHit = 0;
     player.copy(p);
+    onBridge = 0;
     speed = 0;
     exiting = false;
     skipStop = undefined;
@@ -2977,6 +2985,9 @@ async function boot() {
     } else if (!ride) {
       speed = foot.move(dt, heading, held, player, (x, z) => {
         if (world.blocked(x, z) || !contains(boundary, x, z)) return true;
+        const nextHeight = crossingHeight(x, z, onBridge);
+        if (Math.abs(nextHeight - onBridge) > 0.32) return true;
+        if (nextHeight > 2) return false;
         const contact = (p: V, r: number) =>
           Math.hypot(x - p.x, z - p.z) < r &&
           Math.hypot(x - p.x, z - p.z) <
@@ -3014,6 +3025,7 @@ async function boot() {
           )
         );
       });
+      onBridge = crossingHeight(player.x, player.z, onBridge);
     } else {
       const turn = +held.has("d") - +held.has("a"),
         gas = +held.has("w") - +held.has("s");
@@ -3203,7 +3215,7 @@ async function boot() {
   let lastDial = -1,
     nextMap = 0;
   function render() {
-    const level = pavement(player);
+    const level = pavement(player) + onBridge;
     const baseHeight = level + (ride ? 0 : foot.height);
     visitor.g.rotation.y = Math.atan2(
       visitor.g.position.x - player.x,
@@ -3671,7 +3683,8 @@ async function boot() {
               Math.ceil(remaining) +
               "s"
             : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
-    const closest = !ride && nearestVehicle();
+    $("travelMode").hidden = $("vehicleButton").hidden = onBridge > 0;
+    const closest = !ride && !onBridge && nearestVehicle();
     const mode = waiting
       ? "Cancel stop"
       : transfer
@@ -4025,7 +4038,7 @@ async function boot() {
         actor: walker.g.position.toArray(),
         energy: foot.energy,
         height: foot.height,
-        level: pavement(player),
+        level: pavement(player) + onBridge,
         visited: visited.size,
         fallen,
         hike: hike?.index,

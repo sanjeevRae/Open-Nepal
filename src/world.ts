@@ -1,3 +1,4 @@
+import { crossing } from "./kaushaltar";
 import { setts, hatch, footShade } from "./lane";
 import { Distribution } from "./distribution";
 import { loadStudy, patch, streetHouse, study } from "./streetscape";
@@ -353,6 +354,12 @@ function tile(
     const [, surface, laneCount, sidewalk, bridge, oneway] = ways[wi] ?? [
       0, 0, 0, 0, 0, 0,
     ];
+    // This is a pedestrian overpass, not a surface crossing. Its railings
+    // must not be rendered across the two carriageways below.
+    if (k === "18_11" && wi === 43 && bridge) {
+      crossing(props);
+      continue;
+    }
     let x = a / 2,
       z = b / 2,
       dx = (c - a) / 2,
