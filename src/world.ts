@@ -857,6 +857,10 @@ function tile(
           }
           continue;
         }
+        // Footprint winding varies by OSM way. Read each printed facade from
+        // outside the building so shop and campus lettering faces the street.
+        const left = sign > 0 ? p : u,
+          right = sign > 0 ? u : p;
         if (school || (full && home && style % 4 === 1)) {
           const variant = (style % 4) + (Math.floor(style / 7) % 4);
           const u0 = 0.004 + (variant % 2) * 0.5,
@@ -911,8 +915,8 @@ function tile(
           }
           const bays = full ? Math.max(1, Math.round(n / 3)) : 1;
           for (let colId = 0; colId < bays; colId++) {
-            const a = p.clone().lerp(u, colId / bays),
-              b = p.clone().lerp(u, (colId + 1) / bays);
+            const a = left.clone().lerp(right, colId / bays),
+              b = left.clone().lerp(right, (colId + 1) / bays);
             for (let f = 0; f < stories; f += full ? 2 : stories) {
               const y = f ? (f * h) / stories : -0.36,
                 Y = (Math.min(stories, f + 2) * h) / stories,
@@ -998,10 +1002,10 @@ function tile(
         }
         front.add(
           [
-            [p.x, -0.2, p.y],
-            [u.x, -0.2, u.y],
-            [u.x, h, u.y],
-            [p.x, h, p.y],
+            [left.x, -0.2, left.y],
+            [right.x, -0.2, right.y],
+            [right.x, h, right.y],
+            [left.x, h, left.y],
           ],
           full
             ? new T.Color(col).lerp(new T.Color("#ffffff"), 0.43).getStyle()
