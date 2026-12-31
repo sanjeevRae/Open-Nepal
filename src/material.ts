@@ -40,50 +40,63 @@ function surface(name: string) {
   if (name === "diff") t.colorSpace = T.SRGBColorSpace;
   return t;
 }
+// The three color attributes on the asphalt are signed edge distance,
+// lane count and local dust. All surface noise stays anchored in metres.
 const roughness = surface("rough");
-export const road = new T.MeshPhongMaterial({
+const wet = texture("wet");
+wet.colorSpace = T.NoColorSpace;
+export const roadSky = { value: new T.Color(0xb79a7e) };
+export const road = new T.MeshStandardMaterial({
   map: surface("diff"),
   normalMap: surface("nor_gl"),
-  normalScale: new T.Vector2(0.65, 0.65),
+  normalScale: new T.Vector2(0.73, 0.73),
+  roughnessMap: roughness,
+  roughness: 1,
+  metalness: 0,
   vertexColors: true,
-  specularMap: texture("wet", 0.42),
-  shininess: 21,
-  specular: 0xffd391,
   side: T.DoubleSide,
 });
 road.onBeforeCompile = (shader) => {
-  shader.uniforms.asphaltRoughness = { value: roughness };
-  shader.uniforms.wear = { value: wear };
+  Object.assign(shader.uniforms, {
+    wear: { value: wear },
+    wetMask: { value: wet },
+    roadSky,
+  });
   shader.fragmentShader =
-    "uniform sampler2D wear,asphaltRoughness;\n" +
+    "uniform sampler2D wear,wetMask; uniform vec3 roadSky;\n" +
     shader.fragmentShader
       .replace("#include <color_fragment>", "")
       .replace(
-        "#include <specularmap_fragment>",
-        `
-        #include <specularmap_fragment>
-        float polish=1.-texture2D(asphaltRoughness,vMapUv).r;
-        specularStrength*=.16+.84*polish*polish;
-      `,
-      )
-      .replace(
         "#include <map_fragment>",
         `
- #include <map_fragment>
- float grime=texture2D(wear,vMapUv*.9).r;
- float edge=smoothstep(.72,1.,abs(vColor.r));
- float rut=abs(fract((vColor.r+.0001)*vColor.g)-.5);
- float track=1.-smoothstep(.065,.16,abs(rut-.212));
- diffuseColor.rgb*=clamp(.45+.85*grime,.36,1.3)*(1.-.19*track);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.245,.19,.138)*grime,edge*.56);
- `,
+    #include <map_fragment>
+    float grit=texture2D(wear,vMapUv*3.71).r;
+    float chips=texture2D(wear,vMapUv*.91).r;
+    float patches=texture2D(wear,vMapUv*.213).r;
+    float rim=smoothstep(.68,1.02,abs(vColor.r)+.24*(chips-.5)+.13*(grit-.5));
+    float rut=abs(fract((vColor.r+.0001)*vColor.g)-.5);
+    float tyre=1.-smoothstep(.052,.15,abs(rut-.212));
+    float polished=texture2D(wetMask,vMapUv*.42).r*(1.-rim);
+    diffuseColor.rgb*=clamp(.31+.67*chips+.34*patches+.29*grit,.46,1.32)*(1.-.18*tyre);
+    vec3 dust=mix(vec3(.157,.144,.131),vec3(.303,.221,.153),vColor.b);
+    diffuseColor.rgb=mix(diffuseColor.rgb,dust*(.31+chips*.64),rim*.67);
+    diffuseColor.rgb*=1.-.15*polished;
+    `,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `
+    #include <roughnessmap_fragment>
+    roughnessFactor=clamp(.52+.47*roughnessFactor+.17*rim-.095*tyre-.19*polished,.55,1.);
+    `,
       )
       .replace(
         "#include <opaque_fragment>",
         `
- float skyPower = pow(1.0 - abs(dot(normal,normalize(vViewPosition))), 3.0);
- outgoingLight = mix(outgoingLight,vec3(.55,.53,.49),specularStrength * skyPower*.35);
- #include <opaque_fragment>`,
+    float grazing=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),4.);
+    outgoingLight=mix(outgoingLight,roadSky,.24*grazing*(1.-roughnessFactor)*polished);
+    #include <opaque_fragment>
+    `,
       );
 };
 
@@ -122,7 +135,12 @@ facades.onBeforeCompile = (shader) => {
   float shadow=1.-.22*smoothstep(.73,1.,fract(q.y));
   float tint=fract(sin(style*19.+column*12.)*442.3);
   vec3 finish=mix(vec3(.93,.96,1.05),vec3(1.09,.99,.89),tint);
-  diffuseColor*=wall*vec4(ao*shadow*(.77+.33*stain)*finish,1.);
+  float leaks = texture2D(wear,vec2(q.x*1.28,q.y*.132+seed*.34)).r;
+  float mottling = texture2D(wear,q*vec2(.28,.35)+seed*.138).r;
+  float salt = smoothstep(.56,.78,leaks+.22*mottling)*(1.-smoothstep(.15,1.1,q.y));
+  float drips = smoothstep(.62,.89,leaks)*smoothstep(.23,.84,fract(q.y));
+  wall.rgb=mix(wall.rgb,wall.rgb*vec3(.57,.435,.318),salt*.74+drips*.54);
+  diffuseColor*=wall*vec4(ao*shadow*(.68+.32*stain+.21*mottling)*finish,1.);
 `,
     );
 };

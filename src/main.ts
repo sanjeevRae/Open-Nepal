@@ -1,6 +1,6 @@
 import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
-import { loadHarmika } from "./swayambhu";
+import { loadHarmika } from "./chaitya";
 import { showWest, westPanel } from "./westTour";
 import { loadWest, westStops } from "./west";
 import { explore as showGrid, explorePanel } from "./explore";

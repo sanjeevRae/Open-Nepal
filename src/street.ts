@@ -1,5 +1,6 @@
-import { frieze } from "./ornament";
-import { newari, hillHouse, triplePagoda } from "./nepali";
+import { crown } from "./chaitya";
+import { frieze, jaali } from "./ornament";
+import { newari, hillHouse, triplePagoda, tile } from "./nepali";
 import { homes, facadeMap, lime, goldLeaf, paving, stone } from "./material";
 import * as T from "three";
 import {
@@ -63,11 +64,13 @@ const foliage = new T.MeshLambertMaterial({
     let rnd = random(114);
     for (let k = 0; k < 155; k++) {
       let theta = rnd() * pi * 2,
-        r = Math.sqrt(rnd()) * 213,
+        r =
+          Math.sqrt(rnd()) *
+          (198 + 17 * Math.sin(theta * 6) + 16 * Math.sin(theta * 9)),
         x = 256 + Math.sin(theta) * r,
         y = 256 + Math.cos(theta) * r;
       let shade = 0.64 + ((512 - y) / 512) * 0.44 + rnd() * 0.32;
-      for (let i = 0; i < 54; i++) {
+      for (let i = 0; i < 39; i++) {
         let a = rnd() * pi * 2,
           t = Math.sqrt(rnd()) * 42,
           l = shade * (0.6 + rnd() * 0.76);
@@ -87,6 +90,20 @@ const foliage = new T.MeshLambertMaterial({
     }
   }),
 });
+// Thin backlit leaves pick up some of the directional light even when
+// their shaded faces point towards the player.
+foliage.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `
+    #if NUM_DIR_LIGHTS > 0
+      float lightThrough=max(0.,dot(-normal,directionalLights[0].direction));
+      float forwardLight=pow(max(0.,dot(-normalize(vViewPosition),directionalLights[0].direction)),3.);
+      outgoingLight+=diffuseColor.rgb*vec3(1.18,1.05,.51)*directionalLights[0].color*lightThrough*(.06+.205*forwardLight);
+    #endif
+    #include <opaque_fragment>`,
+  );
+};
 export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
   let t = group(g, x, 0, z);
   t.scale.setScalar(0.65 + r() * 0.51);
@@ -226,70 +243,19 @@ export function stupa(g: T.Object3D, streams = 8) {
   let t = group(g);
   for (let i = 0; i < 4; i++)
     cyl(t, lime, 0, 0.38 + 0.72 * i, 0, 9 - i * 0.8, 0.76, 1, 32);
-  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), goldLeaf);
-  dome.position.set(0, 2.66, 0);
-  dome.scale.set(6.5, 6, 6.5);
-  t.add(dome);
+  crown(t);
   for (let i = 0; i < 32; i++) {
     const q = group(t, 0, 0, 0, (i * pi) / 16);
     box(q, lime, 0, 1.11, 8.63, 1.76, 2.221, 0.53);
     box(q, "#453328", 0, 1.09, 8.932, 1.284, 1.046, 0.078);
     box(q, "#a2341d", 0, 1.714, 9.04, 1.46, 0.139, 0.589).rotation.x = 0.29;
+    if (i % 4 === 0) frieze(q, 1.658, 9.35, 1.51, 0.183);
     box(q, ivory, 0, 2.19, 8.71, 1.794, 0.112, 0.761);
     for (let j = -1; j <= 1; j++) {
       cyl(q, "#ab7129", j * 0.388, 1.1, 9, 0.161, 0.738);
       for (let h of [0.822, 1.34]) cyl(q, gold, j * 0.388, h, 9, 0.166, 0.036);
     }
   }
-  cyl(t, gold, 0, 8.26, 0, 2.9, 0.49, 0.74, 32);
-  box(t, ivory, 0, 9.5, 0, 3.45, 2.28, 3.45);
-  let eyes = new T.MeshBasicMaterial({
-    map: painted(384, 210, (c) => {
-      c.fillStyle = "#ffe5a4";
-      c.fillRect(0, 0, 384, 210);
-      for (let i of [0, 1]) {
-        c.save();
-        if (i) {
-          c.translate(384, 0);
-          c.scale(-1, 1);
-        }
-        c.strokeStyle = "#18192f";
-        c.lineWidth = 12;
-        c.beginPath();
-        c.moveTo(8, 48);
-        c.quadraticCurveTo(91, -1, 161, 62);
-        c.stroke();
-        c.beginPath();
-        c.moveTo(18, 75);
-        c.quadraticCurveTo(81, 42, 159, 88);
-        c.quadraticCurveTo(95, 162, 18, 75);
-        c.fillStyle = "white";
-        c.fill();
-        c.stroke();
-        c.fillStyle = "#152247";
-        c.beginPath();
-        c.arc(97, 87, 27, 0, pi * 2);
-        c.fill();
-        c.restore();
-      }
-      c.fillStyle = "red";
-      c.beginPath();
-      c.arc(192, 34, 16, 0, pi * 2);
-      c.fill();
-      c.fillStyle = "#1c4195";
-      c.font = "700 110px Noto Sans Devanagari";
-      c.fillText("१", 163, 182);
-    }),
-  });
-  for (let i = 0; i < 4; i++)
-    panel(group(t, 0, 0, 0, (i * pi) / 2), eyes, 0, 9.56, 1.73, 3.43, 2.05);
-  for (let i = 0; i < 14; i++) {
-    let r = 2.82 - i * 0.18;
-    cyl(t, i % 2 ? "#db8120" : gold, 0, 10.9 + i * 0.55, 0, r, 0.58, 0.84, 24);
-    cyl(t, gold, 0, 10.72 + i * 0.55, 0, r + 0.13, 0.105, 1, 24);
-  }
-  cyl(t, gold, 0, 18.5, 0, 1.53, 0.66, 0.2, 24);
-  cyl(t, gold, 0, 19.42, 0, 0.31, 2, 0);
   for (let i = 0; i < streams; i++)
     flags(
       t,
@@ -324,6 +290,20 @@ export function pagoda(g: T.Object3D) {
       }
       box(face, dark, 0, 1.4, w * 0.5, w * 0.37, 2.8, 0.15);
       box(face, gold, 0, 2.78, w * 0.5, w * 0.39, 0.142, 0.22);
+      panel(face, jaali, 0, 1.671, w * 0.5 + 0.161, w * 0.344, 1.79);
+      frieze(face, 2.625, w * 0.5 + 0.202, w * 0.444, 0.286);
+      for (const s of [-1, 1])
+        box(
+          face,
+          "#6e3623",
+          s * w * 0.18,
+          1.313,
+          w * 0.5 + 0.19,
+          0.125,
+          2.675,
+          0.113,
+        );
+      box(face, "#985930", 0, 0.57, w * 0.5 + 0.182, w * 0.411, 0.137, 0.16);
       frieze(face, 2.62, w * 0.52 + 0.168, w + 0.2, 0.245);
     }
     for (let k = 0; k < 4; k++) {
@@ -619,7 +599,18 @@ export function district() {
         0.82,
         0.38,
       );
-      cyl(wall, "#242932", 2, stories * 3.24 + 1, -1.3, 0.94, 2.01);
+      const roof = stories * 3.24;
+      const X = i % 2 === 0 ? 2 : -3.8;
+      cyl(wall, "#242932", X, roof + 1, -1.39, 0.89, 1.94, 0.974, 18);
+      for (const y of [0.35, 0.64, 1.54, 1.78])
+        cyl(wall, "#35373a", X, roof + y, -1.39, 0.926, 0.072, 1, 18);
+      cyl(wall, "#1c1d22", X, roof + 2, -1.39, 0.5, 0.134);
+      if (i % 3 === 0) {
+        box(wall, "#756358", -X, roof + 1.14, -3.79, 3.43, 2.28, 3.39);
+        box(wall, ivory, -X, roof + 2.31, -3.79, 3.71, 0.17, 3.65);
+        box(wall, dark, -X, roof + 1.31, -2.064, 1.65, 1.05, 0.082);
+        box(wall, metal, -X, roof + 1.31, -2, 0.094, 1.05, 0.092);
+      }
     }
     for (let i = -1; i < 8; i++) {
       let z = -i * 27 - 7;
@@ -807,11 +798,25 @@ export function tieredTemple(g: T.Object3D, tiers = 3, gilded = false) {
         0.15,
       );
       box(face, gold, 0, 2.78, w * 0.5, w * 0.39, 0.142, 0.22);
+      panel(face, jaali, 0, 1.671, w * 0.5 + 0.161, w * 0.344, 1.79);
+      frieze(face, 2.625, w * 0.5 + 0.202, w * 0.444, 0.286);
+      for (const s of [-1, 1])
+        box(
+          face,
+          "#6e3623",
+          s * w * 0.18,
+          1.313,
+          w * 0.5 + 0.19,
+          0.125,
+          2.675,
+          0.113,
+        );
+      box(face, "#985930", 0, 0.57, w * 0.5 + 0.182, w * 0.411, 0.137, 0.16);
     }
     for (let k = 0; k < 4; k++) {
       let roof = cyl(
         g,
-        gilded ? goldLeaf : k == 0 ? "#733a24" : k % 2 ? "#452e26" : "#55352c",
+        gilded ? goldLeaf : tile,
         0,
         y + 3.1 + k * 0.46,
         0,

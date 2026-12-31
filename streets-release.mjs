@@ -51,6 +51,7 @@ try {
       for (const f of [
         expected,
         "map/frontages.bin",
+        "map/streetscape.bin",
         "west.glb",
         "bhattay.glb",
       ]) {
@@ -99,12 +100,29 @@ try {
     await page.waitForFunction(
       () => document.querySelector("#tileLabel")?.textContent,
     );
-    assert.equal(bytes.length, 4);
+    assert.equal(bytes.length, 5);
     assert(
       (await Promise.all(bytes)).every(Boolean),
       "Published JS or scene data differs from build",
     );
-    console.log("Build and both GLBs match the release.");
+    console.log("Build, street data and both GLBs match the release.");
+    async function jump() {
+      const energy = () =>
+        page.locator("#energy").evaluate((el) => parseFloat(el.style.width));
+      const before = await energy();
+      if (touch) await select("#jump");
+      else await page.keyboard.press("Space");
+      await page.waitForFunction(
+        (prior) =>
+          parseFloat(document.querySelector("#energy").style.width) < prior - 5,
+        before,
+      );
+      await page.screenshot({
+        path: dir + "/" + (touch ? "jump-touch" : "jump") + ".jpg",
+        quality: 93,
+      });
+      console.log("Jump registered at", await energy(), "% stamina");
+    }
     await snap(touch ? "start-touch" : "start");
     if (!touch) {
       const toggle = (name) =>
@@ -136,6 +154,19 @@ try {
         await page.waitForFunction(
           () => Number(document.querySelector("#value").textContent) > 1,
         );
+        if (tile === "K11") {
+          await page.waitForFunction(
+            () => Number(document.querySelector("#value").textContent) === 6,
+          );
+          await snap("walk");
+          await page.keyboard.down("Shift");
+          await page.waitForFunction(
+            () => Number(document.querySelector("#value").textContent) >= 20,
+          );
+          await snap("sprint");
+          await jump();
+          await page.keyboard.up("Shift");
+        }
         await page.keyboard.up("w");
         await snap(tile);
       }
@@ -175,6 +206,7 @@ try {
         type: "touchEnd",
         touchPoints: [],
       });
+      await jump();
       await snap("Kalimati-touch");
     }
     assert.deepEqual(errors, []);

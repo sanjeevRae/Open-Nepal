@@ -300,6 +300,39 @@ export function krishna(g: G) {
   }
   pinnacle(g, 0, 12.68, 0, 2.81, 10.5);
 }
+// Recessed arches follow the taper of the shaft. The voussoirs share the
+// limestone material and sit forward of the darker inner return.
+const archProfile = new T.TorusGeometry(0.514, 0.083, 5, 16, pi);
+const fanlight = new T.CircleGeometry(0.495, 16, 0, pi);
+const blueGlass = new T.MeshPhongMaterial({
+  map: lime.map,
+  color: 0x223440,
+  specular: 0x635344,
+  shininess: 26,
+});
+function towerOpening(parent: G, r: number, base: boolean) {
+  const g = group(parent, 0, base ? 2.13 : 2.37, r - 0.074);
+  g.rotation.x = -0.0372;
+  const h = base ? 1.82 : 1.49;
+  box(g, ashlar, 0, h * 0.5, 0.015, 1.235, h + 0.074, 0.122);
+  box(g, blueGlass, 0, h * 0.5, 0.086, 0.956, h, 0.052);
+  put(g, fanlight, blueGlass, 0, h, 0.118);
+  put(g, archProfile, white, 0, h, 0.142);
+  for (const side of [-1, 1]) {
+    box(g, white, 0.543 * side, h / 2, 0.152, 0.136, h, 0.19);
+    box(g, ashlar, 0.549 * side, h - 0.025, 0.201, 0.209, 0.127, 0.206);
+  }
+  box(g, white, 0, -0.044, 0.175, 1.47, 0.13, 0.337);
+  box(g, ashlar, 0, -0.162, 0.098, 1.319, 0.097, 0.269);
+  box(g, white, 0, h + 0.509, 0.168, 0.16, 0.245, 0.194);
+  box(g, "#887459", 0, h * 0.5, 0.126, 0.051, h, 0.042);
+  box(g, "#887459", 0, h, 0.126, 1.01, 0.068, 0.059);
+  if (base)
+    for (let j = -1; j <= 1; j++)
+      box(g, wood, j * 0.333, 0.375, 0.272, 0.036, 0.754, 0.034);
+  if (base) box(g, wood, 0, 0.755, 0.272, 1.016, 0.04, 0.041);
+}
+
 export function dharahara(g: G) {
   for (let i = 0; i < 10; i++)
     cyl(g, stone, 0, 0.09 + 0.18 * i, 0, 12.6 - 0.55 * i, 0.19, 1, 48);
@@ -313,6 +346,30 @@ export function dharahara(g: G) {
       box(axis, "#b4a081", 0, 0.057, r, r * 0.132, 0.012, 0.21);
   }
   archedDoor(group(g, 0, 1.795, 0), 6.53);
+  // Concentric paving bands and a continuous carved bed under the gallery.
+  for (const r of [13.28, 15.63, 16.62]) {
+    const band = new T.RingGeometry(r - 0.086, r + 0.086, 96);
+    put(g, band, "#79523d", 0, 0.071, 0).rotation.x = -pi / 2;
+  }
+  for (let i = 0; i < 10; i++) {
+    const radius = 12.615 - 0.55 * i;
+    cyl(
+      g,
+      i % 2 ? ashlar : stone,
+      0,
+      0.175 + 0.18 * i,
+      0,
+      radius,
+      0.044,
+      1,
+      64,
+    );
+  }
+  for (let i = 0; i < 32; i++) {
+    const f = group(g, 0, 0, 0, (i * pi) / 16);
+    frieze(f, 53.305, 4.666, 0.94, 0.568, true);
+    box(f, ashlar, 0, 53.866, 4.634, 0.23, 0.245, 0.312);
+  }
   // 72 m to the tip including the bronze mast.
   cyl(g, white, 0, 27.5, 0, 6.6, 55, 0.69, 64);
   for (let i = 0; i < 9; i++) {
@@ -322,13 +379,7 @@ export function dharahara(g: G) {
       cyl(g, white, 0, y + d, 0, r + 0.15, 0.19, 1, 48);
     for (let j = 0; j < 8; j++) {
       const slot = group(g, 0, y, 0, (j * pi) / 4 + ((i % 2) * pi) / 8);
-      for (const [c, z, d] of [
-        [ashlar, r - 0.08, 0.31],
-        ["#19222c", r - 0.014, 0.202],
-      ] as const) {
-        const port = cyl(slot, c, 0, 3.5, z, d, 0.092, 1, 16);
-        port.rotation.x = pi / 2;
-      }
+      if (i || j !== 0) towerOpening(slot, r, i === 0);
     }
   }
   for (let i = 0; i < 6; i++)
@@ -336,6 +387,8 @@ export function dharahara(g: G) {
   cyl(g, "#2e363e", 0, 57.6, 0, 4.67, 3.6, 1, 48);
   for (let j = 0; j < 40; j++) {
     const f = group(g, 0, 55.7, 0, (j * pi) / 20);
+    rod(f, white, [0, -1.92, 4.62], [0, -0.19, 6.37], 0.094, 1, 6);
+    box(f, ashlar, 0, -1.82, 4.665, 0.23, 0.41, 0.231);
     cyl(f, white, 0, 1.8, 4.68, 0.114, 3.6, 1, 8);
     cyl(f, wood, 0, 0.8, 6.87, 0.055, 1.58, 1, 6);
     box(f, wood, 0, 1.59, 6.87, 1.14, 0.08, 0.095);

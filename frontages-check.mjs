@@ -13,6 +13,55 @@ const [survey] = map("detail");
 const bundles = new Map();
 const counts = {};
 const shops = [];
+function sourceCell(id) {
+  const file = id
+    .split("_")
+    .map((n) => Math.floor(n / 4))
+    .join("_");
+  if (!bundles.has(file)) bundles.set(file, map(file));
+  return bundles.get(file)[id];
+}
+
+const [profiles, lots] = map("streetscape");
+assert.equal(Object.keys(profiles).length, 305);
+for (const [index, sample] of Object.entries(profiles)) {
+  assert(grid.tiles[index] && sample.length === 5);
+  assert(sample.slice(0, 2).every((c) => /^#[0-9a-f]{6}$/.test(c)));
+  assert(
+    sample.slice(2).every((i) => Number.isInteger(i) && i >= 0 && i <= 100),
+  );
+}
+let fronts = 0,
+  tips = 0;
+for (const [id, [faces, ends]] of Object.entries(lots)) {
+  const [roads, houses] = sourceCell(id);
+  assert(Object.keys(faces).length <= 18);
+  for (const [index, [edge, clearance]] of Object.entries(faces)) {
+    assert(
+      Number.isInteger(edge) && edge >= 0 && edge * 2 < houses[index].length,
+    );
+    assert(!cells[id]?.shops?.[index] && clearance >= 1 && clearance <= 11);
+    fronts++;
+  }
+  assert.equal(new Set(ends).size, ends.length);
+  for (const end of ends) {
+    const ix = Math.floor(end / 2);
+    const tags = survey[id]?.[0]?.[ix];
+    const width = tags?.[0] / 10 || roads[ix][0];
+    assert(Number.isInteger(end) && !tags?.[4] && width >= 2.5 && width <= 7);
+    tips++;
+  }
+}
+console.log(
+  Object.keys(lots).length,
+  "street cells",
+  fronts,
+  "candidate walls",
+  tips,
+  "lane ends",
+);
+assert.equal(fronts, 17636);
+assert.equal(tips, 3738);
 for (const index in tones) {
   const record = tones[index];
   assert(grid.tiles[index] && record.length === 3);
@@ -25,12 +74,7 @@ for (const [id, props] of Object.entries(cells)) {
   );
   for (const [kind, items] of Object.entries(props))
     counts[kind] = (counts[kind] ?? 0) + Object.keys(items).length;
-  const file = id
-    .split("_")
-    .map((n) => Math.floor(n / 4))
-    .join("_");
-  if (!bundles.has(file)) bundles.set(file, map(file));
-  const [roads, houses] = bundles.get(file)[id];
+  const [roads, houses] = sourceCell(id);
   for (const ix of props.street ?? []) {
     const [, x, z, u, v] = roads[ix];
     assert(!survey[id]?.[0]?.[ix]?.[4], "Sidewalk on bridge");

@@ -1,3 +1,4 @@
+import { roadsideChaitya, memorial } from "./chaitya";
 import { parkX, parkZ } from "./buddhaPark";
 import { patanShrine } from "./patan";
 import { fit } from "./survey";
@@ -90,8 +91,7 @@ export const additional = sites.filter(
       (!detailed.some((s) => Math.hypot(x - s.x, z - s.z) < 10) &&
         x !== 4138.4)),
 );
-const brass = "#bd8541",
-  timber = "#40261e";
+const brass = "#bd8541";
 function spire(g: G, x: number, y: number, z: number, s: number) {
   const q = group(g, x, y, z);
   q.scale.setScalar(s);
@@ -226,10 +226,7 @@ export function feature(g: G, p: Point) {
   }
   if (b === "stupa" || m === "stupa") {
     q.scale.setScalar(s / 18);
-    cyl(q, lime, 0, 1, 0, 9, 2, 0.84, 20);
-    ball(q, lime, 0, 2, 0, 13, 12, 13);
-    box(q, "#f9da91", 0, 9, 0, 3, 3, 3);
-    cyl(q, goldLeaf, 0, 14, 0, 2.8, 8, 0.04, 16);
+    roadsideChaitya(q);
   } else if (b === "temple" || b === "shrine" || b === "pagoda") {
     const dims = fit[Math.round(10 * x) + ":" + Math.round(10 * z)];
     if (dims) {
@@ -245,8 +242,6 @@ export function feature(g: G, p: Point) {
       name === "Bhairabnath Temple" || b === "pagoda" ? 3 : w > 10 ? 2 : 1,
     );
   } else if (h === "monument") {
-    box(q, stone, 0, 0.42, 0, 2, 0.86, 2);
-    box(q, timber, 0, 1.7, 0, 1.36, 1.88, 1.36);
-    cyl(q, brass, 0, 3.97, 0, 0.6, 2.7, 0.09, 6);
+    memorial(q);
   }
 }

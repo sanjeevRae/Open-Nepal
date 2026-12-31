@@ -1,3 +1,4 @@
+import { loadStudy, patch, streetHouse, study } from "./streetscape";
 import { courtWall } from "./ornament";
 import { tile as roofTile } from "./nepali";
 import { type Cell, westCells, westShop, westStreet } from "./west";
@@ -39,7 +40,7 @@ import {
 } from "./heritage";
 import * as T from "three";
 import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
-import { road, texture, facades, paintLines } from "./material";
+import { road, roadSky, texture, facades, paintLines } from "./material";
 import {
   courtyard,
   along,
@@ -54,7 +55,12 @@ type Tones = Record<number, [warm: number, green: number, pale: number]>;
 let tones: Tones = {},
   extraStreets: Record<string, Cell> = {};
 export async function loadFrontages() {
-  [tones, extraStreets] = await data("frontages");
+  const [fronts, analysis] = await Promise.all([
+    data("frontages"),
+    data("streetscape"),
+  ]);
+  [tones, extraStreets] = fronts;
+  loadStudy(analysis);
 }
 const precincts = valleySites.filter(([, , , , type]) =>
   [
@@ -93,6 +99,8 @@ function streetFinish(x: number, z: number, style: number) {
     const [warm, , pale] = palette;
     const pick = (style >>> 7) % 100;
     if (pick < 10 + warm * 0.55) return earthen[style % 4];
+    const sample = study(x, z);
+    if (sample && pick > 62) return sample[style & 8 ? 1 : 0];
     if (pick > 90 - pale * 0.48) return limewash[style % 4];
   }
   return plaster[style % 8];
@@ -198,6 +206,7 @@ function tile(
   const [ii, jj] = k.split("_").map(Number),
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
+  const lotStudy = patch(k);
   const streetDetails = full ? (westCells[k] ?? extraStreets[k]) : undefined;
   const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
@@ -355,7 +364,19 @@ function tile(
       strip(0, w, -0.025, "#528995", reflection, -3, len + 3);
       continue;
     }
-    const paving = surface ? ground(surface) : w < 5 ? lanes : asphalt;
+    const sample = study(x + dx / 2, z + dz / 2);
+    // Only infer materials on otherwise unclassified local lanes.
+    const courtyardLane =
+      !surface && !bridge && w <= 5 && sample && sample[4] >= 19;
+    const paving = surface
+      ? ground(surface)
+      : courtyardLane
+        ? sample[3] >= 45
+          ? brickLane
+          : concrete
+        : w < 5
+          ? lanes
+          : asphalt;
     strip(0, w, 0.002, "white", paving, -w * 0.12, len + w * 0.12);
     const count = laneCount || (w >= 12 ? 4 : w >= 6 ? 2 : 1);
     if (paving === asphalt) {
@@ -363,9 +384,43 @@ function tile(
       for (const side of [-1, 1, 1, -1]) {
         asphalt.c[offset] = side;
         asphalt.c[offset + 1] = count * 0.5;
+        asphalt.c[offset + 2] = sample ? 0.17 + sample[3] * 0.008 : 0.46;
         offset += 3;
       }
     }
+    // A terminal lane ends in a fan of pavers with a stone threshold,
+    // instead of a square slice of asphalt meeting the terrain.
+    if (lotStudy?.[1].length && !bridge && w <= 7)
+      for (const end of [0, 1]) {
+        if (!lotStudy[1].includes(wi * 2 + end)) continue;
+        const t = end ? len : 0,
+          dir = end ? 1 : -1;
+        const edge = (i: number, radius: number) =>
+          pt(
+            w * 0.54 * Math.cos((i * pi) / 12),
+            t + dir * (w * radius * Math.sin((i * pi) / 12) - 0.15),
+            0.013,
+          );
+        for (let i = 0; i < 12; i++) {
+          brickLane.add(
+            [pt(0, t - dir * 0.15, 0.013), edge(i, 0.51), edge(i + 1, 0.51)],
+            "white",
+            [],
+            [0, 1, 2],
+          );
+          if (full)
+            top.add(
+              [
+                edge(i, 0.51),
+                edge(i + 1, 0.51),
+                edge(i + 1, 0.544),
+                edge(i, 0.544),
+              ],
+              i % 2 ? "#7f7266" : "#93816f",
+            );
+        }
+        if (full) strip(0, w, 0.015, "#766759", top, t - 0.22, t + 0.12);
+      }
     if (!full) continue;
     const detailed = streetDetails?.street?.includes(wi);
     const painted = (paving === asphalt || surface === 4) && w >= 5;
@@ -459,6 +514,48 @@ function tile(
             const [px, , pz] = pt(edge, t, 0);
             box(props, "#aca496", px, 0.54, pz, 0.18, 1.08, 0.18);
           }
+        }
+      }
+    }
+    if ((market || detailed || (sample && w >= 5)) && !bridge && len > 8) {
+      // Flush cast-iron rainwater grates at the kerb. Work in the same
+      // coordinate frame as road paint to follow slopes and changes of width.
+      for (const side of [-1, 1]) {
+        const kerb = side * (w / 2 - 0.266);
+        const depth = side === 1 ? 0.32 : 0.66;
+        for (let t = depth * Math.min(21, len); t < len - 1.6; t += 19) {
+          strip(kerb, 0.41, 0.031, "#574d41", top, t - 0.47, t + 0.47);
+          strip(kerb, 0.346, 0.033, "#1d1c1c", top, t - 0.437, t + 0.437);
+          for (let n = -4; n <= 4; n++)
+            strip(
+              kerb,
+              0.349,
+              0.037,
+              "#655f56",
+              top,
+              t + n * 0.09 - 0.022,
+              t + n * 0.09 + 0.022,
+            );
+        }
+        if (!sidewalk && !detailed && !market && w < 7) {
+          strip(
+            side * (w / 2 - 0.087),
+            0.176,
+            0.014,
+            "#63574e",
+            top,
+            0.24,
+            len - 0.24,
+          );
+          strip(
+            side * (w / 2 + 0.075),
+            0.156,
+            0.029,
+            "#968576",
+            top,
+            0.24,
+            len - 0.24,
+          );
         }
       }
     }
@@ -828,6 +925,42 @@ function tile(
       }
       blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
       const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
+      const extra = lotStudy?.[0][index];
+      if (full && !court && !school && !adjusted && !shop && extra) {
+        const [i, clear] = extra,
+          p = pts[i],
+          q = pts[(i + 1) % pts.length];
+        if (p && clear > 0)
+          streetHouse(
+            props,
+            sign > 0 ? p : q,
+            sign > 0 ? q : p,
+            h,
+            stories,
+            clear / 10,
+            style,
+            !!home,
+            !pitched,
+            false,
+          );
+      }
+      if (localShop && h > 4.8 && !pitched) {
+        const [mx, mz, yaw, span, d] = localShop;
+        const u = (Math.cos(yaw) * span) / 2,
+          v = (-Math.sin(yaw) * span) / 2;
+        streetHouse(
+          props,
+          new T.Vector2(mx - u, mz - v),
+          new T.Vector2(mx + u, mz + v),
+          h,
+          stories,
+          d,
+          style,
+          false,
+          true,
+          true,
+        );
+      }
       for (let i = 0; i < pts.length; i++) {
         let p = pts[i],
           u = pts[(i + 1) % pts.length],
@@ -1278,6 +1411,8 @@ export function environment(scene: T.Scene) {
         `
       #include <map_fragment>
       vec3 blades=texture2D(turf,vMapUv*2.).rgb*vec3(.86,1.12,.75);
+      float sediment=texture2D(turf,vMapUv*.32).g;
+      diffuseColor.rgb*=vec3(.76,.81,.87)*(.69+sediment*1.38);
       float clumps=texture2D(turf,vMapUv*.1).g;
       diffuseColor.rgb=mix(diffuseColor.rgb,blades*(.83+clumps*.85),turfWeight);
     `,
@@ -1342,7 +1477,7 @@ export function environment(scene: T.Scene) {
       ambient.groundColor.set(t.bounce);
       ambient.intensity = t.fill;
       scene.fog!.color.set(t.fog);
-      road.specular.set(mode === 2 ? 0x584267 : 0xb79a7e);
+      roadSky.value.set(mode === 2 ? 0x584267 : 0xb79a7e);
     }
     headlight.position.set(
       p.x + Math.sin(heading),

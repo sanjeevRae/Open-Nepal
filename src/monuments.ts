@@ -1,7 +1,8 @@
-import { frieze, valance, offering } from "./ornament";
+import * as T from "three";
+import { frieze, valance, offering, jaali } from "./ornament";
 // Original exterior interpretations. Local dimensions are scaled onto the OSM rectangle.
-import { G, box, ball, cyl, group, pi, rod } from "./art";
-import { stone, lime, goldLeaf } from "./material";
+import { G, panel, put, box, ball, cyl, group, pi, rod } from "./art";
+import { texture, stone, lime, goldLeaf } from "./material";
 import { masonry } from "./nepali";
 import { flags } from "./street";
 const timber = "#45231c",
@@ -9,47 +10,183 @@ const timber = "#45231c",
   shadow = "#211914",
   gold = "#c58936";
 
-function canopy(g: G, y: number, span: number, rise: number) {
-  const roof = cyl(
-    g,
-    goldLeaf,
-    0,
-    y + rise / 2,
-    0,
-    span / Math.SQRT2,
-    rise,
-    0.34,
-    4,
-  );
-  roof.rotation.y = pi / 4;
-  box(g, timber, 0, y - 0.15, 0, span + 0.1, 0.32, span + 0.1);
-  box(g, gold, 0, y + 0.035, 0, span + 0.14, 0.11, span + 0.14);
-  for (let k = 0; k < 4; k++) {
-    const wall = group(g, 0, y, 0, (k * pi) / 2);
-    for (let j = -7; j <= 7; j++) {
-      const a = (j * span) / 14;
-      rod(
-        wall,
-        "#edd492",
-        [a, 0.045, span / 2],
-        [a * 0.34, rise + 0.04, span * 0.17],
-        0.027,
+const trimWood = "#793c20";
+const silverwork = new T.MeshPhongMaterial({
+  map: texture("hammered"),
+  color: 0xd4e1ff,
+  shininess: 48,
+  specular: 0xa5aeb7,
+});
+const gildedRoof = new T.MeshPhongMaterial({
+  map: texture("hammered", 5, 1),
+  bumpMap: goldLeaf.map,
+  bumpScale: 0.036,
+  color: 0xffdc83,
+  specular: 0xc48b39,
+  shininess: 31,
+  side: T.DoubleSide,
+});
+const bronzeMetal = new T.MeshPhongMaterial({
+  map: texture("hammered", 2, 2),
+  color: 0xa27048,
+  specular: 0x83532e,
+  shininess: 28,
+  side: T.DoubleSide,
+});
+// Section from the inner lip through the skirt and shoulder to the crown.
+const casting = new T.LatheGeometry(
+  [
+    [0.62, 0.015],
+    [0.72, 0],
+    [0.76, 0.065],
+    [0.74, 0.13],
+    [0.65, 0.16],
+    [0.572, 0.35],
+    [0.478, 0.934],
+    [0.44, 1.04],
+    [0.29, 1.143],
+    [0.137, 1.172],
+    [0.136, 1.26],
+    [0.001, 1.26],
+  ].map(([x, y]) => new T.Vector2(x, y)),
+  28,
+);
+export function talejuBell(g: G) {
+  for (const s of [-1, 1]) {
+    const f = group(g, 3.18 * s, 0, 0);
+    for (const j of [0, 1, 2])
+      box(
+        f,
+        stone,
+        0,
+        0.159 + j * 0.29,
+        0,
+        1.68 - j * 0.25,
+        0.321,
+        1.57 - j * 0.21,
       );
-      if (j === 7) continue;
-      cyl(wall, gold, a, -0.33, span / 2, 0.025, 0.36, 1, 6);
-      cyl(wall, goldLeaf, a, -0.6, span / 2, 0.118, 0.21, 0.5, 8);
+    box(f, timber, 0, 3.48, 0, 0.64, 5.38, 0.683);
+    for (const level of [0.98, 1.21, 4.79, 5.59, 5.86])
+      box(f, bronzeMetal, 0, level, 0, 0.746, 0.165, 0.78);
+    for (const side of [-1, 1]) {
+      rod(f, timber, [0, 4.36, 0], [side * 1.322, 5.98, 0], 0.17, 1, 4);
+      box(f, red, 0, 3.003, side * 0.349, 0.227, 3.23, 0.07);
     }
-    const r = span / 2;
-    frieze(wall, -0.132, r + 0.061, span, 0.24);
-    valance(wall, -0.26, r + 0.058, span, 0.305);
-    rod(
-      wall,
-      gold,
-      [r - 0.1, 0.04, r - 0.1],
-      [r + 0.38, 0.49, r + 0.38],
-      0.077,
-    );
-    ball(wall, gold, r + 0.38, 0.5, r + 0.38, 0.2, 0.22, 0.2);
+  }
+  box(g, timber, 0, 6.133, 0, 8.92, 0.583, 0.964);
+  box(g, timber, 0, 6.54, 0, 9.31, 0.253, 1.365);
+  for (const side of [0, pi])
+    frieze(group(g, 0, 0, 0, side), 6.132, 0.5, 8.83, 0.46);
+  for (const s of [-1, 1])
+    rod(g, bronzeMetal, [0, 4.647, 0], [s * 0.48, 5.94, 0], 0.085);
+  put(g, casting, bronzeMetal, 0, 1.57, 0, 2.45, 2.45, 2.45);
+  for (const [h, r] of [
+    [0.37, 1.66],
+    [0.54, 1.566],
+    [1.998, 1.264],
+    [2.145, 1.238],
+    [2.493, 1.13],
+  ])
+    cyl(g, goldLeaf, 0, 1.57 + h, 0, r, 0.072, 1, 36);
+  for (let i = 0; i < 18; i++) {
+    const p = group(g, 0, 0, 0, (i * pi) / 9);
+    ball(p, bronzeMetal, 0, 3.814, 1.2, 0.211, 0.23, 0.147);
+  }
+  cyl(g, bronzeMetal, 0, 1.866, 0, 0.084, 1.29);
+  ball(g, bronzeMetal, 0, 1.313, 0, 0.474, 0.523, 0.474);
+}
+
+// Four swept sheets meet on raised hip rafters. Both the standing seams and
+// the bells follow the curvature of the eave, including the upturned corners.
+function canopy(g: G, y: number, span: number, rise: number) {
+  const r = span / 2;
+  const at = (u: number, v: number, offset = 0) => {
+    const reach = r * (1 - 0.66 * v);
+    const lift = 0.34 * Math.pow(u, 6) * (1 - v);
+    return [u * reach, rise * (0.56 * v + 0.44 * v * v) + lift + offset, reach];
+  };
+  const vertices: number[] = [],
+    indices: number[] = [],
+    uv: number[] = [];
+  for (let row = 0; row <= 6; row++)
+    for (let col = 0; col <= 24; col++) {
+      const i = vertices.length / 3;
+      vertices.push(...at(col / 12 - 1, row / 6));
+      uv.push(col / 24, row / 6);
+      if (row && col) indices.push(i - 26, i - 25, i, i - 26, i, i - 1);
+    }
+  const sheet = new T.BufferGeometry();
+  sheet.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  sheet.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  sheet.setIndex(indices);
+  sheet.computeVertexNormals();
+  box(g, timber, 0, y - 0.164, 0, span, 0.333, span);
+  for (let k = 0; k < 4; k++) {
+    const f = group(g, 0, y, 0, (k * pi) / 2);
+    put(f, sheet, gildedRoof, 0, 0, 0);
+    frieze(f, -0.148, r + 0.021, span, 0.25);
+    valance(f, -0.272, r + 0.055, span, 0.308);
+    for (let j = -12; j <= 12; j++) {
+      const u = j / 12,
+        x = r * u;
+      if (j < 12) {
+        rod(f, gold, at(u, 0), at(u + 1 / 12, 0), 0.088, 1, 6);
+        if (!(j % 2)) {
+          const length = 0.422 + at(u, 0)[1];
+          cyl(
+            f,
+            bronzeMetal,
+            x,
+            -0.181,
+            r + 0.118,
+            0.015,
+            length + 0.441,
+            1,
+            5,
+          );
+          put(
+            f,
+            casting,
+            bronzeMetal,
+            x,
+            -0.771,
+            r + 0.118,
+            0.197,
+            0.197,
+            0.197,
+          );
+          cyl(f, gold, x, -0.805, r + 0.118, 0.019, 0.135, 1, 5);
+        }
+      }
+      if (j === -12) continue;
+      for (let i = 0; i < 3; i++) {
+        const heavy = j === 12;
+        rod(
+          f,
+          heavy ? gold : "#c98830",
+          at(u, i / 3, 0.019),
+          at(u, (i + 1) / 3, 0.019),
+          heavy ? 0.116 : 0.024,
+          1,
+          heavy ? 7 : 4,
+        );
+      }
+    }
+    const tip = [r + 0.44, 0.946, r + 0.44];
+    rod(f, gold, at(1, 0), tip, 0.134, 0.24, 8);
+    ball(f, gildedRoof, tip[0], tip[1], tip[2], 0.168, 0.224, 0.168);
+    for (let i = 0; i < 3; i++) {
+      const x = r - 0.14 - i * 0.173;
+      rod(
+        f,
+        gold,
+        [x, 0.21, x],
+        [x + 0.041, 0.64 - i * 0.132, x + 0.041],
+        0.075,
+        0.12,
+        5,
+      );
+    }
   }
 }
 function spire(g: G, y: number) {
@@ -81,15 +218,56 @@ export function goldenTemple(g: G, monastery = false) {
       if (!k)
         for (const sign of [-1, 1])
           offering(f, sign * r * 0.69, 0, r + 0.46, 0.94);
-      const silver = monastery ? goldLeaf : "#d6c7ae";
+      if (k > 0) {
+        // Recessed timber lattice and gilded mullions under the upper eave.
+        box(f, shadow, 0, 2.086, r + 0.222, r * 1.57, 2.733, 0.18);
+        for (let i = -2; i <= 2; i++) {
+          const x = r * i * 0.301;
+          panel(f, jaali, x, 2.08, r + 0.326, r * 0.281, 2.362);
+          box(f, trimWood, x + r * 0.149, 2.08, r + 0.357, 0.086, 2.486, 0.16);
+        }
+        for (const y of [0.77, 1.214, 2.954, 3.352])
+          box(f, gold, 0, y, r + 0.366, r * 1.56, 0.086, 0.15);
+        frieze(f, 0.57, r + 0.34, r * 1.62, 0.318);
+        continue;
+      }
+      const silver = monastery ? goldLeaf : silverwork;
       box(f, shadow, 0, 1.58, r + 0.074, r * 1.09, 3.12, 0.25);
       for (let i = -1; i <= 1; i++) {
         const x = i * r * 0.31;
+        for (const t of [-1, 1]) {
+          const jamb = x + t * r * 0.144;
+          box(f, gildedRoof, jamb, 1.51, r + 0.358, 0.102, 3.06, 0.125);
+          for (const y of [0.192, 2.92])
+            box(f, goldLeaf, jamb, y, r + 0.367, 0.171, 0.204, 0.17);
+        }
         box(f, silver, x, 1.55, r + 0.23, r * 0.266, 2.98, 0.19);
         for (const h of [0.64, 1.54, 2.47]) {
           box(f, timber, x, h, r + 0.345, r * 0.208, 0.79, 0.058);
           box(f, silver, x, h, r + 0.387, r * 0.18, 0.7, 0.059);
           ball(f, gold, x, h, r + 0.443, 0.21, 0.26, 0.09);
+          for (const t of [-1, 1]) {
+            box(
+              f,
+              bronzeMetal,
+              x + r * 0.075 * t,
+              h,
+              r + 0.428,
+              0.043,
+              0.631,
+              0.036,
+            );
+            box(
+              f,
+              bronzeMetal,
+              x,
+              h + 0.292 * t,
+              r + 0.428,
+              r * 0.15,
+              0.04,
+              0.038,
+            );
+          }
         }
       }
       box(f, gold, 0, 3.19, r + 0.31, r * 1.12, 0.11, 0.13);
@@ -107,7 +285,16 @@ export function goldenTemple(g: G, monastery = false) {
     }
     canopy(g, y + 4.46, 2 * r + 4.5, 2.25);
   }
-  spire(g, monastery ? 20.08 : 14.08);
+  const summit = monastery ? 20.08 : 14.08;
+  spire(g, summit);
+  for (let i = 0; i < 4; i++) {
+    const c = group(g, 0, summit, 0, (i * pi) / 2);
+    const finial = group(c, 1.237, 0, 1.237);
+    finial.scale.setScalar(0.415);
+    spire(finial, 0);
+    rod(c, gold, [0, 2.316, 0], [1.236, 1.237, 1.236], 0.026, 1, 6);
+    box(c, gildedRoof, 0, 0.051, 1.253, 2.67, 0.17, 0.25);
+  }
   // Rows of butter lamps and a pair of brass standards flank the entrance.
   for (const side of [-1, 1]) {
     const x = side * 4.8;

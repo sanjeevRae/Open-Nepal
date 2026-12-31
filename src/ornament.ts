@@ -204,7 +204,7 @@ export function archedDoor(g: T.Object3D, z: number) {
 }
 
 // Shared pierced timber screens for the long street walls around temple courts.
-const jaali = new T.MeshLambertMaterial({
+export const jaali = new T.MeshLambertMaterial({
   map: painted(384, 384, (c) => {
     c.fillStyle = "#140f0d";
     c.fillRect(0, 0, 384, 384);

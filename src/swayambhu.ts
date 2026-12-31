@@ -1,3 +1,4 @@
+import { harmika } from "./chaitya";
 import { frieze, valance } from "./ornament";
 // Adapted from the two supplied Swayambhunath HTML scenes. Keep the
 // courtyard in the second scene's coordinates, with the plinth at y=50.
@@ -22,12 +23,6 @@ const PI = Math.PI,
   scale = 0.61,
   vertical = 0.69;
 const masonry = scanned("red_bricks_04", 2.4, 1.4);
-let photo: T.Texture;
-export async function loadHarmika() {
-  photo = await new T.TextureLoader().loadAsync("./swayambhu-eye.jpg");
-  photo.colorSpace = T.SRGBColorSpace;
-  photo.anisotropy = 8;
-}
 const walls: number[][] = [];
 const angles = Array.from(
   { length: 72 },
@@ -869,25 +864,7 @@ export function swayambhu(parent: T.Object3D) {
     11.5,
     15,
   );
-  // Sample the actual goldwork on the harmika. UVs follow the sloping edges
-  // of Kabinder Magar's photograph. See public/licenses/swayambhu-eye.txt.
-  const eyes = new T.MeshPhongMaterial({
-    map: photo,
-    specular: 0x513519,
-    shininess: 18,
-    emissive: 0x110c06,
-  });
-  const face = new T.PlaneGeometry(1, 1, 4, 3),
-    uv = face.getAttribute("uv");
-  for (let j = 0; j < uv.count; j++) {
-    const u = uv.getX(j),
-      v = uv.getY(j);
-    uv.setXY(
-      j,
-      (435 + 192 * u - 3 * v) / 1080,
-      1 - (614 - 9 * u - v * (132 + 5 * u)) / 1080,
-    );
-  }
+  const { face, eyes } = harmika();
   const relief = new T.BufferGeometry();
   relief.setAttribute(
     "position",

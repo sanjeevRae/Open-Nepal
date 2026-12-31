@@ -3,7 +3,7 @@ import { buddhaPark, parkX, parkZ, inPark } from "./buddhaPark";
 import { swayambhu, summitHit, summitWheel } from "./swayambhu";
 import { kasthamandap, krishna, dharahara } from "./squares";
 import { elevation as terrain } from "./relief";
-import { goldenTemple, civic } from "./monuments";
+import { goldenTemple, civic, talejuBell } from "./monuments";
 import { triplePagoda } from "./nepali";
 import * as T from "three";
 import sites from "./sites.json";
@@ -341,6 +341,17 @@ function boudha(scene: T.Scene) {
   for (const x of [-1, 1])
     for (const z of [-1, 1])
       rod(a, bronze, [1.72 * x, 34.42, 1.72 * z], [0, 37.51, 0], 0.048);
+  // The projecting ribs, hanging rim and gold fringe sit above the flag ties.
+  for (let j = 0; j < 36; j++) {
+    const f = group(a, 0, 0, 0, (j * pi) / 18);
+    rod(f, hammered, [0, 35.61, 0.214], [0, 34.568, 2.537], 0.046, 1, 5);
+    cyl(f, bronze, 0, 33.561, 2.625, 0.019, 0.648, 1, 5);
+    cyl(f, hammered, 0, 33.215, 2.625, 0.093, 0.146, 0.33, 7);
+    if (j % 3 === 0) {
+      rod(f, hammered, [0, 19.788, 3.64], [0, 18.464, 9.18], 0.042, 1, 6);
+      cyl(f, hammered, 0, 18.472, 9.18, 0.181, 0.284, 0.42, 7);
+    }
+  }
   const shrine = group(g, -13, 0, 31, -0.4);
   box(shrine, lime, 0, 2.6, 0, 9.2, 5.2, 6.2);
   box(shrine, red, 0, 4.95, 0, 9.4, 1.05, 6.4);
@@ -589,10 +600,8 @@ export function heritage(scene: T.Scene) {
         krishna(g);
         size = 14;
       } else if (s.name === "Taleju Bell") {
-        for (const i of [-1, 1]) box(g, wood, i * 3.2, 3, 0, 0.54, 6, 0.55);
-        box(g, wood, 0, 6, 0, 8, 0.54, 0.54);
-        cyl(g, bronze, 0, 3.29, 0, 1.85, 3.5, 0.33, 22);
-        ball(g, bronze, 0, 1.41, 0, 0.6, 0.7, 0.6);
+        talejuBell(g);
+        size = 9.31;
       } else if (/Swayambhunath|Stupa|Chaitya/i.test(s.name)) {
         stupa(g);
         size = 18;
