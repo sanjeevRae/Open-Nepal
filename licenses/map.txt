@@ -54,3 +54,7 @@ shopfronts, sidewalk sections and decorations fitted to packed OSM edges.
 The second layer includes building faces and lane ends derived from the same map.
 Color, planting and untagged surface estimates use user-supplied references.
 The placement of street furniture and the shop names are illustrative.
+
+map/meadows.bin records hillside park coverage from the same ODbL map
+and src/commons.json in 10 m row spans. At AD20 one footprint in the
+frontage data is trimmed to leave room for the bend and pavement.
