@@ -13,13 +13,15 @@ export const districts = data.tiles.map((row, index) => {
   const r = index >> 5,
     c = index % 32;
   const id = rowName(r) + String(c + 1).padStart(2, "0");
+  // Preserve both landmark names and the secondary streets on this tile.
+  const labels = id === "AA19" ? names + " · Yala Mula · Hakha Marg" : names;
   return {
     x,
     z,
     angle,
     width,
     connected,
-    names,
+    names: labels,
     id,
     index,
     r,

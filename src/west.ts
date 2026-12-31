@@ -1,3 +1,4 @@
+import { fabricRail } from "./textiles";
 import { scooterRig } from "./scooter";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { elevation } from "./relief";
@@ -162,6 +163,8 @@ export function westShop(
       bay - 0.09,
       2.17,
     );
+    if (!i && facade === 3 && bay > 2 && depth > 0.58)
+      fabricRail(g, X, bay - 0.35, 0.41, style);
     // Partially lowered, rolled-steel shutters with a separate bottom rail.
     if (i && (style + i) % 3 === 0) {
       const depth = 0.186;

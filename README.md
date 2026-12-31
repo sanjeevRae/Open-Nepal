@@ -42,9 +42,19 @@ Both characters walk at 1.8 m/s. Hold Shift or push the stick to its edge to spr
 
 Press **G** and choose **Walk** at B25 for the stone lane at Khadka Bhadrakali, P15 for Lut Chok or K08 for Buddha Chowk. Open the minimap and choose **Travel to district** for the arches and memorial busts at Shahid Gate, the stone towers of Krishna Mandir, or the carved timber screens at Nyatapola and Kasthamandap.
 
-The street renderer uses 305 usable views from the two supplied archives. The palette generator interpolates colors only across adjacent cells with at least two reference neighbours. Direct samples guide entrance colors, planting, and the choice of paving for untagged lanes. The game fits the entrances and overhead wires to existing building faces and poles. Road widths, routes and building footprints come from the map data. The archives stay out of the published build. The reference views have location offsets and gaps, especially in Patan and Bhaktapur. The landmarks, sculptures and unsurveyed details are original interpretations.
+Try **G → W06 → Walk** for Maitri Nagar or **G → AD20 → Drive** for the Satdobato area. Search **Hakha Marg** or **Yala Mula** for AA19 in Patan. On touch devices, open the minimap and choose **Explore 1,024 tiles**.
 
-Run `python tools/frontages.py account1.zip account2.zip` with the two original archives and the packed map to regenerate `public/map/frontages.bin`. Then run `python tools/streetscape.py account1.zip account2.zip` with Pillow, NumPy and Shapely 2 to rebuild `public/map/streetscape.bin`. Each sampled district stores two plaster tones, an accent color, edge density, three road surface estimates and a planting estimate. The generator matches 17,636 candidate front walls and 3,738 lane ends to the packed street network. Special buildings and authored shopfronts retain their designs. Tagged road materials take priority. Run `node frontages-check.mjs` without the archives to check both layers. After `npm run build`, `node streets-release.mjs <site-url>` compares the JavaScript, street data and GLBs with the local build and tests the public desktop and touch controls in Chromium. Set `GRAPHICS_TIER=Lite` for software rendering.
+The street renderer uses 590 usable views from three supplied archives (11, 294 and 285). For 98 more tiles, it interpolates colors from at least two adjacent references. The other 336 tiles use the map and default materials. The third archive spans V16 through AF32, with 326 folders and 285 images. Missing views retain the underlying streets and buildings. The references guide entrance colors, planting, and paving for untagged lanes. Street widths, routes and building footprints come from the map data. Tagged surfaces, special buildings and authored shopfronts take priority. The placement of shops, fabrics and street furniture is illustrative. Neither the archives nor their images ship in the game.
+
+With Python, Pillow, NumPy and Shapely 2 installed, regenerate from the packed map and original archives in order.
+
+```sh
+python tools/frontages.py account1.zip account2.zip account3.zip
+python tools/streetscape.py account1.zip account2.zip account3.zip
+node frontages-check.mjs
+```
+
+The generators fit 10,807 shopfronts and 12,937 street sections to the map and identify 28,002 candidate front walls and 6,093 lane ends. The check runs without the archives. With the development server on port 5173, run `node south-check.mjs` for eight southern stops, `TOUCH=1 node south-check.mjs` for two touch arrivals, and `node grid-sweep.mjs` for all starts. After `npm run build`, `node streets-release.mjs <site-url>` compares the JavaScript, street data and GLBs with the local build and tests the public desktop and touch controls in Chromium. Set `GRAPHICS_TIER=Lite` for software rendering.
 
 ## West Kathmandu
 

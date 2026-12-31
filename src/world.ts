@@ -109,9 +109,9 @@ function streetFinish(x: number, z: number, style: number) {
 }
 export type Path = number[];
 export async function data(k: string) {
-  const r = await fetch(
-    "./map/" + k + ".bin?v=" + (k === "streetscape" ? "street2" : "valley1"),
-  );
+  const version =
+    k === "streetscape" || k === "frontages" ? "street3" : "valley1";
+  const r = await fetch("./map/" + k + ".bin?v=" + version);
   if (!r.ok || !r.body) throw Error("Map tile " + k);
   return new Response(
     r.body.pipeThrough(new DecompressionStream("gzip")),

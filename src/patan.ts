@@ -1,3 +1,4 @@
+import { fabricRail } from "./textiles";
 import * as T from "three";
 import {
   box,
@@ -95,7 +96,9 @@ export function patanShop(
     const X = ((i + 0.5) / count - 0.5) * w;
     frontage(g, (style + i) % 8, X, 1.33, 0.163, w / count - 0.1, 2.26);
     box(g, "#5e3a28", X - w / count / 2, 1.36, 0.22, 0.15, 2.41, 0.24);
-    if ((style + i) % 3 === 0) {
+    if (label === 2) {
+      fabricRail(g, X, w / count - 0.31, 0.43, style + i);
+    } else if ((style + i) % 3 === 0) {
       // Hanging scarves along the lintel.
       for (let a = 0; a < 9; a++) {
         const h = 0.46 + ((a * 13) % 7) * 0.044;
@@ -122,7 +125,7 @@ export function patanShop(
     for (const s of [-1, 1])
       box(pole, ink, s * 0.092, 4.18, 0.18, 0.01, 0.54, 0.69);
   }
-  if (style % 3 !== 0) {
+  if (label !== 2 && style % 3 !== 0) {
     box(g, "#764832", 0, 0.46, 0.53, 1.95, 0.64, 0.47);
     for (let j = 0; j < 4; j++)
       box(g, "#ae7952", 0, 0.24 + 0.15 * j, 0.78, 1.98, 0.096, 0.036);

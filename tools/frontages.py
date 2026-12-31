@@ -1,15 +1,16 @@
-"""Generate street detailing from the two private screenshot archives and the packed OSM survey.
-Usage from repo root: python tools/frontages.py account1.zip account2.zip
+"""Generate street detailing from the three private screenshot archives and the packed OSM survey.
+Usage from repo root: python tools/frontages.py account1.zip account2.zip account3.zip
 Requires numpy, Pillow, shapely 2. No source images are distributed.
 """
 
-import gzip, json, math, re, sys, zipfile
+import gzip, json, math, re, sys
 from pathlib import Path
 from itertools import pairwise
 from collections import defaultdict, Counter
 from functools import lru_cache
 from math import hypot, atan2, floor
 import numpy as np
+from street_refs import SOUTH, read_samples
 from PIL import Image
 from shapely import Point, Polygon, LineString, STRtree
 
@@ -17,8 +18,6 @@ grid = json.load(open("src/grid.json"))
 west = json.load(open("src/west.json"))
 patan = json.load(open("src/patan.json"))
 survey = json.load(gzip.open("public/map/detail.bin"))[0]
-# Exclude map overlays and views straight into the ground.
-skip = {"H11", "C05", "G07", "H09", "H12", "I09"}
 
 
 def sample(stream):
@@ -41,30 +40,7 @@ def sample(stream):
     ]
 
 
-def grid_index(t):
-    return (ord(t[0]) - 65) * 32 + int(t[1:]) - 1
-
-
-def read_photos():
-    result = {}
-    for source in sys.argv[1:]:
-        n = 0
-        with zipfile.ZipFile(source) as z:
-            for name in sorted(z.namelist()):
-                if not name.endswith("/screenshot.jpg"):
-                    continue
-                t = name.split("/")[-2]
-                if t not in skip:
-                    with z.open(name) as f:
-                        result[grid_index(t)] = sample(f)
-                    n += 1
-        print(Path(source).name, n, flush=True)
-    if len(result) != 305:
-        raise ValueError("Expected both archives after excluding occluded frames")
-    return result
-
-
-photos = read_photos()
+photos = read_samples(sys.argv[1:], grid, sample)
 # Smooth across a single missing tile only. Do not extrapolate to distant towns.
 tones = dict(photos)
 for index in range(1024):
@@ -96,7 +72,7 @@ protected = STRtree(starts + [Point(p) for p in old])
 areas = defaultdict(list)
 
 
-def add(x, z, rad, green):
+def add(x, z, rad, green, south=False):
     for i in range(floor((x - rad) / 240), floor((x + rad) / 240) + 1):
         for j in range(floor((z - rad) / 240), floor((z + rad) / 240) + 1):
             if (
@@ -106,11 +82,16 @@ def add(x, z, rad, green):
                 )
                 <= rad
             ):
-                areas[i, j].append((x, z, rad, green))
+                areas[i, j].append((x, z, rad, green, south))
 
 
 for index, (_, green, _) in photos.items():
-    add(*grid["tiles"][index][:2], 145, green)
+    add(*grid["tiles"][index][:2], 145, green, index >= SOUTH)
+# The south also has starts without a usable view. Fit kerbs and shops
+# to mapped roads there without inventing an image sample.
+for index in range(SOUTH, len(starts)):
+    if index not in photos:
+        add(*grid["tiles"][index][:2], 145, 25, True)
 for x, z in old:
     add(x, z, 235, 25)
 
@@ -179,8 +160,12 @@ def generate(i, j):
     buildings = STRtree(obstacles)
 
     def nearby(x, z):
+        # Keep the earlier shop and street budgets stable where the expansion
+        # overlaps an existing district or landmark approach.
         return min(
-            (hypot(x - X, z - Z) - radius, green) for X, Z, radius, green in areas[i, j]
+            ((distance > 0, south), distance, green)
+            for X, Z, radius, green, south in areas[i, j]
+            for distance in [hypot(x - X, z - Z) - radius]
         )
 
     def allowed(x, z):
@@ -195,11 +180,20 @@ def generate(i, j):
     selected = []
     for line, w, ix, bridge, surface, side, roadclass in streets:
         x, z = line.interpolate(0.5, normalized=True).coords[0]
-        distance, green = nearby(x, z)
+        priority, distance, green = nearby(x, z)
         if bridge or w < 3 or line.length < 4 or not allowed(x, z) or distance > 0:
             continue
         selected.append(
-            (distance - min(w, 12) * 4, ix, line, w, green, side, surface, roadclass)
+            (
+                (priority, distance - min(w, 12) * 4),
+                ix,
+                line,
+                w,
+                green,
+                side,
+                surface,
+                roadclass,
+            )
         )
     placed = []
 
@@ -289,7 +283,7 @@ def generate(i, j):
         if use not in (0, 2) or not 14 < lot.area < 570:
             continue
         x, z = lot.centroid.coords[0]
-        distance, _ = nearby(x, z)
+        priority, distance, _ = nearby(x, z)
         if distance > 0 or not allowed(x, z):
             continue
         closest = roads.nearest(lot)
@@ -319,7 +313,9 @@ def generate(i, j):
             if buildings.query(ray, predicate="intersects").size:
                 continue
             score = distance + gap * 3 - min(widths[t], 12) * 5 - abs(dot) * span
-            candidates.append((score, ix, out(x, z, atan2(-dz, dx), span, depth)))
+            candidates.append(
+                ((priority, score), ix, out(x, z, atan2(-dz, dx), span, depth))
+            )
     for _, ix, edge in sorted(candidates):
         result.setdefault("shops", {}).setdefault(ix, edge)
         if len(result["shops"]) >= 8:

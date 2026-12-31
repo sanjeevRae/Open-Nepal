@@ -1,20 +1,20 @@
-"""Read the two private street-view ZIPs and derive district and lot attributes.
+"""Read the three private street-view ZIPs and derive district and lot attributes.
 Run from the repository with Python, Pillow, NumPy and Shapely 2.
-python tools/streetscape.py account1.zip account2.zip
+python tools/streetscape.py account1.zip account2.zip account3.zip
 No image samples or coordinates from the game screenshots are baked into textures.
 """
 
-import gzip, json, sys, zipfile
+import gzip, json, sys
 from collections import Counter, defaultdict
 from functools import lru_cache
 from math import floor, hypot
 from pathlib import Path
 from PIL import Image
 import numpy as np
+from street_refs import SOUTH, read_samples
 from shapely import LineString, Point, Polygon, STRtree
 
 grid = json.loads(Path("src/grid.json").read_text())
-skip = {"H11", "C05", "G07", "H09", "H12", "I09"}
 
 
 def measure(stream):
@@ -113,27 +113,6 @@ def measure(stream):
     ]
 
 
-def profiles(paths):
-    result = {}
-    for f in paths:
-        n = 0
-        with zipfile.ZipFile(f) as archive:
-            for name in sorted(archive.namelist()):
-                if not name.endswith("/screenshot.jpg"):
-                    continue
-                tile = name.split("/")[-2]
-                if tile in skip:
-                    continue
-                index = 32 * (ord(tile[0]) - 65) + int(tile[1:]) - 1
-                assert index not in result
-                with archive.open(name) as stream:
-                    result[index] = measure(stream)
-                n += 1
-        print(Path(f).name, n, flush=True)
-    assert len(result) == 305
-    return result
-
-
 def read(key):
     with gzip.open("public/map/" + key + ".bin") as f:
         return json.load(f)
@@ -149,9 +128,7 @@ def chunk(i, j):
     return pack(i // 4, j // 4).get(f"{i}_{j}", [[], []])
 
 
-profiles_by_id = profiles(sys.argv[1:])
-for k in ["K11", "K12", "B25", "P15", "P23", "N15", "P24", "Q12", "Q14", "P27"]:
-    print(k, profiles_by_id[(ord(k[0]) - 65) * 32 + int(k[1:]) - 1])
+profiles_by_id = read_samples(sys.argv[1:], grid, measure)
 print(
     np.percentile(
         [v[2:5] + v[6:] for v in profiles_by_id.values()], [10, 50, 90], axis=0
@@ -164,7 +141,7 @@ _, previous = read("frontages")
 # the chosen front of a house agree even when roads cross a streaming seam.
 areas = defaultdict(list)
 for k, tile in enumerate(grid["tiles"]):
-    if k not in profiles_by_id:
+    if k < SOUTH and k not in profiles_by_id:
         continue
     x, z = tile[:2]
     for i in range(floor((x - 220) / 240), floor((x + 220) / 240) + 1):

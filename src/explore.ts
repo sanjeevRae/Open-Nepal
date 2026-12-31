@@ -106,6 +106,10 @@ export function explore(
     Z19: "Patan",
     U28: "Airport",
     Z09: "Kirtipur",
+    X10: "Balkhu",
+    Z29: "Kaushaltar",
+    AD19: "Satdobato",
+    AC24: "Imadol",
   })) {
     const t = districts.find((d) => d.id === id)!;
     const x = left + (t.c + 0.5) * w,

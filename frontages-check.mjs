@@ -23,7 +23,19 @@ function sourceCell(id) {
 }
 
 const [profiles, lots] = map("streetscape");
-assert.equal(Object.keys(profiles).length, 305);
+assert.equal(Object.keys(profiles).length, 590);
+assert.equal(Object.keys(tones).length, 688);
+// V16 is the handoff between the second and third inventories.
+// Check each row separately, including the Z to AA transition.
+const rows = Array(32).fill(0);
+for (const key of Object.keys(profiles)) {
+  const i = Number(key);
+  assert(tones[i]);
+  if (i >= 687) rows[Math.floor(i / 32)]++;
+}
+assert.deepEqual(rows.slice(21), [17, 30, 29, 24, 28, 26, 26, 27, 25, 27, 26]);
+for (const i of [687, 817, 850, 1023]) assert(profiles[i]);
+for (const i of [832, 919]) assert.equal(profiles[i], undefined);
 for (const [index, sample] of Object.entries(profiles)) {
   assert(grid.tiles[index] && sample.length === 8);
   assert(
@@ -65,8 +77,8 @@ console.log(
   tips,
   "lane ends",
 );
-assert.equal(fronts, 17636);
-assert.equal(tips, 3738);
+assert.equal(fronts, 28002);
+assert.equal(tips, 6093);
 for (const index in tones) {
   const record = tones[index];
   assert(grid.tiles[index] && record.length === 3);
@@ -139,3 +151,7 @@ console.log(
   "cells",
   counts,
 );
+
+assert.equal(counts.shops, 10807);
+assert.equal(counts.street, 12937);
+assert.equal(counts.scooters, 1718);

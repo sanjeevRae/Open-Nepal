@@ -49,7 +49,8 @@ centreline entered the footprint. Shop names, market stalls, parked scooters
 and utility placements are illustrative. See swayambhu-eye.txt for the
 separate photo credit and license.
 
-map/frontages.bin is part of the same ODbL database. It includes approximate
+map/frontages.bin and map/streetscape.bin are part of the same ODbL database. They include approximate
 shopfronts, sidewalk sections and decorations fitted to packed OSM edges.
-Color and foliage estimates come from user-supplied street references.
+The second layer includes building faces and lane ends derived from the same map.
+Color, planting and untagged surface estimates use user-supplied references.
 The placement of street furniture and the shop names are illustrative.
