@@ -894,7 +894,7 @@ function tile(
           X: bb.max.x,
           Z: bb.max.y,
         });
-        lotFallback(mesh, lot);
+        lotFallback(mesh, lot, facades);
         continue;
       }
       if (
@@ -2285,10 +2285,12 @@ export class World {
         if (m instanceof T.InstancedMesh) m.dispose();
         else if (m instanceof T.Mesh) {
           m.geometry.dispose();
-          if (m.material.userData.disposable) {
-            m.material.map?.dispose();
-            m.material.dispose();
-          }
+          const materials = Array.isArray(m.material) ? m.material : [m.material];
+          for (const material of materials)
+            if (material.userData.disposable) {
+              material.map?.dispose();
+              material.dispose();
+            }
         }
       });
       this.loaded.delete(k);

@@ -2414,6 +2414,9 @@ async function boot() {
     resume();
     refresh();
     world.update(player, low, quality === "Lite");
+    // Request the destination models alongside its map tiles, before the
+    // first visible frame. Slow downloads can still use the tiled facades.
+    sky(player, heading, period, ride, quality === "Lite");
   }
   function reset() {
     let { p, link } = map.near(player);

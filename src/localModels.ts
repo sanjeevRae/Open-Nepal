@@ -12,12 +12,32 @@ export const hasReplacement = (name: string) => replacements.has(name);
 
 // World tiles own these low-detail stand-ins, including geometry disposal.
 const plaster = new T.MeshLambertMaterial({ color: 0xb69982 });
-export function lotFallback(root: T.Group, place: Place) {
+export function lotFallback(root: T.Group, place: Place, walls: T.Material) {
   const { width, height, depth, x, z, yaw } = place;
   const geo = new T.BoxGeometry(width, height, depth);
+  // Keep windows and doors at street scale while the GLB decodes, and
+  // beyond its streaming radius. Use the same atlas as adjacent buildings.
+  const { uv, normal } = geo.attributes;
+  const style = Math.abs(Math.round(x * 3 + z * 7)) % 32;
+  const u0 = (style + (place.id.startsWith("house-") ? 32 : 0)) * 256 + 1;
+  const floors = Math.max(1, Math.round(height / 3.2));
+  for (let i = 0; i < uv.count; i++) {
+    const span = normal.getX(i) ? geo.parameters.depth : geo.parameters.width;
+    const bays = Math.max(1, Math.round(span / 3.8));
+    uv.setXY(i, u0 + uv.getX(i) * bays, uv.getY(i) * floors);
+  }
+  geo.setAttribute(
+    "color",
+    new T.BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3),
+  );
+  // BoxGeometry groups are ordered ±X, ±Y, ±Z. Leave the roof unprinted.
+  geo.clearGroups();
+  geo.addGroup(0, 12, 0);
+  geo.addGroup(12, 12, 1);
+  geo.addGroup(24, 12, 0);
   geo.rotateY(yaw);
   geo.translate(x, height / 2, z);
-  const mesh = new T.Mesh(geo, plaster);
+  const mesh = new T.Mesh(geo, [walls, plaster]);
   root.add(mesh);
   mesh.visible = !active.has(place);
   fallback.set(place, mesh);
