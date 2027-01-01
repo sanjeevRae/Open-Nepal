@@ -128,7 +128,7 @@ assert(
 console.log("Queue departure frames", starts);
 
 // Test the two levels separately, including both stair landings.
-const { flyover, footbridge, flyoverHeight, stairHeight } =
+const { flyover, skybridges, bridgeBase, flyoverHeight, stairHeight } =
   await import("./src/crossings.ts");
 function traverse(site, level, points) {
   let previous = 0,
@@ -155,27 +155,48 @@ function traverse(site, level, points) {
 }
 for (const sign of [-1, 1]) {
   assert(
-    traverse(footbridge, stairHeight, [
-      [-11 * sign, -9 * sign],
-      [0, -9 * sign],
-      [0, 9 * sign],
-      [11 * sign, 9 * sign],
-    ]) > 5,
-  );
-  assert(
     traverse(flyover, flyoverHeight, [
       [sign * 2, -85 * sign],
       [sign * 2, 85 * sign],
     ]) > 5,
   );
 }
-assert.equal(
-  traverse(footbridge, stairHeight, [
-    [-13, 0],
-    [13, 0],
-  ]),
-  0,
-);
+let walks = 0;
+for (const b of skybridges) {
+  const world = { x: 0, z: 0, yaw: 0 };
+  for (const [index, path] of b.paths.entries()) {
+    const opposite = b.paths[(index + b.paths.length / 2) % b.paths.length];
+    const points = [...path, ...opposite.slice(0, -1).reverse()].map((p) => [
+      p.x,
+      p.z,
+    ]);
+    assert(traverse(world, stairHeight, points) > 6);
+    assert(bridgeBase(path[1].x, path[1].z, 0.6, true));
+    assert.equal(stairHeight(path.at(-1).x, path.at(-1).z, 0), 0);
+    walks++;
+  }
+  for (const pier of b.pillars) assert(bridgeBase(pier.x, pier.z, 0.25, false));
+  // Test fully loaded truck width on both sides of the road centre.
+  for (const side of [-1, 1]) {
+    const v = side * 2.1;
+    for (let d = -12; d <= 12; d += 0.25) {
+      const x =
+        b.x +
+        (b.id === "skybridge-3"
+          ? v
+          : d * Math.cos(b.yaw) + v * Math.sin(b.yaw));
+      const z =
+        b.z +
+        (b.id === "skybridge-3"
+          ? d
+          : -d * Math.sin(b.yaw) + v * Math.cos(b.yaw));
+      assert.equal(stairHeight(x, z, 0), 0);
+      assert(!bridgeBase(x, z, 1.54, true), b.id + " truck lane");
+    }
+  }
+}
+assert.equal(walks, 18);
+console.log("Clear skybridge approaches", walks);
 assert.equal(
   traverse(flyover, flyoverHeight, [
     [-14, 0],

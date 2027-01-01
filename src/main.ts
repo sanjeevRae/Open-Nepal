@@ -1,7 +1,13 @@
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
-import { flyoverHeight, stairHeight, flyover } from "./crossings";
+import {
+  flyoverHeight,
+  stairHeight,
+  skybridges,
+  bridgeBase,
+  flyover,
+} from "./crossings";
 import { localFood, localState, nearStop } from "./localModels";
 import { gardenSteps } from "./palace";
 import { placeLabels } from "./placeLabels";
@@ -218,7 +224,10 @@ async function boot() {
   ]);
   registerSurvey(survey);
   loadSites(points);
-  const labelNearby = placeLabels($("placeLabels"), []);
+  const labelNearby = placeLabels(
+    $("placeLabels"),
+    skybridges.map((b) => [b.name + " Skybridge", b.x, b.z]),
+  );
   setTags(tags);
   let boundary = outline.map((v: number) => v / 2);
   await Promise.all([
@@ -3482,8 +3491,10 @@ async function boot() {
     } else if (!ride) {
       const people = peopleOnStreet();
       speed = foot.move(dt, heading, held, player, (x, z) => {
-        if (world.blocked(x, z) || !contains(boundary, x, z)) return true;
+        if (!contains(boundary, x, z)) return true;
         const nextHeight = crossingLevel(x, z);
+        if (!nextHeight && bridgeBase(x, z, 0, false)) return true;
+        if (nextHeight < 2 && world.blocked(x, z)) return true;
         if (Math.abs(nextHeight - onBridge) > 0.32) return true;
         if (nextHeight > 2) return false;
         const contact = (p: V, r: number) =>

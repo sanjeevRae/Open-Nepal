@@ -1,5 +1,5 @@
 import { garden, palaceYaw } from "./palaceSite";
-import { flyover, footbridge } from "./crossings";
+import { flyover, skybridges } from "./crossings";
 // Metres in the same projected coordinates as the map tiles. GLBs face +Z.
 // Site dimensions and pedestal offsets are fitted for gameplay.
 import sites from "./sites.json";
@@ -323,17 +323,8 @@ for (const [id, u, v, yaw, h] of [
     0.14,
   );
 }
-place(
-  "skybridge",
-  footbridge.x,
-  footbridge.z,
-  footbridge.yaw,
-  7.2,
-  20,
-  20,
-  0,
-  210,
-);
+for (const b of skybridges)
+  place(b.id, b.x, b.z, b.yaw, b.height, b.width, b.depth, b.lift, b.range);
 place(
   "gwarko",
   flyover.x + 1.25 * Math.cos(flyover.yaw),
@@ -366,7 +357,7 @@ export const sights: [string, number, number, number, number, number?][] = [
   ["Star Mall", 272.5, -758.5, 299, -753, 0.49],
   ["City Centre", 648, -1093, 638, -1049, 0.29],
   ["Labim Mall", -265, 2498, -291, 2523, 0.48],
-  ["Skybridge", -352, -747, -360, -724, 0.13],
+  ...skybridges.map((b) => b.arrival),
   ["Gwarko · Flyover", 1250.65, 3623.93, 1197, 3697, 0.04],
   ["Kamalpokhari · South walk", 515.25, -1138.03, 519.34, -1192.03, 0.04],
   ["Kamalpokhari · Pavilion", 507.14, -1131.16, 498.14, -1138.58, 0.13],

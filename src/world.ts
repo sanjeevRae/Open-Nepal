@@ -21,6 +21,7 @@ import {
   fixtureClearance,
 } from "./localModels";
 import { lots } from "./neighborhoods";
+import { overpass, bridgeBase } from "./crossings";
 import { crossing } from "./kaushaltar";
 import { setts, hatch, footShade } from "./lane";
 import { Distribution } from "./distribution";
@@ -474,6 +475,7 @@ function tile(
     ];
     // This is a pedestrian overpass, not a surface crossing. Its railings
     // must not be rendered across the two carriageways below.
+    if (bridge && overpass(k, wi)) continue;
     if (k === "18_11" && wi === 43 && bridge) {
       crossing(props);
       continue;
@@ -2428,6 +2430,7 @@ export class World {
       // railings remain walkable on foot.
       if (
         (x + 495.6) ** 2 + (z - 45.9) ** 2 < (14.8 + b.halfWidth) ** 2 ||
+        bridgeBase(x, z, b.halfWidth, true) ||
         gardenSteps(x, z) > 0 ||
         this.special(x, z, b.halfWidth)
       )

@@ -164,6 +164,9 @@ export function localHit(x: number, z: number, r: number) {
       d = p.depth ?? 0.52;
     switch (p.id) {
       case "skybridge":
+      case "skybridge-1":
+      case "skybridge-2":
+      case "skybridge-3":
       case "gwarko":
       case "grass":
       case "monkey":
@@ -349,7 +352,10 @@ export function streamModels(
         if (!(o instanceof T.Mesh)) return;
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = 4;
-        if (["hiti", "school", "skybridge", "gwarko", "tree"].includes(id))
+        if (
+          id.startsWith("skybridge") ||
+          ["hiti", "school", "gwarko", "tree"].includes(id)
+        )
           o.material.side = T.DoubleSide;
       });
       const bounds =

@@ -32,6 +32,8 @@ export function placeLabels(
   crossings: [string, number, number][],
 ) {
   const all: Spot[] = [];
+  const measureText = document.createElement("canvas").getContext("2d")!;
+  const widths = new Map<string, number>();
   const add = (
     name: string,
     x: number,
@@ -175,10 +177,26 @@ export function placeLabels(
       });
     }
     choices.sort((a, b) => a.score - b.score);
-    const placed: { x: number; y: number; name: string }[] = [];
-    const width = compact ? 146 : 185,
-      height = compact ? 44 : 52;
+    const placed: { x: number; y: number; name: string; width: number }[] = [];
+    const height = compact ? 44 : 52;
     for (const { p, d, x, y } of choices) {
+      const key = (compact ? "m" : "d") + p.name;
+      if (!widths.has(key)) {
+        measureText.font = compact ? "800 12.5px Barlow" : "800 15px Barlow";
+        widths.set(
+          key,
+          Math.ceil(measureText.measureText(p.name).width) +
+            (compact ? 55 : 69),
+        );
+      }
+      const width = Math.min(
+        w - 20,
+        MathUtils.clamp(
+          widths.get(key)!,
+          compact ? 118 : 135,
+          compact ? 194 : 254,
+        ),
+      );
       const left = MathUtils.clamp(x - width / 2, 9, w - width - 9);
       let ceiling = 16;
       for (const r of occupied) {
@@ -191,7 +209,8 @@ export function placeLabels(
       const overlaps = () =>
         placed.some(
           (q) =>
-            Math.abs(q.x - left) < width + 7 &&
+            q.x < left + width + 7 &&
+            left < q.x + q.width + 7 &&
             Math.abs(q.y - top) < height + 11,
         ) ||
         (Math.abs(avoidX - left - width / 2) < width / 2 + 42 &&
@@ -210,10 +229,11 @@ export function placeLabels(
       const text = (d < 30 ? Math.round(d) : Math.round(d / 10) * 10) + " m";
       if (metres.textContent !== text) metres.textContent = text;
       tag.hidden = false;
+      tag.style.width = width + "px";
       tag.style.transform =
         "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
       tag.style.setProperty("--stem", Math.round(x - left) + "px");
-      placed.push({ x: left, y: top, name: p.name });
+      placed.push({ x: left, y: top, name: p.name, width });
       if (placed.length >= (compact ? 2 : 4)) break;
     }
     for (let i = placed.length; i < slots.length; i++) {
