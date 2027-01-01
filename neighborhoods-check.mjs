@@ -71,6 +71,7 @@ try {
       [198, "ride"],
     ]) {
       const v = await go(n, name + "-" + label);
+      assert.equal(v.character, before.character, name + " " + label);
       console.log(
         name,
         label,
@@ -100,10 +101,13 @@ try {
       await go(350, "on" + name);
       await fall(name);
     }
+    const rider = await go();
     await page.evaluate(() => window.testFall());
     await go(163);
     await key("w");
-    assert(!(await go(210)).ride);
+    const standing = await go(210, "standing");
+    assert(!standing.ride && !standing.transfer && !standing.fallen);
+    assert.equal(standing.character, rider.character);
     console.log("Cancelled return");
   }
   const [sights, assets] = await page.evaluate(async () => {

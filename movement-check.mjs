@@ -112,7 +112,8 @@ try {
     keys.clear();
     for (let i = 0; i < 95; i++) update();
     // Sample the real skin on both sides and through the switch to driving.
-    const { poseTransfer, seated } = await import("/src/boardingPose.ts");
+    const { poseTransfer, seated, driving } =
+      await import("/src/boardingPose.ts");
     const center = vec().set(20, 15, 355),
       yaw = 1.53;
     let boardingFrames = 0,
@@ -134,7 +135,6 @@ try {
         for (let n = 0; n <= count; n++) {
           walker.g.position.copy(center);
           walker.g.rotation.set(0, -yaw, 0);
-          for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
           walker.g.position.y += stride(walker, still, n / 60);
           poseTransfer(
             walker,
@@ -163,7 +163,48 @@ try {
         }
       }
     }
+    // Cancel the automatic return after a crash. No dismount or boarding
+    // animation runs to clear the grip and footrest poses in this path.
+    const { human } = await import("/src/art.ts");
+    const { loadFigures } = await import("/src/figure.ts");
+    const { recoverPose, fallDuration } = await import("/src/recovery.ts");
+    const { fleet, scooter } = await import("/src/fleet.ts");
+    await loadFigures();
+    let recoveryError = 0;
+    const vehicle = {
+      position: vec(),
+      quaternion: walker.g.quaternion.clone().identity(),
+    };
+    for (const actor of [walker, human(false, true)]) {
+      const { g, joints, ankles } = actor;
+      const stance = () => {
+        g.rotation.set(0, 0, 0);
+        g.position.set(0, stride(actor, still, 0), 0);
+        return ankles.map((a) => a.getWorldPosition(vec()));
+      };
+      for (const joint of joints) joint.rotation.set(0, 0, 0);
+      const rest = stance();
+      for (const spec of [
+        scooter,
+        ...fleet.filter((v) => ["hero", "cycle"].includes(v.id)),
+      ]) {
+        for (const side of [-1, 1]) {
+          driving(actor, vehicle, spec, side, actor !== walker, 1, side * 0.25);
+          for (let i = 0; i < fallDuration * 60; i++) {
+            stance();
+            recoverPose(actor, fallDuration - i / 60, side, 0);
+          }
+          const feet = stance();
+          recoveryError = Math.max(
+            recoveryError,
+            ...feet.map((ankle, i) => ankle.distanceTo(rest[i])),
+            ...joints.map((j) => Math.hypot(j.rotation.y, j.rotation.z)),
+          );
+        }
+      }
+    }
     return {
+      recoveryError,
       boardingFrames,
       lowestSole,
       footwell,
@@ -179,6 +220,7 @@ try {
     };
   });
   console.log(metrics);
+  assert(metrics.recoveryError < 1e-6, "Riding pose persisted after a fall");
   assert(metrics.vertices.every((n) => n > 400) && metrics.wristError < 1e-5);
   assert(
     metrics.lowestSole > -0.006 &&

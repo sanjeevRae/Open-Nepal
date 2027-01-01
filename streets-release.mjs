@@ -130,7 +130,11 @@ try {
         page.getByRole("button", { name: "Character · " + name, exact: true });
       await page.keyboard.press("Escape");
       await toggle("Bhattay").click();
+      await page.getByRole("button", { name: "Keep Bhattay" }).click();
+      await toggle("Bhattay").click();
+      await page.getByRole("button", { name: "Switch to Classic" }).click();
       await toggle("Classic").click();
+      await page.getByRole("button", { name: "Switch to Bhattay" }).click();
       await toggle("Bhattay").waitFor();
       console.log("Character switch passed");
       await page.keyboard.press("Escape");

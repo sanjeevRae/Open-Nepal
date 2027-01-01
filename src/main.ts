@@ -149,7 +149,29 @@ const scenicViews: Record<
   boudha: { height: 39 },
   stone: { height: 23, target: 0.46 },
 };
+async function loadPlayerModel(classicSelected: boolean) {
+  for (;;) {
+    try {
+      // A failed or stale cached response must not silently change the avatar.
+      return await loadBhattay().catch(() => loadBhattay("./bhattay.glb"));
+    } catch (error) {
+      console.warn("Bhattay unavailable", error);
+      if (classicSelected) return;
+      const prompt = $("playerLoad") as HTMLDialogElement;
+      await new Promise<void>((resolve) => {
+        prompt.addEventListener("close", () => resolve(), { once: true });
+        prompt.showModal();
+      });
+      if (prompt.returnValue === "classic") return;
+    }
+  }
+}
+
 async function boot() {
+  const url = new URL(location.href);
+  const restoreBhattay = url.searchParams.get("character") === "bhattay";
+  const classicSelected =
+    !restoreBhattay && localStorage.getItem("character") === "classic";
   const [
     [keys, paths, outline],
     points,
@@ -167,10 +189,7 @@ async function boot() {
     data("tags"),
     data("detail"),
     data("walk"),
-    loadBhattay().catch((error) => {
-      console.warn("Using the classic player model", error);
-      return undefined;
-    }),
+    loadPlayerModel(classicSelected),
     loadVehicles(),
     loadHelmet().catch((e) => {
       console.warn("Helmet unavailable", e);
@@ -277,10 +296,13 @@ async function boot() {
     bikeRoot = group(scene),
     classic = { rider: human(true, true).g, walker: human(false, true) },
     passenger = citizen(8, false, true).g;
-  let character =
-    bhattay && localStorage.getItem("character") !== "classic"
-      ? bhattay
-      : classic;
+  // Consume the restore link once, so future menu choices survive a reload.
+  if (restoreBhattay && bhattay) {
+    localStorage.setItem("character", "bhattay");
+    url.searchParams.delete("character");
+    history.replaceState(history.state, "", url);
+  }
+  let character = bhattay && !classicSelected ? bhattay : classic;
   let { walker, rider } = character;
   function changeCharacter() {
     if (!bhattay) return;
@@ -3227,7 +3249,23 @@ async function boot() {
               [
                 "Character · " +
                   (character === classic ? "Classic" : "Bhattay"),
-                changeCharacter,
+                () =>
+                  panel(
+                    "Change character",
+                    "<p>Your choice is saved on this device.</p>",
+                    [
+                      [
+                        character === classic ? "Keep Classic" : "Keep Bhattay",
+                        pause,
+                      ],
+                      [
+                        character === classic
+                          ? "Switch to Bhattay"
+                          : "Switch to Classic",
+                        changeCharacter,
+                      ],
+                    ],
+                  ),
               ] as [string, () => void],
             ]
           : []),
@@ -4006,8 +4044,6 @@ async function boot() {
           );
         tools.rotation.y = -foot.facing + pi / 2;
       }
-      if (seatMotion)
-        for (const joint of walker.joints) joint.rotation.set(0, 0, 0);
       walker.g.position.y = baseHeight + stride(walker, foot, clock);
       express(walker.g, clock, 0, 0.1, Math.sin(heading - foot.facing) * 0.36);
       if (speed > 0.6) petUntil = 0;

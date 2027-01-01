@@ -117,7 +117,9 @@ export function gait(
       spread,
       "ZXY",
     );
-    shin.rotation.x = lerp(a + b - bend, lead ? -1.06 : -1.32, air);
+    // A fall can skip dismount. Replace the full riding pose, including
+    // the sideways knee and elbow angles used to reach pegs and grips.
+    shin.rotation.set(lerp(a + b - bend, lead ? -1.06 : -1.32, air), 0, 0);
     ankle.rotation.set(
       lerp(pitch - hip + bend - b, lead ? -0.24 : -0.42, air),
       0,
@@ -133,11 +135,12 @@ export function gait(
       side * weight * (0.055 + 0.12 * sprint),
       side * (0.048 + 0.13 * air + 0.09 * land),
     );
-    joints[n].rotation.x = lerp(
+    const elbow = lerp(
       0.21 + weight * (0.09 + 0.875 * sprint + (0.11 + 0.15 * sprint) * swing),
       lead ? 0.8 : 1.24,
       air,
     );
+    joints[n].rotation.set(elbow, 0, 0);
   }
   return bob;
 }
