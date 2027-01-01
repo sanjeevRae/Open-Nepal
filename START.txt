@@ -50,7 +50,7 @@ Press Enter near traffic to stop a driver and take their vehicle.
 Drivers may run away or chase you. A driver who catches you at a stop can take the vehicle back.
 Use Space to brake, C for camera, E to interact and R to reset on a road.
 Escape pauses. On touch screens, tap Pause to switch vehicles.
-Choose Character to switch between Bhattay and Classic.
+You stay as Bhattay on foot, in vehicles and after a fall.
 T cycles lighting. J opens Heritage. P opens Meet locals.
 
 These are approximate reconstructions. Do not use for real-world navigation.
