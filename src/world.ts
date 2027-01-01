@@ -133,11 +133,13 @@ function streetFinish(x: number, z: number, style: number) {
 export type Path = number[];
 export async function data(k: string) {
   const version =
-    k === "frontages" || k === "meadows"
-      ? "terrain1"
-      : k === "streetscape"
-        ? "street3"
-        : "valley1";
+    k === "clearance"
+      ? "streets2"
+      : k === "frontages" || k === "meadows"
+        ? "terrain1"
+        : k === "streetscape"
+          ? "street3"
+          : "valley1";
   const r = await fetch("./map/" + k + ".bin?v=" + version);
   if (!r.ok || !r.body) throw Error("Map tile " + k);
   return new Response(
@@ -2316,7 +2318,14 @@ export class World {
       s = Math.sin(b.yaw);
     for (let i = 0; i <= n; i++) {
       const along = ((2 * i) / n - 1) * b.halfLength;
-      if (this.special(b.x + along * s, b.z - along * c, b.halfWidth))
+      const x = b.x + along * s,
+        z = b.z - along * c;
+      // Keep wheels outside the memorial island. The openings in the
+      // railings remain walkable on foot.
+      if (
+        (x + 495.6) ** 2 + (z - 45.9) ** 2 < (14.8 + b.halfWidth) ** 2 ||
+        this.special(x, z, b.halfWidth)
+      )
         return true;
     }
     return false;
@@ -2357,12 +2366,14 @@ export class World {
           dz = z - b;
         if (type === "gate")
           return (
-            (Math.abs(Math.hypot(dx, dz) - 14.2) < 0.29 + clearance &&
-              Math.abs(dx) > 4.3) ||
-            (Math.abs(dz) < 1.05 + clearance &&
-              [6, 12.13].some(
-                (n) => Math.abs(Math.abs(dx) - n) < 0.84 + clearance,
-              ))
+            (Math.abs(Math.hypot(dx, dz) - 14.2) < 0.65 + clearance &&
+              Math.abs(dx) > 2.9 - clearance) ||
+            (Math.abs(dz) < 2.65 + clearance &&
+              Math.abs(dx) > 4.3 - clearance &&
+              Math.abs(dx) < 10.6 + clearance) ||
+            (Math.abs(dz) < 1.25 + clearance &&
+              Math.abs(dx) < 12.95 + clearance &&
+              Math.abs(dx) > 11.2 - clearance)
           );
         if (type === "five") {
           const u = Math.abs(dx * 0.94 + dz * 0.34),

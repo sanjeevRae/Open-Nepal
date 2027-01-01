@@ -4,6 +4,16 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 16 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## Wheelies and drifts
+
+* **Motorcycles and scooters** — hold **W + X** on a straight stretch. From about 15 km/h the front lifts around the rear axle. Release **X** to settle or use **Space** to brake.
+* **Cars, SUVs, buses, trucks and other enclosed vehicles** — accelerate past 20 km/h, hold **X** and steer with **A** or **D**. Straighten up and release **X** to recover grip. Long vehicles slide at a smaller angle and need more room.
+* **Touch** — hold **Wheelie** or **Drift** to accelerate at the same time. Steer with your other thumb. A counter shows the distance of the current move. Mission stop assistance takes priority near a delivery.
+
+Use **Pause → City sights** for Kamalpokhari’s south walk and pavilion, Shahid Gate, the army building at Bhadrakali, the shop houses and homes near Gwarko. Five supplied building designs replace 78 selected footprints. The pond and gate use mapped locations with adapted dimensions. The pavilion, planting and character placement are artistic choices. Vehicle and pedestrian checks cover moving traffic, parked vehicles, residents, displaced drivers and street dogs. At Shahid Gate, leave the vehicle outside the memorial island and continue on foot.
+
+Run `node stunts-check.mjs` for the controller and swept collision tests. With Vite on port 5173, run `node stunt-road-check.mjs` for keyboard, touch and braking tests, and `node ride-check.mjs` for crashes, ownership, the flyover and pedestrian clearance.
+
 ## Streets and residents
 
 Open **G → G29 → Walk here** for the shopfronts in Budhanilkantha. Try **C09** for courtyard planting, **E10** for a ride through Goldhunga and **Q15** for tight turns around Asan. On a phone, tap the minimap to open the grid. Choose **Pause → Meet locals** to meet Baje as Dawa, Boju as Aama, the college student as Nima and the conductor as Prakash. Walk to the summit of Swayambhunath to see the carved lions, bells, small chaityas and monkeys.
@@ -146,11 +156,11 @@ Try **G → G29 → Walk here** in Budhanilkantha or **G → C09 → Drive here*
 
 Infill uses Google's 0.789 cutoff for 90% estimated detection precision in cell 39f. This is a regional estimate. It does not guarantee accurate outlines, heights or positions. The compiler keeps clear of mapped buildings, roads, footways, open spaces, protected sites and travel starts. It appends the remaining shapes at load time, keeping all existing building indices intact. Each row in `public/map/infill.bin` contains a height in decimetres followed by alternating X and Z coordinates in half metres. Heights are inferred from size and the buildings use the game's existing materials and collision system. The separate approaches.bin file ties 24,403 street-facing walls to nearby lanes with illustrative paving. Entries are keyed by cell and supplemental building index. Each holds a wall index, curb X and Z in half metres and half the path width in decimetres. Rebuild it whenever you replace infill.bin.
 
-The game loads corrections from `public/map/clearance.bin` before constructing the buildings. Each cell maps original indices to replacement rings in metres. An empty ring suppresses a duplicate or an unusable remnant. Rendering and collision use the same ring at all detail levels. This preserves the base files, street indices, and the 85 custom lots. Heights and flags on the retained portions still come from the existing records. A shared wall alone does not trigger a correction.
+The game loads corrections from `public/map/clearance.bin` before constructing the buildings. Each cell maps original indices to replacement rings in metres. An empty ring suppresses a duplicate or an unusable remnant. Rendering and collision use the same ring at all detail levels. This preserves the base files, street indices, and the 164 custom lots. Heights and flags on the retained portions still come from the existing records. A shared wall alone does not trigger a correction.
 
 Rebuild clearance after changing footprints, lane geometry, the West Kathmandu setbacks or the model placements. The script checks neighbouring cells and doorways and landmark approaches, and verifies the rounded output against the road corridors. The widths of through lanes, pedestrian paths and door approaches are gameplay estimates. It skips tagged bridge segments and retains the largest usable part of a split lot. With Vite on port 5173, run `node clearance-check.mjs` to walk formerly blocked streets, test remaining walls and check custom entrances. Run `node grid-sweep.mjs` for all travel starts.
 
-**Pause → City sights** opens 20 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
+**Pause → City sights** opens 26 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
 
 ### Swayambhu
 

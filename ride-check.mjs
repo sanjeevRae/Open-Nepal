@@ -135,6 +135,35 @@ try {
   }
   await page.keyboard.up("w");
   assert(top > 5 && exited);
+  // Cross Ring Road toward a resident on the pavement. Watch the front bumper
+  // on each step, including the instant the taxi starts to bounce back.
+  await page.evaluate(() => {
+    const a = 0.105;
+    window.testLocation(
+      -3658 + 2 * Math.cos(a) + 38.04 * Math.sin(a),
+      -1175 + 2 * Math.sin(a) - 38.04 * Math.cos(a),
+      a + Math.PI / 2,
+      true,
+    );
+  });
+  await ready();
+  await page.evaluate(() => window.advance(1, true));
+  await key("v");
+  const before = await inspect();
+  assert(before.car && before.residents[2][2]);
+  await page.keyboard.down("w");
+  const gap = await page.evaluate(() => {
+    let min = Infinity;
+    for (let i = 0; i < 120; i++) {
+      window.advance(1, false);
+      const s = window.inspectGame();
+      min = Math.min(min, s.personGap);
+    }
+    return min;
+  });
+  await page.keyboard.up("w");
+  console.log("Taxi to pavement, minimum pedestrian gap", gap);
+  assert(gap >= 0.1 && gap < 0.35);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

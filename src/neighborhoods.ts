@@ -68,6 +68,35 @@ place("buddhas", -3530.6, -1779.3, -1.694, 13.85, 29, 10, -0.54, 325).site =
 place("boudha-gate", 4118.7, -2294, -0.346, 10.3, 10.5, 10.5, -1.24, 192);
 place("prayer-wall", 4119.6, -2310, -1.24, 2.3, 6.6, 1.22, -0.06, 105);
 
+// Fit the surveyed sites in metres. The pond mesh includes the east
+// pavilion and walls. The separate raised shelter sits on the south walk.
+place("sahid-gate", -495.6, 45.9, 0, 16.6, 29.8, 29.8, -0.3, 355).site =
+  "Shahid Gate";
+export const pondSite = place(
+  "kamalpokhari",
+  519.34,
+  -1192.03,
+  -0.14936,
+  9.55,
+  140,
+  93,
+  -0.55,
+  380,
+);
+pondSite.site = "Kamal Pokhari";
+place(
+  "kamalpokhari-pavilion",
+  498.14,
+  -1138.58,
+  -0.14936,
+  5.97,
+  8.1,
+  6.3,
+  -0.12,
+  182,
+);
+place("balen", 505.9, -1136.4, 1.03, 1.77, undefined, undefined, 0, 65);
+
 function building(
   key: string,
   id: string,
@@ -86,12 +115,19 @@ function building(
     h,
     w,
     d,
-    id === "labim" ? -3.85 : id === "star" ? -1.08 : -0.08,
+    id === "nepal-army"
+      ? -2.2
+      : id === "labim"
+        ? -3.85
+        : id === "star"
+          ? -1.08
+          : -0.08,
     w > 20 ? 350 : 165,
   );
   p.lot = key;
   lots.set(key, p);
 }
+building("-2_1:56", "nepal-army", -306, 280, 3.54, 68, 34.68, 28.8);
 building("2_-5:108", "city-center", 637.6, -1049.13, 2.92, 65, 59, 30);
 building("1_-4:329", "star", 299.27, -753.3, 1.32 + Math.PI, 46, 20, 28);
 building("-2_10:0", "labim", -291, 2523.59, 2.63, 72, 56, 26);
@@ -100,6 +136,11 @@ const floors: Record<string, number> = {
   momo: 11.8,
   house: 10.9,
   flats: 14.6,
+  "house-1": 13.75,
+  "house-2": 11.8,
+  "house-3": 20.4,
+  "house-4": 15.3,
+  "house-5": 10.8,
 };
 for (const [key, id, x, z, y, w, d] of shops as [
   string,
@@ -137,6 +178,34 @@ export const sizes: Record<string, [number, number, number, number?]> = {
   chaitya: [3.3, 2, 2, -0.1],
   "prayer-wall": [2.42, 6.95, 1.4, -0.06],
 };
+// Keep the south promenade open through the middle, with planting
+// along the wall and lights facing the walk. Offsets follow the shoreline.
+for (const u of [-49, -32, -22, -4, 14, 36, 46]) {
+  const c = Math.cos(pondSite.yaw),
+    s = Math.sin(pondSite.yaw);
+  const id =
+    u === -22 || u === -4 || u === 14 || u === 46 ? "heritage-lamp" : "tree";
+  const [h, w, d] = sizes[id];
+  place(
+    id,
+    pondSite.x + u * c + 48.4 * s,
+    pondSite.z - u * s + 48.4 * c,
+    pondSite.yaw,
+    h,
+    w,
+    d,
+    0,
+    122,
+  );
+  if (id === "tree")
+    place(
+      "grass",
+      pondSite.x + u * c + 49.45 * s,
+      pondSite.z - u * s + 49.45 * c,
+      pondSite.yaw,
+      ...sizes.grass,
+    );
+}
 for (const [id, x, z, angle] of streets as [string, number, number, number][]) {
   const [h, w, d, base] = sizes[id];
   place(id, x, z, angle, h, w, d, base, w > 8 ? 220 : 107);
@@ -287,4 +356,10 @@ export const sights: [string, number, number, number, number, number?][] = [
   ["Labim Mall", -265, 2498, -291, 2523, 0.48],
   ["Skybridge", -352, -747, -360, -724, 0.13],
   ["Gwarko · Flyover", 1250.65, 3623.93, 1197, 3697, 0.04],
+  ["Kamalpokhari · South walk", 515.25, -1138.03, 519.34, -1192.03, 0.04],
+  ["Kamalpokhari · Pavilion", 507.14, -1131.16, 498.14, -1138.58, 0.13],
+  ["Shahid Gate", -491.4, 70.1, -495.6, 45.9, 0.31],
+  ["Kamalpokhari · Shop houses", 611, -1174, 615, -1157.75, 0.39],
+  ["Bhadrakali · Army building", -323.8, 237.7, -306, 280, 0.3],
+  ["Gwarko · Homes", 1231.6, 3727.2, 1225.5, 3738.25, 0.29],
 ];

@@ -55,6 +55,7 @@ def reserved():
             or p["id"]
             in (
                 "boudha-gate",
+                "kamalpokhari-pavilion",
                 "prayer-wall",
                 "pyramid",
                 "fountain",

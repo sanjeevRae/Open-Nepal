@@ -101,7 +101,8 @@ try {
     ["s", 15],
     ["s", 40, true],
     ["wa", 126],
-    ["s", 30],
+    // Hold the phone brake to a full stop before the next press selects reverse.
+    ["s", 60],
     ["s", 60, true],
     ["w", 100],
     ["", 480],
@@ -139,6 +140,7 @@ try {
       assert(speed > 2);
       assert(Math.abs(s[4] - start[4]) > 0.15);
     }
+    if (key === "s" && frames === 60 && !reverse) assert.equal(s[5], 0);
     if (reverse) assert(rows.some((r) => r[2] < 0));
     if (key === "wd") {
       await state(0, true);

@@ -65,6 +65,19 @@ try {
       if (origin.distanceTo(p) < 2) throw Error("Blocked lane in " + k);
       walks.push([k, origin.distanceTo(p)]);
     }
+    // The duplicate east pavilion is cleared by the shoreline replacement.
+    await load(519.34, -1192.03);
+    if (
+      corrections["2_-5"]?.[162]?.length !== 0 ||
+      !w.blocked(519.34, -1192.03) ||
+      !w.blocked(574.1, -1186) ||
+      w.blocked(515.25, -1138.03)
+    )
+      throw Error("Kamalpokhari shore");
+    // Check the opening on foot as well as the wider Shahid Gate pier bases.
+    await load(-495.6, 45.9);
+    if (w.blocked(-495.6, 45.9) || !w.blocked(-488.1, 45.9))
+      throw Error("Gate opening or stonework");
     let kept = 0;
     for (const [lot, p] of lots) {
       const [k, n] = lot.split(":");
@@ -81,7 +94,7 @@ try {
     return { walks, kept };
   });
   assert.deepEqual(errors, []);
-  assert(report.kept > 0);
+  assert(report.kept >= 164);
   console.log("Passed", report);
 } finally {
   await browser.close();

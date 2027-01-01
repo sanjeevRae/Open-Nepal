@@ -40,11 +40,25 @@ export function clearance(a: Body, b: Body) {
   return Math.max(axes(a, b), axes(b, a));
 }
 export function blockedMove(from: Body, to: Body, other: Body) {
-  if (Math.abs(to.x - other.x) > 11 || Math.abs(to.z - other.z) > 11)
+  // Reject only outside the whole swept rectangle, including a long bus
+  // rotating into the side of another vehicle or crossing a thin obstacle.
+  const radius =
+    to.halfWidth + to.halfLength + other.halfWidth + other.halfLength + 0.11;
+  if (
+    other.x < Math.min(from.x, to.x) - radius ||
+    other.x > Math.max(from.x, to.x) + radius ||
+    other.z < Math.min(from.z, to.z) - radius ||
+    other.z > Math.max(from.z, to.z) + radius
+  )
     return false;
-  const gap = clearance(to, other);
-  // A reset or a vehicle change may begin in contact. Allow reversing clear.
-  return gap < 0.105 && gap <= clearance(from, other) + 1e-7;
+  let previous = clearance(from, other);
+  return sweptHit(from, to, (pose) => {
+    const gap = clearance(pose, other);
+    // Allow existing contacts to separate, never let them deepen again.
+    if (gap < 0.105 && gap <= previous + 1e-7) return true;
+    previous = gap;
+    return false;
+  });
 }
 
 export function followingSpeed(self: Body, other: Body, cruise: number) {

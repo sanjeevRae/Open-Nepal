@@ -12,6 +12,9 @@ Use the character pipeline for animated rigs.
    Remove the corresponding cached `slim/ID.glb` before rebuilding a changed
    source. The script resizes the three embedded images and keeps UV seams.
    Check the source image order before converting another kind of model.
+   The Kamalpokhari, pavilion and gate profiles in `local-models.mjs` compress the
+   display bases vertically to match the street. Each profile maps normalised source
+   heights to metres. Keep the minimum offset and height range in sync with the site.
 3. Measure the bounding box, direction and base height. Add the model in
    `src/neighborhoods.ts`. Positions are metres east of 85.32° E and south
    of 27.70° N. Use positive Y for height and positive Z for an unrotated

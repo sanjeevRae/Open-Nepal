@@ -110,7 +110,11 @@ try {
     return [mod.sights, [...new Set(mod.places.map((p) => p.id))]];
   });
   assert.deepEqual(
-    assets.map((id) => id + ".glb").sort(),
+    [
+      ...new Set(
+        assets.map((id) => (id === "guardian" ? "lion" : id) + ".glb"),
+      ),
+    ].sort(),
     readdirSync("public/local").sort(),
   );
   const used = new Set();

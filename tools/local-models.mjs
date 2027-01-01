@@ -67,16 +67,47 @@ for (const [name, id] of Object.entries(
     "couple",
     "fountain",
   ].includes(id);
+  const house = /^house-[1-5]$/.test(id);
+  const profile = {
+    kamalpokhari: [
+      [0, -0.55],
+      [0.06, 0.063],
+      [0.122, 0.1],
+      [0.26, 0.22],
+      [0.29, 0.32],
+      [1, 9],
+    ],
+    "sahid-gate": [
+      [0, -0.3],
+      [0.05, 0.04],
+      [0.086, 0.119],
+      [0.102, 0.17],
+      [1, 16.3],
+    ],
+    "kamalpokhari-pavilion": [
+      [0, -0.12],
+      [0.05, 0.08],
+      [0.22, 0.38],
+      [1, 5.85],
+    ],
+  }[id];
   const ratio =
-    id === "boudha-gate"
-      ? 0.014
-      : big
-        ? 0.018
-        : middle
-          ? 0.01
-          : small && !["tree", "pole", "dog-a", "dog-b", "monkey"].includes(id)
-            ? 0.003
-            : 0.006;
+    id === "balen" || id === "nepal-army"
+      ? 0.012
+      : id === "kamalpokhari"
+        ? 0.022
+        : house || profile
+          ? 0.013
+          : id === "boudha-gate"
+            ? 0.014
+            : big
+              ? 0.018
+              : middle
+                ? 0.01
+                : small &&
+                    !["tree", "pole", "dog-a", "dog-b", "monkey"].includes(id)
+                  ? 0.003
+                  : 0.006;
   const source = "slim/" + id + ".glb";
   if (!existsSync(source))
     execFileSync(pack, [
@@ -92,6 +123,30 @@ for (const [name, id] of Object.entries(
   const glb = readFileSync("slim/" + id + ".glb");
   const end = 20 + glb.readUInt32LE(12);
   const doc = JSON.parse(glb.subarray(20, end));
+  // Lower the display bases to the street. Breakpoints map normalised Y
+  // to metres above pavement. Keep the GLB bounds and UVs unchanged and
+  // put the actual overall height and offset in neighborhoods.ts.
+  if (profile) {
+    const pos = doc.accessors[doc.meshes[0].primitives[0].attributes.POSITION];
+    const view = doc.bufferViews[pos.bufferView];
+    const offset = end + 8 + (view.byteOffset || 0) + (pos.byteOffset || 0) + 4;
+    const min = pos.min[1],
+      height = pos.max[1] - min;
+    const base = profile[0][1],
+      range = profile.at(-1)[1] - base;
+    for (let i = 0; i < pos.count; i++) {
+      const at = offset + (view.byteStride || 12) * i;
+      const ratio = Math.max(
+        0,
+        Math.min(1, (glb.readFloatLE(at) - min) / height),
+      );
+      const j = profile.findIndex(([t], k) => k > 0 && t >= ratio);
+      const [a, b] = profile[j - 1],
+        [c, d] = profile[j];
+      const y = b + ((d - b) * (ratio - a)) / (c - a);
+      glb.writeFloatLE(min + height * ((y - base) / range), at);
+    }
+  }
   // Discard the duplicate courtyard and side roads outside the mapped lots.
   // Filtering whole triangles keeps the original texture coordinates intact.
   if (id === "school" || id === "gwarko") {
@@ -133,7 +188,18 @@ for (const [name, id] of Object.entries(
     idx.count = kept;
   }
   const count = doc.accessors[doc.meshes[0].primitives[0].indices].count / 3;
-  const mapSize = big ? 1536 : small ? 512 : middle ? 1024 : 768;
+  const mapSize =
+    id === "kamalpokhari"
+      ? 2560
+      : id === "sahid-gate"
+        ? 2048
+        : big || profile || house
+          ? 1536
+          : small
+            ? 512
+            : middle || id === "balen" || id === "nepal-army"
+              ? 1024
+              : 768;
   const chunks = [];
   let size = 0;
   // Keep the source UV seams, colour, metallic/roughness and normal maps.

@@ -1,3 +1,4 @@
+import { hasReplacement } from "./localModels";
 import { roadsideChaitya, memorial } from "./chaitya";
 import { parkX, parkZ } from "./buddhaPark";
 import { patanShrine } from "./patan";
@@ -182,6 +183,7 @@ export function monuments(scene: T.Scene) {
       return g;
     }
     if (type === "gate") {
+      g.name = "Shahid Gate";
       shahidGate(g);
       bake(g);
       return g;
@@ -200,7 +202,9 @@ export function monuments(scene: T.Scene) {
   });
   return (p: V) => {
     for (const g of roots)
-      g.visible = Math.hypot(p.x - g.position.x, p.z - g.position.z) < 450;
+      g.visible =
+        Math.hypot(p.x - g.position.x, p.z - g.position.z) < 450 &&
+        (!g.name || !hasReplacement(g.name));
   };
 }
 export function lamp(g: G, x: number, z: number, yaw: number) {

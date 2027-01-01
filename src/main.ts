@@ -1,3 +1,4 @@
+import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
 import { flyoverHeight, stairHeight, flyover } from "./crossings";
 import { localFood, localState, nearStop } from "./localModels";
@@ -66,7 +67,7 @@ import {
   trailPoint,
 } from "./heritage";
 import { satchel, cargo, foodCart, shadowPaint } from "./market";
-import { Drive } from "./motion";
+import { Drive, stuntKind } from "./motion";
 import "./style.css";
 import * as T from "three";
 import {
@@ -244,6 +245,7 @@ async function boot() {
     localStorage.setItem("lighting", String(period));
     msg(lighting[period]);
   }
+  const skid = tyreTracks(scene);
   const drive = new Drive(),
     foot = new Foot();
   foot.bind($("stick"));
@@ -473,6 +475,9 @@ async function boot() {
   const roads = junctions(map.links);
   const fleetVehicle = (v: G) => traffic.find((o) => o.car === v);
   const fleetActive = () => fleetVehicle(motor);
+  const currentSpec = () =>
+    fleetActive()?.spec ?? (inCar() ? cabSpec : motorbike);
+  const stuntHeld = () => held.has("x") || held.has("stunt");
   const scooterSlot = traffic[personalScooterIndex];
   const streetScooters = traffic.filter((o) => o.street);
   const gearFor = (v: G) => (v === bikeRoot ? bikeGear : fleetVehicle(v)?.gear);
@@ -489,8 +494,39 @@ async function boot() {
       flyoverHeight(x, z, onBridge)
     );
   }
+  function peopleOnStreet() {
+    const people: Body[] = [];
+    for (const person of [npc.g, visitor.g, ...locals.map((l) => l.g)])
+      if (person.visible)
+        people.push(body(person.position, -person.rotation.y, pedestrian));
+    for (const { root } of animals.dogs)
+      if (root.visible)
+        people.push(
+          body(root.position, -root.rotation.y, {
+            halfLength: 0.58,
+            halfWidth: 0.24,
+          }),
+        );
+    for (const { reaction } of traffic)
+      if (reaction) people.push(body(reaction.point, reaction.yaw, pedestrian));
+    return people;
+  }
+  function roadObstacles() {
+    const cars: Body[] = [];
+    for (const v of [bikeRoot, sedan, ...traffic.map((t) => t.car)]) {
+      if (ride && v === motor) {
+        if (onBridge < 2.05) cars.push(body(player, heading, sizeOf(motor)));
+      } else if (
+        v.visible &&
+        Math.abs(pavement(v.position) - v.position.y) < 2.05
+      )
+        cars.push(parkedBody(v));
+    }
+    if (broken.visible) cars.push(parkedBodyBike());
+    return cars;
+  }
   function occupiedBodies() {
-    const fixed: Body[] = [];
+    const fixed = peopleOnStreet();
     for (const v of [sedan, bikeRoot])
       if (!ride || motor !== v) fixed.push(parkedBody(v));
     if (onBridge < 2 || (ride && onBridge > 0))
@@ -645,8 +681,6 @@ async function boot() {
     for (const o of traffic) {
       if (o.flow.taken && !(ride && motor === o.car))
         fixed.push(parkedBody(o.car));
-      if (o.reaction)
-        fixed.push(body(o.reaction.point, o.reaction.yaw, pedestrian));
     }
     for (const o of traffic) {
       const { car, flow } = o;
@@ -1202,9 +1236,13 @@ async function boot() {
     $("hud").classList.toggle("walking", !ride);
     $("footKeys").hidden = ride;
     $("roadKeys").hidden = !ride;
-    $("roadKeys").querySelector("span")!.textContent = ride
-      ? "Get off"
-      : "Ride";
+    const move = stuntKind(currentSpec());
+    $("stunt").hidden = $("stuntKey").hidden = !ride || !move;
+    $("stunt").textContent = $("stuntName").textContent = move;
+    $("stunt").setAttribute(
+      "aria-label",
+      "Hold to accelerate and " + move.toLowerCase(),
+    );
     npc.g.visible = visitor.g.visible = false;
     npc = roleActor(job === 5 || job === postcards ? 1 : missionRole());
     visitor = roleActor(job === 5 ? 3 : 5);
@@ -1921,6 +1959,10 @@ async function boot() {
     }
     const other = inCar() ? bikeRoot : sedan;
     const changed = body(player, heading, sizeOf(other));
+    if (peopleOnStreet().some((person) => clearance(changed, person) < 0.12)) {
+      msg("Move clear of pedestrians to switch vehicles");
+      return;
+    }
     const parked = body(other.position, -other.rotation.y, sizeOf(motor));
     if (world.vehicleBlocked(changed) || world.vehicleBlocked(parked)) {
       msg("Move away from the wall to switch vehicles");
@@ -1945,6 +1987,8 @@ async function boot() {
     motor.position.copy(park);
     motor.rotation.y = dir;
     motor.rotation.z = 0;
+    shade.rotation.x = 0;
+    shade.position.set(0, 0.043, 0);
     drive.reset();
     motor.rotation.x = 0;
     activeVehicle().update(0, 0, false);
@@ -2360,7 +2404,9 @@ async function boot() {
     if (walking)
       motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
     motor.position.y = elevation(motor.position.x, motor.position.z);
-    motor.rotation.y = -a;
+    motor.rotation.set(0, -a, 0, "YXZ");
+    shade.rotation.x = 0;
+    shade.position.set(0, 0.043, 0);
     for (const o of traffic) {
       if (o.car !== motor) resetCar(o);
       else o.reaction = undefined;
@@ -2829,7 +2875,7 @@ async function boot() {
   function pause() {
     panel(
       "Open Nepal",
-      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake, V to change vehicle, Enter to approach a vehicle or get off, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. Use Enter near traffic to take a vehicle. Some drivers will try to take it back if you stay stopped. On mobile, push the stick to its edge to sprint.</p>",
+      "<p>Bhattay Dai · Kathmandu<br>WASD or arrows to move, Space to brake. Hold W + X for a wheelie on a motorbike or scooter. In a car or bus, steer while holding X above 20 km/h to drift. On touch, hold Wheelie or Drift to accelerate at the same time. Release to recover. V to change vehicle, Enter to approach a vehicle or get off, E to interact, H to honk. N greets a pedestrian. P opens Meet locals. Drag to look around. Tab opens the map. G opens the tile grid. T changes lighting. On foot, drag to look, hold Shift to sprint, Space to jump or J for heritage walks. Use Enter near traffic to take a vehicle. Some drivers will try to take it back if you stay stopped. On mobile, push the stick to its edge to sprint.</p>",
       [
         ["Resume", resume],
         ["City sights", citySights],
@@ -3057,6 +3103,7 @@ async function boot() {
   $("game").onlostpointercapture = () => (drag = false);
   function tick(dt: number) {
     clock += dt;
+    if (!ride || drive.drift < 0.16 || Math.abs(drive.slip) < 0.09) skid(clock);
     if (Math.abs(speed) > 0.01 || (!ride && foot.velocity.lengthSq() > 0.01))
       scenic = false;
     if (clock > msgUntil) $("toast").textContent = "";
@@ -3104,6 +3151,7 @@ async function boot() {
       impact = Math.max(0, impact - dt);
       if (!fallen) finishFall();
     } else if (!ride) {
+      const people = peopleOnStreet();
       speed = foot.move(dt, heading, held, player, (x, z) => {
         if (world.blocked(x, z) || !contains(boundary, x, z)) return true;
         const nextHeight = crossingLevel(x, z);
@@ -3114,6 +3162,14 @@ async function boot() {
           Math.hypot(x - p.x, z - p.z) <
             Math.hypot(player.x - p.x, player.z - p.z);
         return (
+          (onBridge < 2.05 &&
+            people.some((person) =>
+              blockedMove(
+                body(player, 0, pedestrian),
+                body({ x, z }, 0, pedestrian),
+                person,
+              ),
+            )) ||
           (broken.visible && contact(broken.position, 0.8)) ||
           [bikeRoot, sedan].some((v) => {
             const gap = vehicleGap(
@@ -3149,7 +3205,9 @@ async function boot() {
       onBridge = crossingLevel(player.x, player.z);
     } else {
       const turn = +held.has("d") - +held.has("a"),
-        gas = +held.has("w") - +held.has("s");
+        gas =
+          +(held.has("w") || (held.has("stunt") && !held.has("s"))) -
+          +held.has("s");
       steer += (turn - steer) * (1 - Math.exp(-dt * 10));
       if (skipStop !== target() || distance() > 34) skipStop = undefined;
       if (!waypoint && gas > 0 && speed < 0.6 && distance() <= reach() + 0.2) {
@@ -3206,16 +3264,31 @@ async function boot() {
               : gas * speed < 0
                 ? 16
                 : gas
-                  ? spec?.saddle
-                    ? 2.7
-                    : spec && spec.halfLength > 3
-                      ? 4.8
-                      : 9
+                  ? spec?.poweredBike
+                    ? spec.id === "scooter"
+                      ? 6.3
+                      : 8.4
+                    : spec?.saddle
+                      ? 2.7
+                      : spec && spec.halfLength > 3
+                        ? 4.8
+                        : 9
                   : 5
             : 26;
+      const trick =
+        stuntHeld() &&
+        !exiting &&
+        !held.has("s") &&
+        !held.has(" ") &&
+        !assist &&
+        (gas > 0 || stuntKind(currentSpec()) === "Drift")
+          ? stuntKind(currentSpec())
+          : "";
       const lastHeading = heading;
       const lastSpeed = speed;
       speed += T.MathUtils.clamp(desired - speed, -acc * dt, acc * dt);
+      if (drive.drift && speed > 0 && gas >= 0 && !held.has(" "))
+        speed = Math.max(0, speed - drive.drift * (1.8 + speed * 0.14) * dt);
       heading += ride
         ? drive.update(
             dt,
@@ -3225,6 +3298,7 @@ async function boot() {
             inCar() && !spec?.poweredBike,
             held.has(" "),
             spec?.halfLength,
+            trick,
           )
         : steer * dt * 2.7;
       if (!drag && !scenic) look *= Math.exp(-dt * 4);
@@ -3241,7 +3315,11 @@ async function boot() {
         );
       const from = body(player, lastHeading, sizeOf(motor)),
         to = body(next, heading, sizeOf(motor));
+      const human =
+        onBridge < 2.05 &&
+        peopleOnStreet().find((o) => blockedMove(from, to, o));
       const hit =
+        human ||
         [bikeRoot, sedan].some(
           (v) => v !== motor && blockedMove(from, to, parkedBody(v)),
         ) ||
@@ -3262,8 +3340,17 @@ async function boot() {
       const rail = Math.abs(deck - onBridge) > 0.24;
       const wall = sweptHit(from, to, world.vehicleBlocked);
       if (hit || rail || wall) {
+        if (human && Math.abs(speed) > 4.8) {
+          const l = locals.find(
+            (l) =>
+              l.g.visible &&
+              l.g.position.x === human.x &&
+              l.g.position.z === human.z,
+          );
+          if (l && l.down <= clock) l.down = clock + 7.5;
+        }
         heading = lastHeading;
-        drive.yaw = drive.slip = 0;
+        drive.contact();
         drive.travel -= speed * dt;
       }
       if (!contains(boundary, next.x, next.z)) {
@@ -3280,6 +3367,8 @@ async function boot() {
       } else {
         player.copy(next);
         onBridge = deck;
+        if (drive.drift >= 0.16 && Math.abs(drive.slip) >= 0.09)
+          skid(clock, to, pavement(next) + deck);
       }
       if (exiting && Math.abs(speed) < 0.5 && fallen <= 0) dismount();
     }
@@ -3291,32 +3380,6 @@ async function boot() {
       if ((ride || dist > 4.1) && l.greeted < clock)
         l.phase += dt * (l.placed ? 0.65 : 0.41);
       if (dist > 9) continue;
-      const vehicleHit = traffic.some(
-        (o) =>
-          o.car.visible &&
-          o.car.position.distanceTo(l.g.position) < 1.04 &&
-          !o.flow.taken &&
-          o.flow.box.speed > 4,
-      );
-      if (
-        vehicleHit ||
-        (ride && Math.abs(speed) > 4.8 && dist < (inCar() ? 1.23 : 1.02))
-      ) {
-        l.down = clock + 7.5;
-        l.dodge = (l.index % 2 ? 1 : -1) * 1.35;
-        if (!vehicleHit) {
-          impact = 0.18;
-          sound.impact();
-          if (
-            (!inCar() || fleetActive()?.spec.saddle) &&
-            !onBridge &&
-            Math.abs(speed) > 8.2
-          )
-            crash();
-          else speed *= 0.34;
-        }
-        continue;
-      }
       if (ride && Math.abs(speed) > 4 && dist < 4 && clock > chatUntil) {
         speaker = l;
         chatUntil = clock + 2.8;
@@ -3336,11 +3399,20 @@ async function boot() {
       if (ride && dist < 1.6 && speed > 1)
         speed = Math.max(0.5, speed - 36 * dt);
     }
+    const obstacles = roadObstacles();
     animals.update(
       clock,
       player,
       ride,
-      (x, z) => world.blocked(x, z),
+      (x, z) =>
+        world.blocked(x, z, 0.24) ||
+        obstacles.some(
+          (v) =>
+            clearance(
+              body({ x, z }, 0, { halfLength: 0.58, halfWidth: 0.58 }),
+              v,
+            ) < 0.1,
+        ),
       pavement,
     );
     if (transfer || waiting) return;
@@ -3385,7 +3457,7 @@ async function boot() {
         held.has(" ") || held.has("s") || exiting,
       );
       if (!inCar()) {
-        rider.rotation.x = drive.pitch * 0.65;
+        rider.rotation.x = drive.pitch * 0.65 - drive.lift * 0.18;
         rider.position.y =
           (vehicles.bullet ? (character === classic ? 0.057 : 0.032) : 0) +
           Math.sin(drive.travel * 2.8) *
@@ -3417,6 +3489,25 @@ async function boot() {
         );
       motor.rotation.y = -heading;
       motor.rotation.z = drive.lean + Math.sin(17 * carHit) * carHit * 0.19;
+      if (drive.lift) {
+        // Preserve the rear hub in world space, including on a slope. The rider
+        // and equipment share the chassis transform, the ground shadow does not.
+        const hub = activeVehicle().root.children.find((o) =>
+          o.name.startsWith("Rear"),
+        )?.position;
+        const pivot = new V(0, hub?.y ?? 0.34, hub?.z ?? 0.71);
+        motor.position.add(pivot.clone().applyQuaternion(motor.quaternion));
+        motor.rotation.x += drive.lift;
+        motor.position.sub(pivot.applyQuaternion(motor.quaternion));
+      }
+      if (!inCar()) {
+        shade.rotation.x = -drive.lift;
+        shade.position
+          .copy(player)
+          .setY(level + 0.043)
+          .sub(motor.position)
+          .applyQuaternion(motor.quaternion.clone().invert());
+      }
       if (inCar() && cam !== 2) {
         // The same rig stays at the wheel after the door closes.
         driving(
@@ -3529,6 +3620,9 @@ async function boot() {
       else gear.park();
     }
     renderTraffic();
+    const obstacles = roadObstacles();
+    if (!ride && onBridge < 2.05)
+      obstacles.push(body(player, foot.facing, pedestrian));
     const inMarket = player.distanceTo(local(0, -55)) < 160;
     for (let l of locals) {
       if (!waypoint && l.index === missionRole()) {
@@ -3552,24 +3646,42 @@ async function boot() {
         );
         l.placed = false;
       }
+      const previous = l.g.visible ? l.g.position.clone() : undefined;
       l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
       if (!l.g.visible) continue;
       l.detail?.(l.home.distanceTo(player) > (low ? 17 : 26));
       const phase = l.phase;
       const range = l.placed ? 1.05 : 3;
       const move = Math.sin(phase) * range;
-      l.g.position.copy(l.home);
-
-      l.g.position.z += move * Math.cos(l.angle);
-      l.g.position.x -= move * Math.sin(l.angle);
-      l.g.position.x += Math.cos(l.angle) * l.dodge;
-      l.g.position.z += Math.sin(l.angle) * l.dodge;
-      l.g.position.y = l.placed
-        ? 0.14
-        : elevation(l.g.position.x, l.g.position.z) + 0.02;
-      l.g.rotation.y = -l.angle + (Math.cos(phase) > 0 ? pi : 0);
-      if (!l.placed && world.blocked(l.g.position.x, l.g.position.z))
+      const wanted = l.home.clone();
+      wanted.z += move * Math.cos(l.angle) + Math.sin(l.angle) * l.dodge;
+      wanted.x += -move * Math.sin(l.angle) + Math.cos(l.angle) * l.dodge;
+      // Do not snap through a parked bus when a patrol reverses. Resume
+      // from the last clear footfall and catch up at a walking pace.
+      const current =
+        previous && groundDistance(previous, l.home) < 6 ? previous : undefined;
+      if (current) {
+        const gap = groundDistance(current, wanted);
+        if (gap > 0.22) wanted.lerp(current, 1 - 0.22 / gap);
+      }
+      const canStand = (p: V) =>
+        !world.blocked(p.x, p.z, 0.2) &&
+        !obstacles.some((v) => clearance(body(p, 0, pedestrian), v) < 0.1);
+      const walking = canStand(wanted);
+      const footfall = walking
+        ? wanted
+        : current && canStand(current)
+          ? current
+          : !current && canStand(l.home)
+            ? l.home
+            : undefined;
+      if (!footfall) {
         l.g.visible = false;
+        continue;
+      }
+      l.g.position.copy(footfall);
+      l.g.position.y = l.placed ? 0.14 : pavement(footfall) + 0.02;
+      l.g.rotation.y = -l.angle + (Math.cos(phase) > 0 ? pi : 0);
       const facing = !ride && groundDistance(l.g.position, player) < 4.1;
       if (facing)
         l.g.rotation.y = Math.atan2(
@@ -3582,9 +3694,10 @@ async function boot() {
         speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
         facing ? 0.48 : 0.1,
       );
-      const pace = facing
-        ? 0
-        : Math.abs(Math.cos(phase)) * (l.placed ? 0.54 : 0.84);
+      const pace =
+        facing || !walking
+          ? 0
+          : Math.abs(Math.cos(phase)) * (l.placed ? 0.54 : 0.84);
       l.g.position.y += gait(
         l,
         move * 4,
@@ -3655,7 +3768,9 @@ async function boot() {
         look -
         (seatMotion?.side ?? 0) * blend * 0.97 +
         petAngle * petView +
-        (ride && cam !== 2 ? -drive.yaw * 0.105 : 0),
+        (ride && cam !== 2
+          ? -drive.yaw * 0.105 - drive.drift * drive.slip * 0.7
+          : 0),
       d =
         cam === 2
           ? -0.32
@@ -3740,6 +3855,10 @@ async function boot() {
       camera.position.y,
       elevation(camera.position.x, camera.position.z) + 1.1,
     );
+    if (ride && drive.lift) {
+      camera.position.y += drive.lift * (cam === 2 ? 0.76 : 0.36);
+      camera.rotateX(drive.lift * (cam === 2 ? 0.35 : 0.055));
+    }
     camera.rotateX(tilt);
     if (ride && !inCar() && cam !== 2) camera.rotateZ(-drive.lean * 0.09);
     if (scenic && arrival) {
@@ -3789,6 +3908,17 @@ async function boot() {
       inCar() && !fleetActive()?.spec.poweredBike,
       held.has(" "),
     );
+    const meter = $("stuntMeter");
+    const move = ride && !exiting && stuntKind(currentSpec());
+    meter.hidden = !move || (!drive.distance && !stuntHeld());
+    if (!meter.hidden) {
+      const label = drive.distance
+        ? move + "  " + Math.floor(drive.distance) + " m"
+        : move === "Wheelie"
+          ? "Accelerate · 15 km/h"
+          : "Steer · 20 km/h";
+      if (meter.textContent !== label) meter.textContent = label;
+    }
     if (!ride) $("energy").style.width = foot.energy + "%";
     let j = jobs[job],
       dist = distance();
@@ -4183,6 +4313,15 @@ async function boot() {
       inspectGame: () => ({
         scenery: localState(),
         architecture: world.details?.stats,
+        personGap: Math.min(
+          100,
+          ...peopleOnStreet().map((b) =>
+            clearance(
+              body(player, heading, ride ? sizeOf(motor) : pedestrian),
+              b,
+            ),
+          ),
+        ),
         residents: locals.map((l) => [
           l.profile.name,
           l.g.userData.model,
@@ -4267,6 +4406,10 @@ async function boot() {
         period,
         heading,
         lean: drive.lean,
+        lift: drive.lift,
+        drift: drive.drift,
+        slip: drive.slip,
+        stuntDistance: drive.distance,
         money,
         hp,
         paused,

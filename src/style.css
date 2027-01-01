@@ -1431,3 +1431,60 @@ dialog:has(#westTour) {
     width: 100%;
   }
 }
+#stuntMeter {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(78px, 16%);
+  background: var(--glass);
+  color: var(--gold);
+  border: var(--edge);
+  border-radius: 8px;
+  padding: 6px 13px;
+  font: italic 800 20px "Barlow Condensed";
+  white-space: pre;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+#touch #stunt {
+  position: absolute;
+  right: max(111px, calc(50% - 55px));
+  bottom: 61px;
+  width: 70px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 14px;
+  color: var(--gold);
+}
+#touch #stunt:active {
+  background: var(--gold);
+  color: #192531;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  #stuntMeter {
+    top: clamp(86px, 22%, 188px);
+    font-size: 17px;
+  }
+  #hud:not(.walking) #credit {
+    bottom: calc(5px + env(safe-area-inset-bottom));
+  }
+  #hud:not(.walking) #touch {
+    bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  #hud:not(.walking) :is(#radar, #speed) {
+    bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 680px) and (min-height: 500px) {
+  #stuntMeter {
+    top: max(124px, 20%);
+  }
+}
+@media (min-width: 891px) and (max-width: 1040px) {
+  #keys {
+    scale: 0.8;
+    transform-origin: left bottom;
+  }
+}

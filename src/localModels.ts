@@ -3,7 +3,7 @@ import { castTemplate } from "./castModels";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { places, type Place } from "./neighborhoods";
+import { places, pondSite, type Place } from "./neighborhoods";
 
 const active = new Map<Place, T.Group>();
 const replacements = new Set<string>();
@@ -48,6 +48,18 @@ export function localFood({ x, z }: T.Vector3) {
   return -1;
 }
 export function localHit(x: number, z: number, r: number) {
+  // The large pond has to stay solid while its GLB is loading or culled.
+  const dx = x - pondSite.x,
+    dz = z - pondSite.z;
+  if (Math.abs(dx) < 81 && Math.abs(dz) < 64) {
+    const c = Math.cos(pondSite.yaw),
+      s = Math.sin(pondSite.yaw);
+    if (
+      Math.abs(dx * c - dz * s) < pondSite.width! / 2 - 1 + r &&
+      Math.abs(dz * c + dx * s) < pondSite.depth! / 2 - 1 + r
+    )
+      return true;
+  }
   for (const p of active.keys()) {
     if (p.site || p.lot || Math.abs(x - p.x) > 9 || Math.abs(z - p.z) > 9)
       continue;
@@ -64,6 +76,13 @@ export function localHit(x: number, z: number, r: number) {
       case "monkey":
       case "dog-a":
       case "dog-b":
+        continue;
+      case "students":
+      case "couple":
+        if (Math.abs(u) < 0.69 + r && Math.abs(v) < 0.32 + r) return true;
+        continue;
+      case "kamalpokhari-pavilion":
+        if (Math.abs(u) < w / 2 + r && Math.abs(v) < d / 2 + r) return true;
         continue;
       case "boudha-gate":
         if (
@@ -214,9 +233,14 @@ export function streamModels(
         min: bounds.min.toArray(),
         max: bounds.max.toArray(),
       };
-      if (["chaitya", "bell", "guardian"].includes(id)) {
+      const building =
+        id.startsWith("house-") ||
+        id === "sahid-gate" ||
+        id === "nepal-army" ||
+        id === "kamalpokhari-pavilion";
+      if (building || ["chaitya", "bell", "guardian"].includes(id)) {
         const src = root.getObjectByProperty("isMesh", true) as T.Mesh;
-        reduced.set(id, distantGeometry(src.geometry, 2300));
+        reduced.set(id, distantGeometry(src.geometry, building ? 8500 : 2300));
       }
       library.set(id, root);
       retry.delete(id);
@@ -272,7 +296,15 @@ export function streamModels(
           .getObjectByProperty("isMesh", true) as T.Mesh;
         const near = template.getObjectByProperty("isMesh", true) as T.Mesh;
         const distance = Math.hypot(p.x - site.x, p.z - site.z);
-        mesh.geometry = distance > (lite ? 9 : 14) ? far : near.geometry;
+        const range =
+          site.lot || site.site || site.id === "kamalpokhari-pavilion"
+            ? lite
+              ? 32
+              : 60
+            : lite
+              ? 9
+              : 14;
+        mesh.geometry = distance > range ? far : near.geometry;
       }
     }
     // Avoid a burst of decodes when fast travelling to a different district.

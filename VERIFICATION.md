@@ -86,3 +86,13 @@ Eco street views at 1140 × 700 covered C09, G29, E10 and F30. High views at 848
 During testing, an SUV blocked the Chiya Round route. The mapped road centre drifted as much as 3.4 m relative to the fixed market kerbs. Routing, lane placement, paving and connecting roads now use the same four adjusted junctions. Automatic parking avoids the delivery side of the market. The original job routes and cash assertions in `qa.mjs` are unchanged.
 
 The corrected Chiya Round passed all three stops, finishing 4.84 m from the final marker. The same run passed delivery, retry, sparring, remount, touch input, steering and braking.
+
+## Wheelies, drifting and city sights
+
+Headless Chromium with software WebGL exercised the Bullet, scooter, taxi and local bus at 1120 × 630. Touch emulation at 390 × 844 covered the scooter and local bus using the on-screen stunt and steering buttons together. The checks confirmed lift or slip, distance accumulation, clearance and recovery under braking. The touch counter and button were checked against the rider area, speedometer and credits. Physical phone performance remains unmeasured.
+
+- `node stunts-check.mjs` covers all 16 vehicle definitions including non-powered vehicles, braking, reverse, countersteering, rear swing and fast crossings. The geometric traffic, wall and boarding tests also passed.
+- `node stunt-road-check.mjs` exercises the controls and seat transitions. `node street-check.mjs` covers forward and reverse touch driving around Q15, with no wall intersections recorded in that run.
+- `node ride-check.mjs` tests an impact, remount, driver recovery, flyover travel and an approach to a moving resident. The closest measured gap between the taxi and the resident was 0.108 m.
+- The travel sweep checked 1,024 starts on foot and in two vehicles. It found driving connections at 967 starts and walking connections at 981. The sweep tests initial movement and route availability. It cannot guarantee every journey through every part of a tile.
+- `node clearance-check.mjs` checks the protected lots, remaining walls and approaches, including the pond and gate. For the six new arrivals run `SIGHTS_ONLY=1 SHOTS=1 ONLY=20,21,22,23,24,25 node neighborhoods-check.mjs` against Vite.
