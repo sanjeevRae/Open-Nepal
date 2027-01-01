@@ -8,8 +8,8 @@
     />
     <title>Open Nepal — Kathmandu</title>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="./assets/index-Ft7U2olf.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DXyxTaFd.css">
+    <script type="module" crossorigin src="./assets/index-DX5ZXiJC.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CLsc565o.css">
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -57,11 +57,7 @@
         <canvas id="mini"></canvas><span id="tileLabel"></span
         ><i data-lucide="expand"></i>
       </button>
-      <a
-        id="credit"
-        href="./licenses/map.txt"
-        target="_blank"
-        rel="noopener"
+      <a id="credit" href="./licenses/map.txt" target="_blank" rel="noopener"
         >© OpenStreetMap contributors · Google Open Buildings · Tilezen</a
       >
       <div id="speed">
@@ -83,14 +79,18 @@
         <div id="roadKeys">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
           <kbd>Space</kbd> Brake <kbd>Enter</kbd> <span id="ride">Get off</span
+          ><span id="stuntKey"
+            ><kbd>X</kbd> <span id="stuntName">Wheelie</span></span
           ><kbd>V</kbd> Vehicle <kbd>G</kbd> Grid
         </div>
       </div>
+      <div id="stuntMeter" hidden></div>
       <div id="speech" hidden></div>
       <div id="cue"></div>
       <div id="toast"></div>
       <button id="action"></button>
       <div id="touch">
+        <button id="stunt" data-key="stunt">Wheelie</button>
         <button id="stick" aria-label="Walk or sprint"><span></span></button>
         <div id="turn">
           <button data-key="a"><i data-lucide="chevron-left"></i></button

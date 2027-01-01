@@ -6,11 +6,17 @@ python -m http.server 8000 --bind 127.0.0.1
 Then visit http://127.0.0.1:8000 in a modern WebGL 2 browser.
 Keep map files as binary files without automatic decompression.
 
+Hold W + X on a motorcycle or scooter to lift the front wheel.
+In a car or bus, hold X and steer above 20 km/h to drift.
+Release X to recover. Space brakes. On a phone, hold Wheelie or Drift
+to accelerate and use the arrows to steer. Try these on a wide road.
+
+Pause > City sights includes Kamalpokhari, Shahid Gate and Gwarko homes.
 Press P or open Pause > Meet locals to visit the residents.
 Open G and walk at G29 or C09 for the new shopfronts and gardens.
 Try Asan at Q15 or visit Swayambhunath to see the carved lions and bells.
 
-Open Pause > City sights for 20 walks. Try the Boudha gateway, Buddha Park,
+Open Pause > City sights for 26 walks. Try the Boudha gateway, Buddha Park,
 Patan or the Gwarko flyover. E at a bus shelter opens the destination list.
 Order panipuri, chiya or momos with E to restore stamina.
 On foot, open Pause > Park a vehicle nearby > Hero motorcycle and press Enter.
