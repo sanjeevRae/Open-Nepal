@@ -1513,3 +1513,24 @@ dialog:has(#westTour) {
     transform-origin: left bottom;
   }
 }
+
+#placeLabels { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.poiLabel:not([hidden]) {
+  position:absolute; top:0; left:0; width:185px; height:52px;
+  display:grid; grid-template-columns:36px minmax(0,1fr); align-items:center;
+  gap:0 9px; padding:5px 10px 5px 7px; border:1px solid #ffffff38;
+  border-radius:14px; background:linear-gradient(110deg,#0c1828f5,#101a22dc);
+  box-shadow:0 3px 9px #0004; line-height:1.12;
+}
+.poiLabel::after {content:"";position:absolute;top:100%;left:var(--stem);height:13px;width:2px;background:linear-gradient(#ffe4a4,#ffcb5a88);box-shadow:0 1px 3px #0006;}
+.poiLabel span {grid-row:span 2;background:#ae4229;color:#fff3d8;border:1px solid #efb75b;border-radius:50%;aspect-ratio:1;display:grid;place-items:center;}
+.poiLabel[data-kind=market] span{background:#8d570d}
+.poiLabel[data-kind=park] span{background:#126456}
+.poiLabel:is([data-kind=district],[data-kind=crossing]) span{background:#24597a}
+.poiLabel svg{width:62%;height:auto;stroke-width:2}
+.poiLabel strong{font-size:15px;font-weight:800;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;align-self:end}
+.poiLabel small{font-size:14px;color:#ffda83;align-self:start;font-variant-numeric:tabular-nums;}
+@media(max-width:699px),(max-height:509px){
+ .poiLabel:not([hidden]){width:146px;height:44px;grid-template-columns:29px minmax(0,1fr);padding:4px 7px 4px 5px;column-gap:6px}
+ .poiLabel strong,.poiLabel small{font-size:12.5px}
+}

@@ -4,6 +4,7 @@ import { loadArchitecture } from "./architecture";
 import { flyoverHeight, stairHeight, flyover } from "./crossings";
 import { localFood, localState, nearStop } from "./localModels";
 import { gardenSteps } from "./palace";
+import { placeLabels } from "./placeLabels";
 import { sights } from "./neighborhoods";
 import surveyedSites from "./sites.json";
 import {
@@ -217,6 +218,7 @@ async function boot() {
   ]);
   registerSurvey(survey);
   loadSites(points);
+  const labelNearby = placeLabels($("placeLabels"), []);
   setTags(tags);
   let boundary = outline.map((v: number) => v / 2);
   await Promise.all([
@@ -4314,6 +4316,15 @@ async function boot() {
     $("pin").hidden = waypoint === roam || dist < (hike ? 3 : reach());
     $("distance").textContent =
       dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1) + " km";
+    labelNearby(
+      player,
+      camera,
+      scenic || !$("speech").hidden || !!transfer,
+      $("pin").hidden
+        ? -1000
+        : (parseFloat($("pin").style.left) * innerWidth) / 100,
+      (parseFloat($("pin").style.top) * innerHeight) / 100,
+    );
     if (hike?.stairs) {
       const progress = T.MathUtils.clamp((-2801.4 - player.x) / 90, 0, 1);
       $("task").textContent =
