@@ -6,7 +6,13 @@ import { localFood, localState, nearStop } from "./localModels";
 import { gardenSteps } from "./palace";
 import { sights } from "./neighborhoods";
 import surveyedSites from "./sites.json";
-import { Owner, recoverPose, fallDuration } from "./recovery";
+import {
+  Owner,
+  recoverPose,
+  fallDuration,
+  pedestrianFall,
+  standTime,
+} from "./recovery";
 import { crossingHeight } from "./kaushaltar";
 import { loadHelmet, outfit } from "./helmet";
 import { motorbike, scooter, cabSpec, type VehicleSpec } from "./fleet";
@@ -955,6 +961,8 @@ async function boot() {
       placed: true,
       dodge: 0,
       down: 0,
+      struck: 0,
+      fallSide: 1,
       greeted: 0,
     };
   });
@@ -1987,7 +1995,10 @@ async function boot() {
           [
             "Help them up",
             () => {
-              fallen.down = clock + 0.58;
+              fallen.down = Math.min(
+                fallen.down,
+                Math.max(clock, fallen.struck + 1) + standTime,
+              );
               fallen.greeted = clock + 4;
               fallen.dodge = 0;
               resume();
@@ -3663,7 +3674,21 @@ async function boot() {
               l.g.position.x === human.x &&
               l.g.position.z === human.z,
           );
-          if (l && l.down <= clock) l.down = clock + 7.5;
+          if (l && l.down <= clock) {
+            l.struck = clock;
+            l.down = clock + 7.5;
+            const { x, z } = l.g.position,
+              yaw = l.g.rotation.y;
+            const dx = Math.cos(yaw),
+              dz = -Math.sin(yaw);
+            const side =
+              Math.sign((x - player.x) * dx + (z - player.z) * dz) || 1;
+            const clear = (s: number) =>
+              [0.65, 1.45].every(
+                (r) => !world.blocked(x + s * r * dx, z + s * r * dz, 0.25),
+              );
+            l.fallSide = !clear(side) && clear(-side) ? -side : side;
+          }
         }
         heading = lastHeading;
         drive.contact();
@@ -3805,7 +3830,7 @@ async function boot() {
       const canStand = (p: V) =>
         !world.blocked(p.x, p.z, 0.2) &&
         !obstacles.some((v) => clearance(body(p, 0, pedestrian), v) < 0.1);
-      const walking = canStand(wanted);
+      const walking = (l.down > clock && !!current) || canStand(wanted);
       const footfall = walking
         ? wanted
         : current && canStand(current)
@@ -3861,10 +3886,10 @@ async function boot() {
         const metres = Math.max(0.32, l.g.scale.y * cycleLength(l.pace, 0));
         l.stridePhase += 2 * pi * Math.min(travel / metres, dt * 1.84);
       }
-      const fall =
-        T.MathUtils.smoothstep(clock + 7.5 - l.down, 0, 0.38) *
-        T.MathUtils.smoothstep(l.down - clock, 0, 0.68);
-      const pace = l.pace * (1 - fall);
+      const fall = l.down > clock;
+      const pace =
+        l.pace *
+        (fall ? 1 - T.MathUtils.smoothstep(clock - l.struck, 0, 0.24) : 1);
       l.g.position.y += gait(l, l.stridePhase, pace, 0) * l.g.scale.y;
       l.torso.rotation.set(
         -0.043 * pace,
@@ -3872,14 +3897,10 @@ async function boot() {
         0.027 * Math.sin(l.stridePhase) * pace,
       );
       l.g.rotation.order = "YXZ";
-      l.g.rotation.z = fall * (l.index % 2 ? 1.545 : -1.545);
-      l.g.position.y += 0.2 * fall;
+      l.g.rotation.z = 0;
+      if (fall) pedestrianFall(l, clock - l.struck, l.down - clock, l.fallSide);
       contactShadow(l.g, floor, true);
-      if (fall) {
-        l.limbs[0].rotation.x = 1.4;
-        l.limbs[2].rotation.x = 0.7;
-      }
-      if (clock < l.greeted && fall === 0) {
+      if (clock < l.greeted && !fall) {
         l.g.rotation.y = Math.atan2(
           l.g.position.x - player.x,
           l.g.position.z - player.z,

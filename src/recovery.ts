@@ -124,3 +124,84 @@ export function recoverPose(
     ankles[i / 2].rotation.x += (near ? 1.1 : 0.1) * kneel;
   }
 }
+
+// Pedestrians start with planted feet. Keep the impact and get-up clocks
+// separate so an offer of help only shortens the time spent on the ground.
+export const standTime = 1.84;
+export function pedestrianFall(
+  actor: Actor,
+  age: number,
+  remaining: number,
+  side: number,
+) {
+  const { g, torso, limbs, joints, ankles } = actor;
+  const impact = smoothstep(age, 0, 0.18);
+  const drop = smoothstep(age, 0.11, 0.72);
+  const recoil = impact * (1 - drop);
+  const settle = Math.sin(Math.PI * smoothstep(age, 0.72, 0.98));
+  const brace = 1 - smoothstep(remaining, 1.04, standTime);
+  const push = 1 - smoothstep(remaining, 0.54, 1.18);
+  const up = 1 - smoothstep(remaining, 0.04, 0.76);
+  const down = drop * (1 - brace);
+  const prop = brace * (1 - push);
+  const knee = push * (1 - up);
+  const roll =
+    1.558 * down + 0.74 * prop + 0.09 * knee + 0.16 * recoil - 0.068 * settle;
+  const breath = Math.sin(age * 4) * down;
+  g.rotation.z = -side * roll;
+  torso.rotation.set(
+    -0.31 * recoil - 0.24 * down - 0.015 * breath - 0.61 * prop - 0.84 * knee,
+    side * (0.14 * recoil + 0.23 * down + 0.28 * prop + 0.07 * knee),
+    -side * (0.11 * recoil + 0.025 * down),
+  );
+  for (const i of [0, 2]) {
+    const sign = i - 1,
+      near = sign === side;
+    // Protect the head with the lower forearm. Plant the opposite foot
+    // forward while the supporting arm presses off the pavement.
+    const arm = limbs[i].rotation,
+      leg = limbs[i + 1].rotation;
+    const weight = impact * (1 - up);
+    arm.x = lerp(
+      arm.x,
+      (near ? 0.83 : 1.14) * recoil +
+        (near ? 0.94 : 0.59) * down +
+        (near ? 0.49 : 1.22) * prop +
+        (near ? 0.88 : 1.31) * knee,
+      weight,
+    );
+    arm.z = lerp(
+      arm.z,
+      sign *
+        (0.56 * recoil +
+          (near ? -0.36 : 0.19) * down +
+          (near ? 0.55 : 0.12) * prop +
+          0.21 * knee),
+      weight,
+    );
+    joints[i].rotation.x = lerp(
+      joints[i].rotation.x,
+      0.37 + 0.54 * down + 0.37 * prop + 0.28 * knee,
+      weight,
+    );
+    leg.x +=
+      0.34 * recoil +
+      (near ? 0.36 : 1.03) * down +
+      (near ? 0.55 : 1.32) * prop +
+      (near ? 0.53 : 1.42) * knee;
+    joints[i + 1].rotation.x -=
+      0.61 * recoil +
+      (near ? 0.74 : 1.25) * down +
+      (near ? 1.26 : 1.59) * prop +
+      (near ? 1.93 : 1.87) * knee;
+    ankles[i / 2].rotation.x +=
+      0.21 * recoil + 0.19 * down + 0.48 * prop + (near ? 1.15 : 0.46) * knee;
+  }
+  g.position.y +=
+    g.scale.y *
+    (0.012 * recoil +
+      0.268 * down +
+      0.038 * settle -
+      0.005 * prop -
+      0.367 * knee);
+}
