@@ -11,16 +11,21 @@ In a car or bus, hold X and steer above 20 km/h to drift.
 Release X to recover. Space brakes. On a phone, hold Wheelie or Drift
 to accelerate and use the arrows to steer. Try these on a wide road.
 
-Pause > City sights includes Kamalpokhari, Shahid Gate and Gwarko homes.
+Try Pause > City sights for the Gaushala traffic police booth (Q23),
+the east junction at Swayambhu (P10) or Ratna Park traffic lights (O16).
+Press T to try the lights at dusk. The new roadside locations are estimates.
+P > School students takes you to the pair outside Durbar High School.
+P > Monkeys takes you to Swayambhu. Press E to offer fruit on foot.
 Press P or open Pause > Meet locals to visit the residents.
 Open G and walk at G29 or C09 for the new shopfronts and gardens.
 Try Asan at Q15 or visit Swayambhunath to see the carved lions and bells.
 
-Open Pause > City sights for 26 walks. Try the Boudha gateway, Buddha Park,
+Open Pause > City sights for 29 walks. Try the Boudha gateway, Buddha Park,
 Patan or the Gwarko flyover. E at a bus shelter opens the destination list.
 Order panipuri, chiya or momos with E to restore stamina.
 On foot, open Pause > Park a vehicle nearby > Hero motorcycle and press Enter.
-After a two-wheeler crash, wait to get up and remount. Move to cancel the return.
+After a crash, wait for the rider to get up, lift the bike and remount.
+Move to cancel the walk and press Enter beside the bike to resume.
 
 Press L for West Kathmandu, or G for the full valley grid and estimated elevation.
 Try G29 in Budhanilkantha or C09 in Tarakeshwar for new buildings.
