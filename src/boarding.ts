@@ -48,6 +48,7 @@ export function approach(
   blocked: Blocked,
   spec?: VehicleSpec,
   occupied = false,
+  downSide = 0,
 ) {
   const point = (x: number, z: number) => at(center, yaw, x, z);
   const x = spec ? spec.halfWidth + 0.38 : car ? 1.26 : 0.72,
@@ -70,7 +71,13 @@ export function approach(
     }
     return true;
   }
-  const sides = occupied ? [1] : car ? [1, -1] : [-1, 1];
+  const sides = downSide
+    ? [downSide]
+    : occupied
+      ? [1]
+      : car
+        ? [1, -1]
+        : [-1, 1];
   const nodes = [start.clone().setY(0)];
   for (const side of [1, -1]) {
     for (const dir of [-1, 1]) {
@@ -83,7 +90,8 @@ export function approach(
   }
   const routes: { side: number; path: V[]; cost: number; stand: V }[] = [];
   for (const side of sides) {
-    const stand = point(side * x, z);
+    const stand = downSide ? point(side * 1.32, 0.035) : point(side * x, z);
+    if (downSide && !visible(stand, point(side * 0.72, 0.23))) continue;
     if (!clear(stand)) continue;
     // Sweep the trailing edge of the door, or clear room for the boot.
     let free = true;
@@ -153,7 +161,8 @@ export type Transfer = NonNullable<ReturnType<typeof approach>> & {
   helmet?: boolean;
   yaw: number;
   center: V;
-  phase: "walk" | "seat" | "away";
+  phase: "walk" | "lift" | "seat" | "away";
+  pickup?: boolean;
   progress: number;
   elapsed: number;
   stuck: number;
@@ -166,6 +175,15 @@ export type Transfer = NonNullable<ReturnType<typeof approach>> & {
 export function exchangeAt(t: Transfer) {
   const q = t.leaving ? 1 - t.progress : t.progress;
   const ramp = (a: number, b: number) => MathUtils.smoothstep(q, a, b);
+  // At a saddle the old rider clears the seat before anyone steps over.
+  if (!t.car)
+    return {
+      q,
+      pull: ramp(0, 0.155) * (1 - ramp(0.33, 0.56)),
+      exit: 1 - ramp(0.16, 0.5),
+      shove: ramp(0.38, 0.69),
+      enter: ramp(0.57, 1),
+    };
   const enter =
     0.37 * Math.min(1, q / 0.2) + 0.63 * Math.max(0, (q - 0.56) / 0.44);
   const exit = 1 - ramp(0.215, 0.545);
@@ -196,7 +214,7 @@ export function advanceTransfer(
   blocked: Blocked,
 ) {
   t.elapsed += dt;
-  if (t.phase !== "seat") {
+  if (t.phase === "walk" || t.phase === "away") {
     const dest = t.path[0];
     const before = player.distanceTo(dest);
     if (before > 0.026) {
@@ -210,9 +228,22 @@ export function advanceTransfer(
     t.path.shift();
     if (t.path.length) return;
     if (t.leaving) return "done";
-    t.phase = "seat";
+    t.phase = t.pickup ? "lift" : "seat";
     t.facing = foot.facing;
     foot.velocity.set(0, 0, 0);
+  }
+  if (t.phase === "lift") {
+    t.progress = Math.min(1, t.progress + dt / 1.85);
+    const inwards = MathUtils.smoothstep(t.progress, 0.45, 0.93);
+    const mounting = at(t.center, t.yaw, t.side * 0.72, 0.23);
+    player.lerpVectors(t.stand, mounting, inwards).setY(0);
+    if (t.progress >= 1) {
+      t.stand.copy(mounting);
+      t.phase = "seat";
+      t.progress = 0;
+      t.facing = t.yaw;
+    }
+    return;
   }
   const duration = transferDuration(t);
   t.progress = MathUtils.clamp(

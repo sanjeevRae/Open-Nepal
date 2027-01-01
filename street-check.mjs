@@ -47,7 +47,14 @@ try {
       "local",
     ],
   );
-  assert.deepEqual(cast.pets, ["dog-a", "dog-b", "dog-b"]);
+  assert.deepEqual(cast.pets, [
+    "dog-a",
+    "dog-b",
+    "dog-b",
+    "dog-a",
+    "dog-b",
+    "dog-a",
+  ]);
   assert.equal(cast.driverModels.length, 3);
   const client = await p.context().newCDPSession(p);
   async function touch(keys) {

@@ -1,5 +1,4 @@
 import { courtScale as scale, shrinePieces } from "./neighborhoods";
-import { animal } from "./castModels";
 import { harmika } from "./chaitya";
 import { frieze, valance } from "./ornament";
 // Adapted from the two supplied Swayambhunath HTML scenes. Keep the
@@ -1153,7 +1152,7 @@ export function swayambhu(parent: T.Object3D) {
   bake(scene);
   addWheels(court);
   entrance(parent, masonry, gilded);
-  monkeys(parent);
+  // The movable monkeys live in the neighbourhood simulation.
 }
 
 // Share geometry and turn only the bank of wheels the visitor touches.
@@ -1258,26 +1257,4 @@ function entrance(parent: T.Object3D, brick: T.Material, gold: T.Material) {
   });
   panel(g, new T.MeshLambertMaterial({ map }), 0, 5.8, 0.7, 9, 1.48);
   bake(g);
-}
-
-// Retain the supplied site's perches. The new mesh has a hanging tail.
-function monkeys(parent: T.Object3D) {
-  for (const [x, y, z, yaw, s] of [
-    [22, 36, 4, 1, 0.63],
-    [-10, 36, 16, 2.6, 0.54],
-    [8, 36, -14, -1, 0.6],
-    [118, 0, 2.28, 1.5, 0.65],
-    [76, 18.05, -3.17, 0.04, 0.58],
-    [52, 27.65, 3.17, 3, 0.61],
-  ]) {
-    const g = group(parent, x, y - 0.24 * s, z, yaw + Math.PI);
-    const { head, tail } = animal(g, "monkey", 1.41 * s);
-    const mesh = g.children.find((child) => child instanceof T.SkinnedMesh);
-    if (mesh)
-      mesh.onBeforeRender = () => {
-        const t = performance.now() * 0.001 + x;
-        head.rotation.y = 0.31 * Math.sin(t * 0.84);
-        tail.rotation.z = 0.22 * Math.sin(t * 1.9);
-      };
-  }
 }

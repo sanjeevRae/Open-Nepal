@@ -12,7 +12,13 @@ import {
 } from "./architecture";
 import { overlapsWall, type Block } from "./wallCollision";
 import { body, type Body } from "./traffic";
-import { localHit, streamModels, lotFallback } from "./localModels";
+import {
+  localHit,
+  streamModels,
+  lotFallback,
+  registerFixtures,
+  fixtureClearance,
+} from "./localModels";
 import { lots } from "./neighborhoods";
 import { crossing } from "./kaushaltar";
 import { setts, hatch, footShade } from "./lane";
@@ -82,6 +88,9 @@ export async function loadFrontages() {
     data("frontages"),
     data("streetscape"),
     data("meadows"),
+    data("fixtures")
+      .then(registerFixtures)
+      .catch((e) => console.warn("Roadside models unavailable", e)),
   ]);
   [tones, extraStreets] = fronts;
   loadStudy(analysis);
@@ -412,8 +421,10 @@ function tile(
     if (l === "street_lamp") mesh.userData.lamps.push(new V(x, 0, z));
   // The same OSM junction can be described by several road segments.
   // Keep roadside trees off the paved strips, including neighbouring lanes.
+  const nearFixture = fixtureClearance(ii * 240 + 120, jj * 240 + 120);
   function avoidTree(px: number, pz: number) {
     if (
+      nearFixture(px, pz) ||
       Math.hypot(px + 495.6, pz - 45.9) < 17 ||
       boudhaDistance(px, pz) < 52 ||
       radius(px, pz) < 118 ||
@@ -811,7 +822,7 @@ function tile(
           end ? len : 0,
           0,
         );
-        signal(props, px, pz, Math.atan2(ux, uz));
+        signal(props, px, pz, Math.atan2(ux, uz) + (end ? 0 : Math.PI));
       } else {
         const t = end ? len : 0;
         for (let u = -w / 2 + 0.63; u < w / 2 - 0.29; u += 0.83)
@@ -819,22 +830,24 @@ function tile(
       }
     }
     if (!detailed && w >= 7 && len > 14) {
-      let p = pt((r() < 0.5 ? -1 : 1) * (w / 2 + 2.1), len / 2, 0);
+      const side = r() < 0.5 ? -1 : 1;
+      const p = pt(side * (w / 2 + 2.1), len / 2, 0);
       if (!avoidTree(p[0], p[2]) && along(p[0], p[2]).length() > 200)
         tree(props, p[0], p[2], r);
+      const light = pt(-side * (w / 2 + 1.25), len / 2, 0);
       if (
         w >= 8 &&
         len >= 20 &&
-        along(p[0], p[2]).length() > 205 &&
-        !avoidTree(p[0], p[2])
+        along(light[0], light[2]).length() > 205 &&
+        !avoidTree(light[0], light[2])
       ) {
         lamp(
           props,
-          p[0],
-          p[2],
-          Math.atan2(p[2] - z - dz * 0.5, x + dx * 0.5 - p[0]),
+          light[0],
+          light[2],
+          Math.atan2(light[2] - z - dz * 0.5, x + dx * 0.5 - light[0]),
         );
-        mesh.userData.lamps.push(new V(p[0], 0, p[2]));
+        mesh.userData.lamps.push(new V(light[0], 0, light[2]));
       }
     }
   }
@@ -1818,7 +1831,7 @@ function tile(
       ),
     );
   const stands = streetDetails
-    ? westStreet(streetDetails, props, mesh, blocks)
+    ? westStreet(streetDetails, props, mesh, blocks, nearFixture)
     : [];
   if (props.children.length) mesh.add(bake(props));
   if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
@@ -2174,7 +2187,7 @@ export function environment(scene: T.Scene) {
       );
     }
     sun.position.copy(sunDir.value).add(sun.target.position);
-    stream(p, lite);
+    stream(p, lite, mode === 2);
     sites(p);
     shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
@@ -2285,7 +2298,9 @@ export class World {
         if (m instanceof T.InstancedMesh) m.dispose();
         else if (m instanceof T.Mesh) {
           m.geometry.dispose();
-          const materials = Array.isArray(m.material) ? m.material : [m.material];
+          const materials = Array.isArray(m.material)
+            ? m.material
+            : [m.material];
           for (const material of materials)
             if (material.userData.disposable) {
               material.map?.dispose();

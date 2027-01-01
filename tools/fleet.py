@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from pedal import pedal_wheel
 
 
 def get(name):
@@ -111,6 +112,7 @@ def orient(name, detail="-fine"):
 name = sys.argv[1]
 p, n, tex, faces, g, data = orient(name)
 front, rear, r, w, tread = axles[names.index(name)]
+pedal = name in ("cycle", "ricksha")
 pivot = {"Body": np.zeros(3)}
 lab = np.zeros(len(faces), int)
 x, y, z = p[faces].mean(axis=1).T
@@ -131,6 +133,16 @@ for label, axle in [("Front", front), ("Rear", rear)]:
         if name == "scooter":
             # Do not spin the brake housing, kickstand or engine with the tyres.
             mask = (radius < r * 1.015) & (abs(x) < tread)
+        if pedal:
+            # A single scan welds spokes, tyres and mudguards together.
+            # Clear the entire old tyre, not just its exposed lower half.
+            mask = (radius < r + 0.044) & (abs(x - offset) < 0.098)
+            if name == "ricksha":
+                mask = (radius < r + (0.124 if single else 0.076)) & (abs(x - offset) < (0.32 if single else 0.19))
+                if not single:
+                    mask &= y < 0.708
+            if name == "cycle" and label == "Rear":
+                mask |= (abs(z - rear) < 0.105) & (y < 0.36)
         lab[mask] = len(pivot)
         pivot[label + ("Right" if side == 1 else "Left" if side else "Wheel")] = (
             np.array([offset, r, axle])
@@ -184,6 +196,9 @@ for i, image in enumerate(g["images"]):
 g["materials"][0]["doubleSided"] = True
 g["materials"][0]["normalTexture"]["scale"] = 0.58
 g["materials"][0]["name"] = name
+if pedal:
+    g["materials"].append(dict(name="Spokes and tread", doubleSided=True,
+        pbrMetallicRoughness=dict(metallicFactor=0.26, roughnessFactor=0.54)))
 nodes, meshes = [], []
 for i, (title, centre) in enumerate(pivot.items()):
     vertices, idx = np.unique(faces[lab == i], return_inverse=True)
@@ -214,8 +229,18 @@ for i, (title, centre) in enumerate(pivot.items()):
     primitive = dict(
         attributes=attrs, indices=array(idx.flatten(), 1, 5123), material=0
     )
+    if pedal and i:
+        xyz, normals, colors, triangles = pedal_wheel(centre[1])
+        primitive = dict(attributes=dict(POSITION=array(xyz), NORMAL=array(normals),
+                         COLOR_0=array(colors)), indices=array(triangles.flatten(),1,5123), material=1)
     nodes.append(dict(name=title, mesh=i, translation=centre.tolist()))
     meshes.append(dict(name=title, primitives=[primitive]))
+if pedal:
+    xyz, normals, colors, triangles = pedal_wheel(r, (front, rear, w))
+    primitive = dict(attributes=dict(POSITION=array(xyz), NORMAL=array(normals),
+                     COLOR_0=array(colors)), indices=array(triangles.flatten(),1,5123), material=1)
+    nodes.append(dict(name="Stays", mesh=len(meshes)))
+    meshes.append(dict(name="Stays", primitives=[primitive]))
 if name == "scooter":
     # A single draw per street batch. Bake vertex colours before displaying
     # the coarse mesh, whose UV seams cannot survive aggressive decimation.

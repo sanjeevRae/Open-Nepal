@@ -23,7 +23,7 @@ import {
   ball,
 } from "./art";
 import { flags, pagoda, stupa, tree } from "./street";
-import { texture, stone, lime, goldLeaf } from "./material";
+import { scanned, texture, stone, lime, goldLeaf } from "./material";
 import { random } from "./art";
 
 const tours = [
@@ -454,22 +454,69 @@ const hillGrass = new T.MeshLambertMaterial({
   map: texture("surfaces/grass_ground_Diffuse", 45, 10),
   color: 0xadb774,
 });
+// One draw for the full flight. Continuous metre-scale UVs keep the grain
+// consistent across risers, bevels and the alternating joints of the slabs.
+function stairStone(parent: G) {
+  const positions: number[] = [],
+    uv: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const rng = random(542);
+  const run = 90 / 365,
+    rise = 36 / 365;
+  for (let i = 0; i < 365; i++) {
+    const x = 118 - i * run,
+      y = rise * (i + 1);
+    const joints =
+      i % 2 ? [-3.2, -2.4, -0.8, 0.8, 2.4, 3.2] : [-3.2, -1.6, 0, 1.6, 3.2];
+    for (let j = 1; j < joints.length; j++) {
+      const l = joints[j - 1],
+        r = joints[j],
+        tint = 0.68 + rng() * 0.28;
+      function strip(
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        light: number,
+      ) {
+        const base = positions.length / 3;
+        for (const [u, v] of [
+          [x0, y0],
+          [x1, y1],
+        ]) {
+          for (const z of [l, l + 0.014, r - 0.014, r]) {
+            positions.push(u, v, z);
+            uv.push((118 - u + v) * 0.36, z * 0.36);
+            const c = tint * light * (z === l || z === r ? 0.28 : 1);
+            colors.push(c, c * 0.91, c * 0.81);
+          }
+        }
+        for (let k = base; k < base + 3; k++)
+          indices.push(k, k + 4, k + 1, k + 1, k + 4, k + 5);
+      }
+      strip(x, y - rise, x, y - 0.015, 0.55);
+      strip(x, y - 0.015, x - 0.016, y, 1.13);
+      strip(x - 0.016, y, x - run, y, 1);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const stone = scanned("concrete_pavement", 1);
+  stone.vertexColors = true;
+  const mesh = new T.Mesh(geo, stone);
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+}
 function hill(scene: T.Scene) {
   const g = group(scene, -2919.4, 0, -1654.4),
     rng = random(24);
   cyl(g, hillGrass, 0, 17.91, 0, 118, 36, 28 / 118, 128);
   cyl(g, courtyardStone, 0, 35.87, 0, 28, 0.29, 1, 80);
-  for (let j = 0; j < 365; j++)
-    box(
-      g,
-      stone,
-      118 - ((j + 0.5) * 90) / 365,
-      (36 * j) / 365 - 0.045,
-      0,
-      0.25,
-      0.27,
-      6.4,
-    );
   for (const side of [-1, 1]) {
     for (let i = 0; i < 114; i++) {
       const p = trailPoint(i / 114, side),
@@ -522,22 +569,33 @@ function hill(scene: T.Scene) {
     );
     tree(t, 0, 0, rng);
   }
-  for (let s of [-1, 1]) {
-    for (let j = 0; j <= 15; j++) {
-      const x = 118 - j * 6,
-        y = j * 2.4;
-      cyl(g, wood, x, y + 0.58, s * 3.17, 0.112, 1.5);
-      if (j)
-        rod(
-          g,
-          bronze,
-          [x, y + 1.25, 3.17 * s],
-          [x + 6, y - 1.15, 3.17 * s],
-          0.086,
-        );
+  for (const side of [-1, 1]) {
+    const z = 3.12 * side;
+    for (let i = 0; i <= 45; i++) {
+      const x = 118 - i * 2,
+        y = i * 0.8;
+      box(g, "#675b4d", x, y + 0.08, z, 0.24, 0.32, 0.24);
+      cyl(g, "#4a3731", x, y + 0.65, z, 0.057, 1.06, 1, 10);
+      for (const h of [0.26, 0.61, 1.09])
+        cyl(g, "#ba8c53", x, y + h, z, 0.074, 0.058, 1, 10);
+      if (i % 6 === 0) {
+        cyl(g, "#44322a", x, y + 1.23, z, 0.17, 0.12, 0.78, 8);
+        cyl(g, "!#ffd69b", x, y + 1.39, z, 0.125, 0.23, 1, 8);
+        cyl(g, "#73513b", x, y + 1.57, z, 0.228, 0.16, 0.21, 8);
+        ball(g, bronze, x, y + 1.68, z, 0.043, 0.078, 0.043);
+      } else cyl(g, "#bd905d", x, y + 1.18, z, 0.075, 0.062, 0.65, 10);
     }
+    for (const h of [0.59, 1.115])
+      rod(
+        g,
+        h > 1 ? "#b48a52" : "#685448",
+        [118, h, z],
+        [28, 36 + h, z],
+        h > 1 ? 0.053 : 0.028,
+      );
   }
   bake(g);
+  stairStone(g);
   swayambhu(g);
   return g;
 }

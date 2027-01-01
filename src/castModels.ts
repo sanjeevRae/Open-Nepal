@@ -29,32 +29,34 @@ export async function loadCast() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await readySimplifier;
   await Promise.all(
-    [...new Set([...residents, "dog-a", "dog-b", "monkey"])].map(async (id) => {
-      try {
-        const { scene } = await loader.loadAsync("./local/" + id + ".glb");
-        const box = new T.Box3().setFromObject(scene, true);
-        scene.userData.bounds = {
-          min: box.min.toArray(),
-          max: box.max.toArray(),
-        };
-        const part = scene.getObjectByProperty("isMesh", true) as T.Mesh<
-          T.BufferGeometry,
-          T.MeshStandardMaterial
-        >;
-        part.castShadow = part.receiveShadow = true;
-        if (part.material.map) part.material.map.anisotropy = 4;
-        models.set(id, scene);
-        if (residents.includes(id)) skins.set(id, fit(part, id));
-      } catch (e) {
-        console.warn("Cast model unavailable", id, e);
-      }
-    }),
+    [...new Set([...residents, "students", "dog-a", "dog-b", "monkey"])].map(
+      async (id) => {
+        try {
+          const { scene } = await loader.loadAsync("./local/" + id + ".glb");
+          const box = new T.Box3().setFromObject(scene, true);
+          scene.userData.bounds = {
+            min: box.min.toArray(),
+            max: box.max.toArray(),
+          };
+          const part = scene.getObjectByProperty("isMesh", true) as T.Mesh<
+            T.BufferGeometry,
+            T.MeshStandardMaterial
+          >;
+          part.castShadow = part.receiveShadow = true;
+          if (part.material.map) part.material.map.anisotropy = 4;
+          models.set(id, scene);
+          if (residents.includes(id)) skins.set(id, fit(part, id));
+        } catch (e) {
+          console.warn("Cast model unavailable", id, e);
+        }
+      },
+    ),
   );
 }
 
 // Decode the quantised coordinates before fitting, without touching the
 // geometry used by the static paired/group instances at city sights.
-function surface(mesh: T.Mesh) {
+export function surface(mesh: T.Mesh) {
   const geo = mesh.geometry.clone() as T.BufferGeometry;
   const p = geo.attributes.position;
   const xyz = new T.Float32BufferAttribute(new Float32Array(p.count * 3), 3);
@@ -67,6 +69,42 @@ function surface(mesh: T.Mesh) {
   geo.computeBoundingBox();
   return geo;
 }
+// The student was scanned leaning, with one leg extended and the other
+// shoe across the centre line. Undo that pose before computing skin weights.
+// Measurements are in the rig's 1.87 m space, after rotating to face -Z.
+function standStudent(v: T.Vector3, normal: T.Vector3) {
+  const { x, y, z } = v;
+  const head = smooth(y, 1.46, 1.62);
+  const tilt = -0.255 * head;
+  const hips = 0.012 + 0.041 * smooth(y, 1, 1.45);
+  v.x = (x - hips) * Math.cos(tilt) - (y - 1.52) * Math.sin(tilt);
+  v.y = 1.52 + (y - 1.52) * Math.cos(tilt) + (x - hips) * Math.sin(tilt);
+  v.z -= 0.072;
+  if (head) normal.applyAxisAngle(forwardAxis, tilt);
+  if (y >= 0.72) return;
+
+  // Below the hem the empty strip between the stockings is at x=0.087,
+  // not x=0. Keep each sole rigid, including the duplicated UV seam vertices.
+  const right = x > 0.087;
+  const shin = T.MathUtils.clamp((y - 0.112) / 0.431, 0, 1);
+  const ax = right ? 0.394 - 0.193 * shin : 0.001 - 0.085 * shin;
+  const az = (right ? 0.161 : 0.147) - 0.066 * shin;
+  const twist = (right ? 0.697 : 0.09) * (1 - smooth(y, 0.12, 0.43));
+  const w = 1 - smooth(y, 0.535, 0.72);
+  const tx =
+    (right ? 0.111 : -0.111) +
+    (x - ax) * Math.cos(twist) +
+    (z - az) * Math.sin(twist);
+  const tz =
+    (z - az) * Math.cos(twist) - (x - ax) * Math.sin(twist) - 0.016 * shin;
+  v.x = T.MathUtils.lerp(v.x, tx, w);
+  v.z = T.MathUtils.lerp(v.z, tz, w);
+  if (right) v.y -= 0.01347 * w;
+  normal.applyAxisAngle(upAxis, twist);
+}
+const forwardAxis = new T.Vector3(0, 0, 1);
+const upAxis = new T.Vector3(0, 1, 0);
+
 function fit(
   mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
   id: string,
@@ -119,12 +157,18 @@ function fit(
   }
   const angle = id === "basket" ? -Math.PI / 2 : Math.PI,
     axis = new T.Vector3(0, 1, 0);
+  const normal = geo.attributes.normal,
+    n = new T.Vector3();
   head.y = bounds.min.y;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i)
       .sub(head)
       .multiplyScalar(scale)
       .applyAxisAngle(axis, angle);
+    v.z += 0.025;
+    n.fromBufferAttribute(normal, i).applyAxisAngle(axis, angle);
+    if (id === "student") standStudent(v, n);
+    normal.setXYZ(i, n.x, n.y, n.z);
     const { x, y, z } = v;
     const k = i * 4,
       side = x > 0 ? 1 : 0,
@@ -139,8 +183,17 @@ function fit(
         ? Number(hands.has(islands[i]))
         : smooth(Math.abs(x), 0.176, 0.223) * (1 - smooth(y, 1.38, 1.55));
     const legMask = (1 - smooth(y, 0.79, 1.015)) * (1 - armMask);
-    if (legMask > 0 && armMask < 0.03) {
-      const ankle = 1 - smooth(y, 0.08, 0.2),
+    if (id === "student" && y >= 0.6 && y <= 1.015) {
+      // The skirt is one continuous surface. Blend its centre across both
+      // thighs, fading out before the hand and bag at the hip.
+      const across = smooth(x, -0.076, 0.076);
+      const hand = smooth(x, 0.075, 0.135) * (1 - smooth(z, -0.095, -0.06));
+      const follow =
+        (1 - smooth(y, 0.675, 0.94)) * (1 - hand * smooth(y, 0.76, 0.81));
+      indices.set([0, 3, 7, 0], k);
+      weights.set([1 - follow, follow * (1 - across), follow * across, 0], k);
+    } else if (legMask > 0 && armMask < 0.03) {
+      const ankle = 1 - smooth(y, id === "student" ? 0.125 : 0.08, 0.2),
         knee = 1 - smooth(y, 0.41, 0.62);
       if (longDress && y > 0.09) {
         const blend = smooth(x, -0.15, 0.15);
@@ -175,12 +228,7 @@ function fit(
         k,
       );
     }
-    p.setXYZ(i, x, y, z + 0.025);
-  }
-  const normal = geo.attributes.normal;
-  for (let i = 0; i < normal.count; i++) {
-    v.fromBufferAttribute(normal, i).applyAxisAngle(axis, angle);
-    normal.setXYZ(i, v.x, v.y, v.z);
+    p.setXYZ(i, x, y, z);
   }
   geo.setAttribute("skinIndex", new T.BufferAttribute(indices, 4));
   geo.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));

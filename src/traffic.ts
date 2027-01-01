@@ -199,6 +199,7 @@ export class TrafficCar {
     obstacles: Body[],
     stop: boolean,
     blocked?: (b: Body) => boolean,
+    roadLimit = Infinity,
   ) {
     if (!this.lane || this.taken) return;
     const b = this.box;
@@ -219,7 +220,7 @@ export class TrafficCar {
     }
     const look = 2.45 + b.speed * 0.32;
     let target = lanePosition(this.lane, t + sign * look);
-    let desired = stop ? 0 : this.cruise;
+    let desired = stop ? 0 : Math.min(this.cruise, roadLimit);
     if (remaining < 16 && !next)
       desired = Math.min(desired, Math.max(0, remaining - 1.4));
     if (next && remaining < look) {

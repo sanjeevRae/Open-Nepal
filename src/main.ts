@@ -1,3 +1,4 @@
+import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
 import { flyoverHeight, stairHeight, flyover } from "./crossings";
@@ -30,7 +31,7 @@ import {
   vehicleGap,
   type Transfer,
 } from "./boarding";
-import { doorAngle, poseTransfer, driving } from "./boardingPose";
+import { doorAngle, poseTransfer, driving, liftBike } from "./boardingPose";
 import { loadVehicles } from "./vehicles";
 import { loadBhattay } from "./bhattay";
 import { loadHarmika } from "./chaitya";
@@ -57,7 +58,7 @@ import {
   quiz,
   roadside,
 } from "./stories";
-import { Foot } from "./foot";
+import { Foot, cycleLength } from "./foot";
 import {
   besideWheels,
   turnWheels,
@@ -347,9 +348,11 @@ async function boot() {
     exiting = false;
   const landing = new V();
   let recovering = false;
+  // Keep the fallen state on the actual vehicle when a player cancels the walk.
+  const dropped = new WeakMap<G, number>();
   function crash() {
     const spec = fleetActive()?.spec;
-    if (inCar() && !spec?.saddle) {
+    if ((inCar() && !spec?.saddle) || spec?.id === "ricksha") {
       carHit = 0.46;
       speed *= -0.27;
       return;
@@ -383,6 +386,27 @@ async function boot() {
         }
       }
     }
+    // A clear landing does not guarantee enough space to crouch next to
+    // the handlebars. Check both sides before settling the bike.
+    for (const side of [crashSide, -crashSide]) {
+      if (
+        approach(
+          landing,
+          player,
+          heading,
+          false,
+          false,
+          (x, z) => obstructed(x, z, motor),
+          spec,
+          false,
+          side,
+        )
+      ) {
+        crashSide = side;
+        break;
+      }
+    }
+    dropped.set(motor, crashSide);
     ride = false;
     foot.reset(heading);
     cam = 0;
@@ -393,8 +417,6 @@ async function boot() {
     msg("Rider down · Getting up");
   }
   function finishFall() {
-    motor.rotation.set(0, -heading, 0, "YXZ");
-    motor.position.y = pavement(motor.position);
     if (!recovering) return;
     dismount(motor);
     if (transfer) {
@@ -408,6 +430,28 @@ async function boot() {
   shade.geometry.rotateX(-pi / 2);
   shade.scale.set(0.88, 1, 1.73);
   shade.position.y = 0.043;
+  const contacts = new WeakMap<G, typeof shade>();
+  const axisY = new V(0, 1, 0);
+  // A contact decal belongs to the ground. Undo pitch, roll and the
+  // animated root height, retaining only the heading on the pavement.
+  function contactShadow(root: G, ground: number, person = false, shift = 0) {
+    const shadow = contacts.get(root);
+    if (!shadow) return;
+    const roll = Math.sin(root.rotation.z);
+    shadow.quaternion
+      .copy(root.quaternion)
+      .invert()
+      .multiply(new T.Quaternion().setFromAxisAngle(axisY, root.rotation.y));
+    shadow.position
+      .set(
+        person ? -0.91 * roll : shift,
+        (ground - root.position.y + 0.035) / root.scale.y,
+        0,
+      )
+      .applyQuaternion(shadow.quaternion);
+    if (person) shadow.scale.x = 0.6 + 0.58 * Math.abs(roll);
+  }
+  contacts.set(motor, shade);
   motor.add(shade);
   const under = shade.clone();
   under.scale.set(1.18, 1, 2.34);
@@ -442,6 +486,7 @@ async function boot() {
     scene.add(car);
     const blob = shade.clone();
     blob.scale.set(spec.halfWidth * 1.16, 1, spec.halfLength * 1.12);
+    contacts.set(car, blob);
     car.add(blob);
     const driver = citizen(spec.saddle ? 0 : i, true);
     driver.g.visible = false;
@@ -499,7 +544,15 @@ async function boot() {
     for (const person of [npc.g, visitor.g, ...locals.map((l) => l.g)])
       if (person.visible)
         people.push(body(person.position, -person.rotation.y, pedestrian));
-    for (const { root } of animals.dogs)
+    const pair = animals.school?.root;
+    if (pair?.visible)
+      people.push(
+        body(pair.position, -pair.rotation.y, {
+          halfLength: 0.31,
+          halfWidth: 0.49,
+        }),
+      );
+    for (const { root } of animals.pets)
       if (root.visible)
         people.push(
           body(root.position, -root.rotation.y, {
@@ -767,6 +820,7 @@ async function boot() {
           : others,
         !!heldCar,
         world.vehicleBlocked,
+        surface > 1 ? Infinity : signalSpeed(flow.box),
       );
       const b = flow.box;
       car.visible = true;
@@ -823,6 +877,7 @@ async function boot() {
           if (stand.point === o.spot) stand.sync();
       o.spot = undefined;
     }
+    dropped.delete(o.car);
     o.flow.lane = undefined;
     o.flow.taken = false;
     o.flow.retry = 0;
@@ -874,6 +929,7 @@ async function boot() {
   function addShade(actor: G) {
     const shadow = shade.clone();
     shadow.scale.set(0.6, 1, 0.48);
+    contacts.set(actor, shadow);
     actor.add(shadow);
   }
   addShade(classic.walker.g);
@@ -886,6 +942,9 @@ async function boot() {
       detail: actor.g.userData.detail as ((far: boolean) => void) | undefined,
       index,
       phase: index,
+      stridePhase: 0,
+      lastPoseTime: 0,
+      pace: 0,
       profile,
       home,
       origin: home.clone(),
@@ -1004,7 +1063,12 @@ async function boot() {
     nextHit = 0,
     waypoint: V | null = null;
   let westIndex = -1;
-  let hike: { name: string; points: V[]; index: number } | null = null;
+  let hike: {
+    stairs: boolean;
+    name: string;
+    points: V[];
+    index: number;
+  } | null = null;
   function startWalk(kind: number) {
     select(0);
     const name = ["365 steps", "Forest ascent", "Boudha kora"][kind];
@@ -1024,7 +1088,7 @@ async function boot() {
       },
     );
     const [start, next] = points;
-    hike = { name, points, index: 1 };
+    hike = { stairs: kind === 0, name, points, index: 1 };
     waypoint = next;
     warp(start, Math.atan2(next.x - start.x, start.z - next.z), true);
     tilt = kind === 2 ? 0 : 0.065;
@@ -1034,7 +1098,9 @@ async function boot() {
     if (
       !hike ||
       ride ||
-      distance() > (hike.index === hike.points.length - 1 ? 1.35 : 4.7)
+      (hike.stairs && hike.index === hike.points.length - 1
+        ? player.x > target().x || Math.abs(player.z - target().z) > 3.15
+        : distance() > (hike.index === hike.points.length - 1 ? 1.35 : 4.7))
     )
       return;
     hike.index++;
@@ -1219,8 +1285,10 @@ async function boot() {
   function refresh() {
     locationTime = -1;
     let j = jobs[job];
-    $("title").textContent =
-      westIndex >= 0
+    $("climb").hidden = !hike?.stairs;
+    $("title").textContent = hike?.stairs
+      ? "Swayambhu ascent"
+      : westIndex >= 0
         ? "West Kathmandu"
         : waypoint === roam && !ride
           ? "Free roam"
@@ -1392,6 +1460,21 @@ async function boot() {
           () => visit(x, z),
         ]),
         [
+          "School students · Durbar High School",
+          () => {
+            explore();
+            const pair = animals.school?.root.position;
+            warp(new V(-577.3, 0, (pair?.z ?? -862.4) + 2.54), -0.12, true);
+          },
+        ],
+        [
+          "Monkeys · Swayambhu",
+          () => {
+            explore();
+            warp(new V(-2895.38, 0, -1655.6), -0.94, true);
+          },
+        ],
+        [
           "Moti · Street dog",
           () => {
             const d = animals.dogs[0];
@@ -1404,11 +1487,18 @@ async function boot() {
       ],
     );
   }
+  function nearStudents() {
+    const pair = animals.school?.root;
+    return (
+      !ride && pair?.visible && groundDistance(player, pair.position) < 4.2
+    );
+  }
   function availableDog() {
     if (ride) return;
     const d = animals.nearby(player);
     if (
-      d?.following &&
+      d &&
+      (d.following || d.name === "Street dog") &&
       (nearestPerson() || nearbySite() || (nearVendor() ?? -1) >= 0)
     )
       return;
@@ -1557,8 +1647,8 @@ async function boot() {
   function paintShop() {
     if (localStorage.getItem("rescueComplete") !== "yes") {
       panel(
-        "Kiran’s garage",
-        "<p>Help Kiran with the breakdown by the pagoda to unlock five free bike finishes. Starting this job ends the current one.</p>",
+        "Manish’s garage",
+        "<p>Help Manish with the breakdown by the pagoda to unlock five free bike finishes. Starting this job ends the current one.</p>",
         [
           ["Start Roadside Rescue", () => beginStory(rescue)],
           ["Back", resume],
@@ -1568,8 +1658,8 @@ async function boot() {
     }
     sound.say("paint");
     panel(
-      "Kiran’s garage",
-      "<p>Pick a finish for your bike. Kiran has covered the paint bill.</p>",
+      "Manish’s garage",
+      "<p>Pick a finish for your bike. Manish has covered the paint bill.</p>",
       [
         ...finishes.map(([name]): [string, () => void] => [
           name,
@@ -1658,7 +1748,7 @@ async function boot() {
             advanceStory(
               close
                 ? "Walk east to photograph the dome"
-                : "Take both photos back to Nima",
+                : "Take both photos back to Meena",
             );
           },
         ],
@@ -1681,7 +1771,7 @@ async function boot() {
   function repair() {
     sound.beep(380, 0.23, "triangle");
     panel(
-      "Kiran · Roadside Rescue",
+      "Manish · Roadside Rescue",
       "<p>The chain is back in place. What should we check before the test ride?</p>",
       [
         [
@@ -1712,8 +1802,8 @@ async function boot() {
     panel(
       "Job complete · Rs. " + earned,
       photoJob
-        ? "<p>Nima · राम्रो आयो! I’ll send these to my family. Tap either postcard to save a copy.</p>"
-        : "<p>Kiran · धन्यवाद! We’re back on the road. I owe you a fresh paint job. Visit my garage any time from Pause.</p>",
+        ? "<p>Meena · राम्रो आयो! I’ll send these to my family. Tap either postcard to save a copy.</p>"
+        : "<p>Manish · धन्यवाद! We’re back on the road. I owe you a fresh paint job. Visit my garage any time from Pause.</p>",
       [
         photoJob ? ["Choose job", jobsPanel] : ["Choose bike paint", paintShop],
         ["Keep exploring", resume],
@@ -1740,7 +1830,7 @@ async function boot() {
       const photoJob = job === postcards;
       sound.say(photoJob ? "camera" : "broken");
       panel(
-        photoJob ? "Nima · Boudha" : "Kiran · Swayambhu",
+        photoJob ? "Meena · Boudha" : "Manish · Swayambhu",
         photoJob
           ? "<p>दुईटा फोटो खिचिदिनु न! My grandparents miss this place. Can you take a close-up of the wheels and a wide photo of the stupa? Follow the two gold markers on foot.</p>"
           : "<p>मेरो बाइक बिग्रियो! My chain slipped off the sprocket and the rear axle nut is loose. Please get a kit from the mechanic up the road.</p>",
@@ -1762,7 +1852,7 @@ async function boot() {
     } else if (step === 1) {
       panel(
         "Prakash · Bike workshop",
-        "<p>What broke down, dai? Pick a kit for Kiran.</p>",
+        "<p>What broke down, dai? Pick a kit for Manish.</p>",
         [
           [
             "Patch kit and tyre pump",
@@ -1775,7 +1865,7 @@ async function boot() {
             "Axle wrench and chain tools",
             () => {
               sound.say("thanks");
-              advanceStory("Return the tools to Kiran");
+              advanceStory("Return the tools to Manish");
             },
           ],
           [
@@ -1828,6 +1918,31 @@ async function boot() {
     if (!waypoint && job >= rescue && distance() < reach()) {
       if (ride) dismount();
       else storyAction();
+      return;
+    }
+    if (!ride && animals.nearbyMonkey(player)) {
+      if (animals.feed(player, clock)) {
+        msg("Fruit shared · The monkey settles down");
+        held.clear();
+      } else msg("The monkey is eating");
+      return;
+    }
+    if (nearStudents()) {
+      panel(
+        "School students · Durbar High School",
+        "<p class='subtitle'>नमस्ते दाइ!</p><p>We’re heading to class. Have you seen Rani Pokhari across the road?</p>",
+        [
+          ["Namaste", resume],
+          [
+            "Show me the school",
+            () => {
+              resume();
+              warp(new V(-563.5, 0, -859.7), -1.52, true);
+              tilt = 0.34;
+            },
+          ],
+        ],
+      );
       return;
     }
     if (!ride && besideWheels(player)) {
@@ -2160,6 +2275,7 @@ async function boot() {
         msg("Move to an open space for your bike");
         return;
       }
+      dropped.delete(bikeRoot);
       bikeRoot.position.copy(parking);
       bikeRoot.position.y = pavement(parking);
       bikeRoot.rotation.set(0, -heading, 0);
@@ -2180,6 +2296,7 @@ async function boot() {
     const yaw = ride ? heading : -chosen.rotation.y;
     const center = (ride ? player : chosen.position).clone();
     center.y = pavement(center);
+    const downSide = dropped.get(chosen);
     const plan = approach(
       player,
       center,
@@ -2189,6 +2306,7 @@ async function boot() {
       (x, z) => obstructed(x, z, chosen),
       spec,
       exchange,
+      downSide,
     );
     if (!plan) {
       msg(
@@ -2211,6 +2329,7 @@ async function boot() {
     motor.rotation.set(0, -yaw, 0, "YXZ");
     transfer = {
       ...plan,
+      pickup: !!downSide,
       spec,
       exchange,
       helmet: !!gearFor(chosen),
@@ -2237,6 +2356,7 @@ async function boot() {
   }
   function updateTransfer(dt: number, t: Transfer) {
     const wasOpen = doorMotion(t);
+    const previous = t.phase;
     const status = advanceTransfer(t, dt, foot, player, (x, z) =>
       obstructed(x, z, motor),
     );
@@ -2246,7 +2366,16 @@ async function boot() {
       T.MathUtils.smoothstep(t.elapsed, 0, 0.68),
     );
     speed = foot.velocity.length();
-    if (!t.leaving && t.phase === "seat") foot.gait *= Math.exp(-dt * 12);
+    if (!t.leaving && (t.phase === "seat" || t.phase === "lift"))
+      foot.gait *= Math.exp(-dt * 12);
+    if (previous === "walk" && t.phase === "lift") msg("Lifting bike");
+    if (previous === "lift" && t.phase === "seat") {
+      msgUntil = clock;
+      dropped.delete(motor);
+      motor.rotation.set(0, -t.yaw, 0, "YXZ");
+      motor.position.copy(t.center);
+      contactShadow(motor, t.center.y);
+    }
     if (t.car && !wasOpen && doorMotion(t) > 0) sound.door(false);
     if (t.car && wasOpen > 0 && !doorMotion(t)) sound.door(true);
     if (status === "blocked") {
@@ -2400,6 +2529,7 @@ async function boot() {
     ride = !walking;
     foot.reset(a);
     look = tilt = steer = 0;
+    dropped.delete(motor);
     motor.position.copy(p);
     if (walking)
       motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
@@ -2900,7 +3030,7 @@ async function boot() {
           ? [["Park a vehicle nearby", vehicleList] as [string, () => void]]
           : []),
         ["City map", city],
-        ["Kiran’s garage", paintShop],
+        ["Manish’s garage", paintShop],
         ...(bhattay
           ? [
               [
@@ -3106,6 +3236,7 @@ async function boot() {
   $("game").onlostpointercapture = () => (drag = false);
   function tick(dt: number) {
     clock += dt;
+    updateSignals(clock);
     if (!ride || drive.drift < 0.16 || Math.abs(drive.slip) < 0.09) skid(clock);
     if (Math.abs(speed) > 0.01 || (!ride && foot.velocity.lengthSq() > 0.01))
       scenic = false;
@@ -3417,6 +3548,13 @@ async function boot() {
             ) < 0.1,
         ),
       pavement,
+      ride &&
+        !onBridge &&
+        currentSpec().saddle &&
+        currentSpec().id !== "ricksha"
+        ? Math.abs(speed)
+        : 0,
+      !ride && foot.vertical > 0 && foot.height > 0.05,
     );
     if (transfer || waiting) return;
     if (hike) hikeProgress();
@@ -3503,14 +3641,7 @@ async function boot() {
         motor.rotation.x += drive.lift;
         motor.position.sub(pivot.applyQuaternion(motor.quaternion));
       }
-      if (!inCar()) {
-        shade.rotation.x = -drive.lift;
-        shade.position
-          .copy(player)
-          .setY(level + 0.043)
-          .sub(motor.position)
-          .applyQuaternion(motor.quaternion.clone().invert());
-      }
+      if (currentSpec().saddle) contactShadow(motor, level);
       if (inCar() && cam !== 2) {
         // The same rig stays at the wheel after the door closes.
         driving(
@@ -3579,14 +3710,21 @@ async function boot() {
         walker.joints[2].rotation.x = 1.81;
       }
     }
-    if (fallen) {
-      const fall =
-        T.MathUtils.smoothstep(fallDuration - fallen, 0, 0.39) *
-        T.MathUtils.smoothstep(fallen, 0.03, 0.61);
-      motor.rotation.z = crashSide * fall * 1.26;
-      motor.position.y = pavement(motor.position) + fall * 0.26;
-      recoverPose(walker, fallen, crashSide, heading);
+    const downSide = dropped.get(motor);
+    if (downSide && !ride) {
+      const lifting = transfer?.phase === "lift";
+      const roll = fallen
+        ? T.MathUtils.smoothstep(fallDuration - fallen, 0, 0.41)
+        : lifting
+          ? 1 - T.MathUtils.smoothstep(transfer!.progress, 0.29, 0.82)
+          : 1;
+      const ground = pavement(motor.position);
+      motor.rotation.z = -downSide * roll * 1.315;
+      motor.position.y = ground + Math.abs(Math.sin(motor.rotation.z)) * 0.158;
+      contactShadow(motor, ground, false, downSide * roll * 0.43);
+      if (lifting) liftBike(walker, transfer!, motor.rotation.z, level);
     }
+    if (fallen) recoverPose(walker, fallen, crashSide, heading);
     if (seatMotion)
       poseTransfer(
         walker,
@@ -3595,6 +3733,10 @@ async function boot() {
         vehicles.bullet,
         level,
       );
+    animals.offer(clock, walker, !ride && !fallen && !transfer);
+    const footShadow = contacts.get(walker.g)!;
+    footShadow.visible = !ride && !seatMotion;
+    if (footShadow.visible) contactShadow(walker.g, level, true);
     // The helmet belongs to the parked vehicle, never to the driver's
     // temporary control of a traffic vehicle or to the character skin.
     if (walker.g.userData.topi) walker.g.userData.topi.visible = true;
@@ -3649,6 +3791,8 @@ async function boot() {
         );
         l.placed = false;
       }
+      const dt = Math.min(0.15, clock - l.lastPoseTime);
+      l.lastPoseTime = clock;
       const previous = l.g.visible ? l.g.position.clone() : undefined;
       l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
       if (!l.g.visible) continue;
@@ -3665,7 +3809,8 @@ async function boot() {
         previous && groundDistance(previous, l.home) < 6 ? previous : undefined;
       if (current) {
         const gap = groundDistance(current, wanted);
-        if (gap > 0.22) wanted.lerp(current, 1 - 0.22 / gap);
+        const limit = l.down > clock ? 0 : 1.65 * dt;
+        if (gap > limit) wanted.lerp(current, 1 - limit / gap);
       }
       const canStand = (p: V) =>
         !world.blocked(p.x, p.z, 0.2) &&
@@ -3683,39 +3828,53 @@ async function boot() {
         continue;
       }
       l.g.position.copy(footfall);
-      l.g.position.y = l.placed ? 0.14 : pavement(footfall) + 0.02;
-      l.g.rotation.y = -l.angle + (Math.cos(phase) > 0 ? pi : 0);
+      const floor = l.placed ? 0.14 : pavement(footfall) + 0.02;
+      l.g.position.y = floor;
       const facing = !ride && groundDistance(l.g.position, player) < 4.1;
-      if (facing)
-        l.g.rotation.y = Math.atan2(
-          l.g.position.x - player.x,
-          l.g.position.z - player.z,
-        );
+      const stopped = facing || clock < l.greeted || l.down > clock;
+      // Turn through the end of each patrol while slowing down. Reversing
+      // travel must never reverse the animation or move a planted foot.
+      const yaw = stopped
+        ? Math.atan2(l.g.position.x - player.x, l.g.position.z - player.z)
+        : -l.angle + pi * T.MathUtils.smoothstep(Math.cos(phase), -0.14, 0.14);
+      if (l.down <= clock)
+        l.g.rotation.y = current
+          ? turn(l.g.rotation.y, yaw, 1 - Math.exp(-18 * dt))
+          : yaw;
       express(
         l.g,
         clock,
         speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
         facing ? 0.48 : 0.1,
       );
-      const pace =
-        facing || !walking
-          ? 0
-          : Math.abs(Math.cos(phase)) * (l.placed ? 0.54 : 0.84);
-      l.g.position.y += gait(
-        l,
-        move * 4,
-        pace * (l.g.userData.longDress ? 0.45 : 1),
-        0,
+      const travel =
+        current && walking && !stopped ? groundDistance(current, footfall) : 0;
+      if (dt > 0) {
+        const maximum = l.g.userData.model === "student" ? 0.68 : 0.88;
+        const weight = Math.min(maximum, Math.sqrt(travel / dt / 1.9));
+        l.pace = T.MathUtils.damp(
+          l.pace,
+          weight * (l.g.userData.longDress ? 0.55 : 1),
+          18,
+          dt,
+        );
+        const metres = Math.max(0.32, l.g.scale.y * cycleLength(l.pace, 0));
+        l.stridePhase += 2 * pi * Math.min(travel / metres, dt * 1.84);
+      }
+      const fall =
+        T.MathUtils.smoothstep(clock + 7.5 - l.down, 0, 0.38) *
+        T.MathUtils.smoothstep(l.down - clock, 0, 0.68);
+      const pace = l.pace * (1 - fall);
+      l.g.position.y += gait(l, l.stridePhase, pace, 0) * l.g.scale.y;
+      l.torso.rotation.set(
+        -0.043 * pace,
+        Math.cos(l.stridePhase) * 0.105 * pace,
+        0.027 * Math.sin(l.stridePhase) * pace,
       );
-      l.torso.rotation.x = 0;
-      l.torso.rotation.y = Math.cos(move * 4) * 0.1 * pace;
       l.g.rotation.order = "YXZ";
-      const fall = Math.max(
-        0,
-        Math.min(1, (clock + 7.5 - l.down) * 3.2, (l.down - clock) * 1.55),
-      );
-      l.g.rotation.z = fall * (l.index % 2 ? 1.47 : -1.47);
-      l.g.position.y += 0.23 * fall;
+      l.g.rotation.z = fall * (l.index % 2 ? 1.545 : -1.545);
+      l.g.position.y += 0.2 * fall;
+      contactShadow(l.g, floor, true);
       if (fall) {
         l.limbs[0].rotation.x = 1.4;
         l.limbs[2].rotation.x = 0.7;
@@ -3943,64 +4102,79 @@ async function boot() {
     $("pin").hidden = waypoint === roam || dist < (hike ? 3 : reach());
     $("distance").textContent =
       dist < 1000 ? Math.round(dist) + " m" : (dist / 1000).toFixed(1) + " km";
-    $("task").textContent = hike
-      ? hike.name + " · " + hike.index + "/" + (hike.points.length - 1)
-      : waypoint === roam
-        ? ride
-          ? "Explore Kathmandu"
-          : "Explore on foot · J for heritage"
-        : waypoint
-          ? westIndex >= 0
-            ? westIndex +
-              1 +
-              "/" +
-              westStops.length +
-              " · " +
-              westStops[westIndex][0]
-            : "Reach the marker"
-          : job === 3 && step
-            ? "Hits " +
-              hits +
-              "/3 · HP " +
-              hp +
-              " · " +
-              Math.ceil(remaining) +
-              "s"
-            : j.steps[step] + (step ? " · " + Math.ceil(remaining) + "s" : "");
+    if (hike?.stairs) {
+      const progress = T.MathUtils.clamp((-2801.4 - player.x) / 90, 0, 1);
+      $("task").textContent =
+        Math.floor(progress * 365) +
+        " / 365 steps · " +
+        Math.floor(36 * progress) +
+        " m up";
+      $("ascent").style.transform = "scaleX(" + progress + ")";
+    } else
+      $("task").textContent = hike
+        ? hike.name + " · " + hike.index + "/" + (hike.points.length - 1)
+        : waypoint === roam
+          ? ride
+            ? "Explore Kathmandu"
+            : "Explore on foot · J for heritage"
+          : waypoint
+            ? westIndex >= 0
+              ? westIndex +
+                1 +
+                "/" +
+                westStops.length +
+                " · " +
+                westStops[westIndex][0]
+              : "Reach the marker"
+            : job === 3 && step
+              ? "Hits " +
+                hits +
+                "/3 · HP " +
+                hp +
+                " · " +
+                Math.ceil(remaining) +
+                "s"
+              : j.steps[step] +
+                (step ? " · " + Math.ceil(remaining) + "s" : "");
     $("travelMode").hidden = $("vehicleButton").hidden = onBridge > 0;
     const closest = !ride && !onBridge && nearestVehicle();
-    const mode = fallen
-      ? "Getting up"
-      : waiting
-        ? "Cancel stop"
-        : transfer
-          ? transfer.phase === "walk"
-            ? "Cancel walk"
-            : transfer.exchange
-              ? transfer.leaving
-                ? "Driver returning…"
-                : "Taking over…"
-              : transfer.leaving
-                ? transfer.car
-                  ? "Getting out…"
-                  : "Getting off…"
-                : transfer.car
-                  ? "Getting in…"
-                  : "Mounting…"
-          : ride
-            ? exiting
-              ? "Braking…"
-              : "Walk"
-            : hike
-              ? "Hiking"
-              : closest === bikeRoot
-                ? "Ride bike"
-                : closest === sedan
-                  ? "Drive " + carName
-                  : closest
-                    ? (fleetVehicle(closest)?.flow.taken ? "Drive " : "Take ") +
-                      (fleetVehicle(closest)?.spec.name ?? "vehicle")
-                    : "Call bike";
+    const mode =
+      transfer?.phase === "lift"
+        ? "Lifting bike…"
+        : fallen
+          ? "Getting up"
+          : waiting
+            ? "Cancel stop"
+            : transfer
+              ? transfer.phase === "walk"
+                ? "Cancel walk"
+                : transfer.exchange
+                  ? transfer.leaving
+                    ? "Driver returning…"
+                    : "Taking over…"
+                  : transfer.leaving
+                    ? transfer.car
+                      ? "Getting out…"
+                      : "Getting off…"
+                    : transfer.car
+                      ? "Getting in…"
+                      : "Mounting…"
+              : ride
+                ? exiting
+                  ? "Braking…"
+                  : "Walk"
+                : hike
+                  ? "Hiking"
+                  : closest === bikeRoot
+                    ? "Ride bike"
+                    : closest === sedan
+                      ? "Drive " + carName
+                      : closest
+                        ? (fleetVehicle(closest)?.flow.taken
+                            ? "Drive "
+                            : "Take ") +
+                          (fleetVehicle(closest)?.spec.name ?? "vehicle")
+                        : "Call bike";
     if ($("modeName").textContent !== mode) {
       $("modeName").textContent = mode;
       $("vehicleButton").setAttribute("aria-label", mode);
@@ -4015,19 +4189,23 @@ async function boot() {
           : !waypoint && dist < reach()
             ? "E · " +
               ((job === 3 || job >= 5) && ride ? "Get off" : j.actions[step])
-            : !ride && besideWheels(player)
-              ? "E · Turn prayer wheels"
-              : dog
-                ? "E · " + dog.name
-                : !ride && nearbySite()
-                  ? "E · Inspect landmark"
-                  : (nearVendor() ?? -1) >= 0
-                    ? "E · Order food"
-                    : !ride && nearStop(player)
-                      ? "E · Bus destinations"
-                      : person
-                        ? "E · " + person.profile.name
-                        : "";
+            : !ride && animals.nearbyMonkey(player)
+              ? "E · Give fruit"
+              : nearStudents()
+                ? "E · School students"
+                : !ride && besideWheels(player)
+                  ? "E · Turn prayer wheels"
+                  : dog
+                    ? "E · " + dog.name
+                    : !ride && nearbySite()
+                      ? "E · Inspect landmark"
+                      : (nearVendor() ?? -1) >= 0
+                        ? "E · Order food"
+                        : !ride && nearStop(player)
+                          ? "E · Bus destinations"
+                          : person
+                            ? "E · " + person.profile.name
+                            : "";
     let v = Math.round(Math.abs(speed) * 3.6);
     $("speed").hidden = scenic || !ride;
     if (arrival && waypoint === roam) {
@@ -4335,6 +4513,33 @@ async function boot() {
           ...new Set(traffic.map((o) => o.driver.g.userData.model)),
         ],
         pets: animals.dogs.map((d) => d.root.userData.model),
+        nearbyAnimals: animals.pets
+          .filter((d) => d.root.visible)
+          .map((d) => ({
+            model: d.root.userData.model,
+            chase: d.chase > clock,
+            happy: d.happy > clock,
+            x: d.root.position.x,
+            z: d.root.position.z,
+            home: groundDistance(d.home, d.root.position),
+          })),
+        offering: animals.fruit.visible,
+        students: animals.school?.root.visible
+          ? animals.school.root.position.toArray()
+          : null,
+        fallenResidents: locals.filter((l) => l.g.visible && l.down > clock).length,
+        shadowTilt: Math.max(
+          ...locals
+            .filter((l) => l.g.visible)
+            .map(
+              (l) =>
+                1 -
+                new V(0, 1, 0)
+                  .applyQuaternion(contacts.get(l.g)!.quaternion)
+                  .applyQuaternion(l.g.quaternion).y,
+            ),
+          0,
+        ),
         quality,
         character: character === classic ? "classic" : "bhattay",
         district: districtAt(player.x, player.z)?.id,
@@ -4402,6 +4607,8 @@ async function boot() {
         level: pavement(player) + onBridge,
         visited: visited.size,
         fallen,
+        bikeDown: dropped.has(motor),
+        bikeRoll: motor.rotation.z,
         recovering,
         hike: hike?.index,
         westIndex,

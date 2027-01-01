@@ -67,7 +67,8 @@ try {
       [57, "kneel"],
       [61, "walk"],
       [56, "return"],
-      [144, "ride"],
+      [61, "lift"],
+      [198, "ride"],
     ]) {
       const v = await go(n, name + "-" + label);
       console.log(
@@ -137,6 +138,14 @@ try {
       v.scenery.active.join(","),
     );
     assert(!v.blocked && !v.ride);
+    if (i >= 26 && i <= 28) {
+      for (const id of [
+        "signal",
+        i === 27 ? "booth-b" : "booth-a",
+        ...(i === 27 ? ["pole"] : ["divider", "cone"]),
+      ])
+        assert(v.scenery.active.includes(id), name + " missing " + id);
+    }
     if ([0, 2, 3].includes(i)) {
       await page.keyboard.down("w");
       await go(i === 3 ? 122 : i === 0 ? 142 : 85, "food" + i);

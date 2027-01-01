@@ -12,11 +12,11 @@ export const stories = [
     reward: 600,
     time: 150,
     steps: [
-      "Meet Kiran by the pagoda",
+      "Meet Manish by the pagoda",
       "Get a repair kit from the mechanic",
-      "Fix Kiran’s bike",
+      "Fix Manish’s bike",
     ],
-    actions: ["Talk to Kiran", "Choose a tool kit", "Repair the bike"],
+    actions: ["Talk to Manish", "Choose a tool kit", "Repair the bike"],
     points: [local(-6.6, -52), local(-6.6, -72), local(-6.6, -52)],
   },
   {
@@ -25,16 +25,16 @@ export const stories = [
     reward: 550,
     time: 180,
     steps: [
-      "Meet Nima at the south wall",
+      "Meet Meena at the south wall",
       "Photograph the prayer wheels",
       "Photograph the dome from the east",
-      "Bring both photos to Nima",
+      "Bring both photos to Meena",
     ],
     actions: [
-      "Speak to Nima",
+      "Speak to Meena",
       "Frame the wheels",
       "Frame the dome",
-      "Give Nima the photos",
+      "Give Meena the photos",
     ],
     points: [
       new V(4141.6, 0, -2330.1),

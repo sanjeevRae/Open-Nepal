@@ -56,13 +56,21 @@ try {
   await page.keyboard.up("w");
   await page.keyboard.up("a");
   console.log("Impact", impact.fallen, impact.toast, impact.x, impact.z);
-  assert(impact.fallen > 0);
+  assert(impact.fallen > 0 && impact.bikeDown);
   let walk = false,
+    lift = false,
     mount = false;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 62; i++) {
     const state = await inspect(12);
     if (state.transfer === "walk") walk = true;
-    if (state.transfer === "seat") mount = true;
+    if (state.transfer === "lift") {
+      assert(walk && !state.ride && state.bikeDown);
+      lift = true;
+    }
+    if (state.transfer === "seat") {
+      assert(lift && !state.bikeDown);
+      mount = true;
+    }
     if (i % 4 === 0)
       console.log(
         "Recovery",
@@ -164,6 +172,17 @@ try {
   await page.keyboard.up("w");
   console.log("Taxi to pavement, minimum pedestrian gap", gap);
   assert(gap >= 0.1 && gap < 0.35);
+  await page.evaluate(() => window.advance(25, true));
+  const contact = await inspect();
+  console.log(
+    "Residents down",
+    contact.fallenResidents,
+    "shadow tilt",
+    contact.shadowTilt,
+  );
+  assert(contact.fallenResidents > 0 && contact.shadowTilt < 1e-5);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: "qa-output/meena/contact.jpg" });
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

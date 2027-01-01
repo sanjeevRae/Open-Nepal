@@ -1,3 +1,4 @@
+import { signalLenses, registerHead } from "./signals";
 import { box, cyl, group, G } from "./art";
 type Segment = [
   widthDM: number,
@@ -27,6 +28,7 @@ export function registerSurvey(data: [typeof survey, typeof fit]) {
   [survey, fit] = data;
 }
 export function signal(g: G, x: number, z: number, yaw: number) {
+  registerHead(x, z, yaw);
   const mast = group(g, x, 0, z, yaw);
   cyl(mast, "#454443", 0, 1.85, 0, 0.069, 3.7, 1, 8);
   for (let j = 0; j < 5; j++)
@@ -48,7 +50,7 @@ export function signal(g: G, x: number, z: number, yaw: number) {
       const y = 0.304 * (1 - i);
       cyl(
         f,
-        i === 1 ? "!#ffac35" : i === 0 ? "#531f1c" : "#133428",
+        signalLenses(yaw)[i],
         0,
         y,
         0.248,

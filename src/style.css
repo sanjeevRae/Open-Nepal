@@ -162,6 +162,19 @@ nav button {
   color: #e0e5ea;
   margin-top: 2px;
 }
+#climb {
+  height: 4px;
+  margin: 6px 0 2px;
+  background: #ffffff32;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#ascent {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+}
 .badge {
   color: var(--gold);
   display: grid;

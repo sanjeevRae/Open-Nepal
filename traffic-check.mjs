@@ -184,3 +184,50 @@ assert.equal(
   0,
 );
 console.log("PASS flyover and stairs in both directions and underneath");
+
+// The heads on one approach match both the curb and overhead lenses.
+// All vehicle sizes must stop behind the same line and move off on green.
+const { registerHead, signalSpeed, signalLenses, updateSignals } =
+  await import("./src/signals.ts");
+registerHead(-6, 0, 0);
+for (const [time, light, cross] of [
+  [0, 2, 0],
+  [11, 1, 0],
+  [14, 0, 0],
+  [15, 0, 2],
+  [26, 0, 1],
+  [29, 0, 0],
+  [30, 2, 0],
+]) {
+  updateSignals(time);
+  for (const [yaw, state] of [
+    [0, light],
+    [Math.PI, light],
+    [Math.PI / 2, cross],
+  ]) {
+    const brightness = signalLenses(yaw).map((m) =>
+      Math.max(m.color.r, m.color.g, m.color.b),
+    );
+    assert.equal(brightness.indexOf(Math.max(...brightness)), state);
+  }
+}
+for (const spec of models) {
+  const car = new TrafficCar(spec, 10);
+  assert(car.place({ link: links[0], sign: 1 }, 68, []));
+  updateSignals(16);
+  for (let i = 0; i < 400; i++)
+    car.tick(dt, roads, [], false, undefined, signalSpeed(car.box));
+  assert(
+    car.box.speed < 0.025 &&
+      car.box.z - spec.halfLength > 1 &&
+      car.box.z - spec.halfLength < 1.3,
+    spec.id,
+  );
+  assert.equal(signalSpeed({ ...car.box, yaw: Math.PI }), Infinity);
+  assert.equal(signalSpeed({ ...car.box, x: 12 }), Infinity);
+  updateSignals(31);
+  for (let i = 0; i < 170; i++)
+    car.tick(dt, roads, [], false, undefined, signalSpeed(car.box));
+  assert(car.box.z < 0 && car.box.speed > 5);
+}
+console.log("PASS all fleet sizes brake for red and resume on green");

@@ -79,7 +79,10 @@ def reserved():
             )
         land.append(rectangle(x, z, y, w, d))
     for name, x, z, u, v, *_ in assets["sights"]:
-        if name in ("Gwarko · Flyover", "Skybridge", "New Road · Street lamps"):
+        # These lines are views along the street, not pedestrian entrances.
+        if name in ("Gwarko · Flyover", "Skybridge", "New Road · Street lamps",
+                    "Gaushala · Traffic police booth", "Swayambhu · East junction",
+                    "Ratna Park · Traffic lights"):
             continue
         entries.append(geo.LineString([(x, z), (u, v)]).buffer(0.74, quad_segs=3))
     for site in json.load(open("src/sites.json")):

@@ -9,7 +9,9 @@ import { bike, finish, finishes, hatch, polished, reflection } from "./art";
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function model(file: string) {
   try {
-    const { scene } = await loader.loadAsync("./" + file + ".glb");
+    const version =
+      file === "fleet/ricksha" || file === "fleet/cycle" ? "?v=spokes1" : "";
+    const { scene } = await loader.loadAsync("./" + file + ".glb" + version);
     const body = scene.getObjectByName("Body");
     if (!(
       body instanceof T.Mesh && body.material instanceof T.MeshStandardMaterial
@@ -177,7 +179,7 @@ function rig(
   const fork = root.getObjectByName("Fork");
   for (const part of root.children) {
     if (!(part instanceof T.Mesh)) continue;
-    part.material = material;
+    if (!part.geometry.hasAttribute("color")) part.material = material;
     part.castShadow = part.receiveShadow = true;
     if (/^(Front|Rear)/.test(part.name)) {
       part.rotation.order = "YXZ";
@@ -263,7 +265,7 @@ export async function loadVehicles() {
       },
     };
   }
-  // Keep Kiran’s blue bike independent of the garage colour.
+  // Keep Manish’s blue bike independent of the garage colour.
   const playerCab = cab(false);
   const body = finish.clone();
   body.onBeforeCompile = finish.onBeforeCompile;

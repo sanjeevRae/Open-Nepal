@@ -64,12 +64,12 @@ try {
       await button("Roadside Rescue");
       await page.keyboard.down("w");
       await page.waitForFunction(() =>
-        document.querySelector("#action").textContent.includes("Kiran"),
+        document.querySelector("#action").textContent.includes("Manish"),
       );
       await page.keyboard.up("w");
       await page.keyboard.press("e");
       await page.getByText("I’ll get the tools").waitFor();
-      await snap("Kiran");
+      await snap("Manish");
       await button("get the tools");
       await page.waitForFunction(() =>
         document.querySelector("#task").textContent.includes("repair kit"),
@@ -80,10 +80,10 @@ try {
       await button("Boudha Postcards");
       await page.locator("#stick").waitFor({ state: "visible" });
       await page.waitForFunction(() =>
-        document.querySelector("#action").textContent.includes("Nima"),
+        document.querySelector("#action").textContent.includes("Meena"),
       );
       await click(page.locator("#action"));
-      await snap("Nima");
+      await snap("Meena");
       await button("Take the assignment");
       await page.waitForFunction(() =>
         document.querySelector("#task").textContent.includes("prayer wheels"),

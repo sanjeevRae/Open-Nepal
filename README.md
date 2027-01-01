@@ -4,6 +4,14 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 16 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## Roadside locations
+
+Use **Pause → City sights** to visit the traffic police booth near Gaushala (Q23), the east junction at Swayambhu (P10) or the signals near Ratna Park (O16). **T** cycles the lighting. Traffic follows timed green, amber and red signals, with a one-second clearance interval between directions. Players can drive through a red light.
+
+The additional placements in `public/map/fixtures.bin` are estimates from road widths, junctions, mapped lots and open space. They include 72 police booths, 405 signal masts, 6,124 solar streetlights and 2,231 transformer poles. At 59 booths the verge also fits a barrier and two cones. Beside 41 shelters there is room for the supplied trees and grass. The game streams these separately from original fixtures and uses the existing pool of four nearby lights at dusk. The three shelter designs have 60 cm more headroom above their original benches.
+
+Run `python tools/fixtures.py` from the project root with the clearance tool dependencies after changing the road data or model dimensions. The generator reserves the existing market, entrances and building footprints. It never edits the houses. Timings and roadside locations have not been field surveyed.
+
 ## Wheelies and drifts
 
 * **Motorcycles and scooters** — hold **W + X** on a straight stretch. From about 15 km/h the front lifts around the rear axle. Release **X** to settle or use **Space** to brake.
@@ -16,7 +24,7 @@ Run `node stunts-check.mjs` for the controller and swept collision tests. With V
 
 ## Streets and residents
 
-Open **G → G29 → Walk here** for the shopfronts in Budhanilkantha. Try **C09** for courtyard planting, **E10** for a ride through Goldhunga and **Q15** for tight turns around Asan. On a phone, tap the minimap to open the grid. Choose **Pause → Meet locals** to meet Baje as Dawa, Boju as Aama, the college student as Nima and the conductor as Prakash. Walk to the summit of Swayambhunath to see the carved lions, bells, small chaityas and monkeys.
+Open **G → G29 → Walk here** for the shopfronts in Budhanilkantha. Try **C09** for courtyard planting, **E10** for a ride through Goldhunga and **Q15** for tight turns around Asan. On a phone, tap the minimap to open the grid. Choose **Pause → Meet locals** to meet Baje as Dawa, Boju as Aama, the college student as Meena and the conductor as Prakash. Walk to the summit of Swayambhunath to see the carved lions, bells, small chaityas and monkeys.
 
 The street renderer fits instanced Blender models to nearby mapped building edges. It adds casements, balconies, shutters, shop displays, gates and rooftop features. The detail radius is 49 m in Lite, 82 m in Eco and 104 m in High, subject to a budget per frame. Eco and Lite project building shadows onto nearby roads and ground. The supplied rows of planters and trees are split at mesh boundaries so individual plants can fit selected gardens. Existing trees remain elsewhere. These are illustrative designs based on mapped lots. Facades, tenants, planting and shrine layouts are artistic approximations.
 
@@ -27,6 +35,8 @@ Vehicle movement and traffic use a swept, oriented rectangle against mapped wall
 ## Personal bikes and helmets
 
 Start on the Bullet or, on foot, choose **Pause → Park a vehicle nearby → My scooter**. **Enter** or the touch vehicle button plays the helmet and mounting sequence. On dismount, the rider steps down, lifts off the blue STUDDS helmet and puts it on the seat. Both Bhattay and Classic can use it. Classic wears his topi again on foot.
+
+When a motorcycle or scooter falls, the rider gets up, walks to the handlebars and lifts the bike before mounting. Move to interrupt the walk. Go back to the fallen bike and press **Enter** to try again. Bicycles and cycle rickshaws use independently rotating rims, spokes and tyres fitted by `tools/pedal.py`.
 
 The helmet stays with its own vehicle. Motorcycles and scooters taken from traffic, and blue scooters found parked in the street, have no player helmet. This still applies after getting off and back on. **V** continues to switch the personal Bullet and taxi when stopped.
 
@@ -46,7 +56,7 @@ Run `node traffic-check.mjs` with Node 24 for vehicle spacing, crossing and appr
 
 ## Bullet and inDrive taxi
 
-Stop, then press **V** or choose **Pause → Switch to taxi**. Press **Enter** to stop and get off. On foot, **Enter** walks you to the closest vehicle within eight metres. Bhattay swings a leg over the Bullet or opens the taxi door and slides into the seat. Press **Enter** again while approaching to cancel. Movement keys or the touch stick also cancel the approach. If all vehicles are farther away, Enter calls the bike over first. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Kiran’s garage changes the fuel tank paint.
+Stop, then press **V** or choose **Pause → Switch to taxi**. Press **Enter** to stop and get off. On foot, **Enter** walks you to the closest vehicle within eight metres. Bhattay swings a leg over the Bullet or opens the taxi door and slides into the seat. Press **Enter** again while approaching to cancel. Movement keys or the touch stick also cancel the approach. If all vehicles are farther away, Enter calls the bike over first. On touch screens, use the vehicle button. The passenger and delivery bag use the Bullet’s rear seat. Manish’s garage changes the fuel tank paint.
 
 The two supplied models arrived as single meshes. `tools/vehicles.py` lists the steps to prepare the three browser assets, correct the axes, split out the moving parts and retain the material maps. The Bullet’s spokes and rims rotate inside the tyres because the original tread and mudguards share geometry. The front assembly steers together. The game fits tinted glass to the sedan and brightens the existing tail lamps under braking. If a vehicle file fails to load, the game can still start with the previous vehicle.
 
@@ -113,20 +123,22 @@ Press **P** or choose **Meet locals** from the job or pause menu. Selecting a na
 | Maya | Buy momos or pick up a delivery |
 | Dawa | Hear the valley legend and go to the 365 steps |
 | Sita | Choose a topi color or help find her satchel |
-| Kiran | Recover a broken motorcycle |
-| Nima | Take two postcards at Boudha |
+| Manish | Recover a broken motorcycle |
+| Meena | Take two postcards at Boudha |
 | Prakash | Find the garage and change your bike finish after the rescue |
 | Aama | Recover stamina or start a medicine run |
-| Bibek | Give him a ride |
+| Jenish | Give him a ride |
 | Laxmi | Order tea or deliver flasks |
 | Pemba | Practice sparring and dodge his counter |
+
+Use **P → School students** to meet the pair near Durbar High School. They pause when you approach. Choose **P → Monkeys** and press **E** on foot to give one fruit. Jumping or riding a bike past them can trigger a short chase. Dogs may chase a nearby bike above 25 km/h. Animals stop at a safe gap or give up and return. The Swayambhu heritage climb tracks steps and metres gained.
 
 Find Moti and Kali around the market and Seti near Boudha. You can pet them or ask one to follow you on foot. Dogs head home if you ride away or leave them behind. Pigeons scatter as you approach and return to the ground.
 
 ## Jobs and rewards
 
-- **Roadside Rescue** pays Rs. 600. Walk to Kiran, listen to his description of the breakdown, choose tools at the workshop and help him check the bike. Completing it unlocks five bike finishes under Pause → Kiran’s garage.
-- **Boudha Postcards** pays Rs. 550. Meet Nima and walk to the two gold markers. Press E or tap the prompt to preview a postcard. Retake it or keep it, then bring both back to Nima. The photos come from your current viewpoint with automatic framing. Tap the two photos on the completion screen to save them before closing. Photos stay in this browser and are not uploaded.
+- **Roadside Rescue** pays Rs. 600. Walk to Manish, listen to his description of the breakdown, choose tools at the workshop and help him check the bike. Completing it unlocks five bike finishes under Pause → Manish’s garage.
+- **Boudha Postcards** pays Rs. 550. Meet Meena and walk to the two gold markers. Press E or tap the prompt to preview a postcard. Retake it or keep it, then bring both back to Meena. The photos come from your current viewpoint with automatic framing. Tap the two photos on the completion screen to save them before closing. Photos stay in this browser and are not uploaded.
 - Ask pedestrians for a local quiz. Each of three topics pays Rs. 75 on the first correct answer. On foot, approach a fallen pedestrian to check on them and help them up.
 
 ## Run
@@ -160,7 +172,7 @@ The game loads corrections from `public/map/clearance.bin` before constructing t
 
 Rebuild clearance after changing footprints, lane geometry, the West Kathmandu setbacks or the model placements. The script checks neighbouring cells and doorways and landmark approaches, and verifies the rounded output against the road corridors. The widths of through lanes, pedestrian paths and door approaches are gameplay estimates. It skips tagged bridge segments and retains the largest usable part of a split lot. With Vite on port 5173, run `node clearance-check.mjs` to walk formerly blocked streets, test remaining walls and check custom entrances. Run `node grid-sweep.mjs` for all travel starts.
 
-**Pause → City sights** opens 26 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
+**Pause → City sights** opens 29 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
 
 ### Swayambhu
 

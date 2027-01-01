@@ -396,7 +396,77 @@ export function poseTransfer(
     // Raise the hips as the driver climbs into a tall cab.
     root.y += (spec.seatY - seatedY) * (car ? s(p, 0.32, 0.73) : settle);
   }
-  if (exchange) {
+  if (exchange && !car) {
+    const { q, pull, shove } = exchange;
+    if (pulling) {
+      // Stand behind the shoulder so the other rider has space to step off.
+      const sidestep = s(q, 0.07, 0.3) * (1 - s(q, 0.465, 0.62));
+      const grasp = s(q, 0.025, 0.142) * (1 - s(q, 0.255, 0.39));
+      root.z += sidestep * 0.72;
+      root.y -= 0.096 * pull;
+      root.x += side * (0.085 * sidestep - 0.073 * grasp);
+      angle = turn(angle, -side * 1.22, pull);
+      torso.rotation.x -= 0.23 * grasp;
+      torso.rotation.y += side * 0.09 * grasp;
+      for (const sign of [-1, 1]) {
+        const arm = sign + 1;
+        const lead = sign === side;
+        const step = lead
+          ? s(q, 0.04, 0.21) * (1 - s(q, 0.47, 0.57))
+          : s(q, 0.15, 0.31) * (1 - s(q, 0.52, 0.63));
+        const boot = local(
+          side * 0.79 + sign * 0.084,
+          0.09 + 0.075 * Math.sin(Math.PI * step),
+          (spec?.seatZ ?? 0.23) + step * 0.72 - sign * side * 0.14,
+        );
+        reach(
+          a,
+          arm + 1,
+          boot,
+          new V(sign * 0.38, 0, -1),
+          s(q, 0, 0.08) * (1 - s(q, 0.56, 0.635)),
+        );
+        reach(
+          a,
+          arm,
+          local(
+            side * (0.22 + 0.24 * s(q, 0.2, 0.38)),
+            (lead ? 1.34 : 1.15) + (spec?.seatY ?? 0),
+            (spec?.seatZ ?? 0.23) + (lead ? -0.1 : 0.15),
+          ),
+          new V(sign * 0.63, -1, 0.15),
+          grasp,
+        );
+      }
+    } else {
+      // A two-step stumble. Plant the outside foot first, then draw the
+      // trailing foot in. Blend out to the owner's normal running pose.
+      const brace = Math.sin(Math.PI * shove);
+      root.x += side * 1.06 * shove;
+      root.z += 0.22 * shove;
+      root.y -= 0.115 * brace;
+      angle += side * 0.67 * shove;
+      torso.rotation.z -= side * 0.21 * brace;
+      torso.rotation.x -= 0.26 * brace;
+      for (const sign of [-1, 1]) {
+        const outer = sign === side;
+        const step = outer ? s(q, 0.39, 0.565) : s(q, 0.51, 0.7);
+        reach(
+          a,
+          sign + 2,
+          local(
+            side * (0.72 + step * 1.06) + sign * 0.12,
+            0.09 + 0.1 * Math.sin(Math.PI * step),
+            (spec?.seatZ ?? 0.23) + step * 0.22 + sign * 0.08,
+          ),
+          new V(sign * 0.43, 0, -1),
+          s(q, 0.395, 0.48) * (1 - s(q, 0.69, 0.77)),
+        );
+        a.limbs[sign + 1].rotation.z += sign * 0.62 * brace;
+        a.limbs[sign + 1].rotation.x += (outer ? 0.24 : 0.63) * brace;
+      }
+    }
+  } else if (exchange) {
     const { pull, shove, q } = exchange;
     if (pulling) {
       root.z += pull * 0.89;
@@ -436,4 +506,54 @@ export function poseTransfer(
   g.rotation.set(0, -yaw - angle, 0, "YXZ");
   g.position.copy(root).applyAxisAngle(up, -yaw).add(t.center);
   g.position.y += rootY - t.center.y;
+}
+
+// Plant the boots, squat, take the bar and rear grab rail, and stand with
+// the motorcycle. The hand targets follow the same roll as the chassis.
+export function liftBike(
+  a: Actor,
+  t: Transfer,
+  bikeRoll: number,
+  ground: number,
+) {
+  const { side, yaw, progress: q } = t;
+  const { g, torso } = a;
+  const crouch = s(q, 0.035, 0.3) * (1 - s(q, 0.345, 0.86));
+  const grip = s(q, 0.07, 0.275) * (1 - s(q, 0.77, 0.975));
+  const face = turn(t.facing, yaw - side * 1.46, s(q, 0, 0.19));
+  const angle = turn(face, yaw, s(q, 0.78, 1)) - yaw;
+  const close = s(q, 0.45, 0.93);
+  const x = side * lerp(1.32, 0.72, close);
+  const z = lerp(0.035, 0.23, close);
+  const root = new V(x, -0.36 * crouch, z);
+  g.position.copy(root).applyAxisAngle(up, -yaw).add(t.center);
+  g.position.y += ground - t.center.y;
+  g.rotation.set(0, -yaw - angle, 0, "YXZ");
+  torso.rotation.set(-0.91 * crouch - 0.16 * grip, 0, 0);
+  g.userData.neck.rotation.x = 0.34 * crouch;
+  const local = (v: V) => v.sub(root).applyAxisAngle(up, angle).divide(g.scale);
+  for (const sign of [-1, 1]) {
+    const idx = sign + 1;
+    const bar = sign === side;
+    const contact = bar
+      ? new V(side * 0.32, t.spec?.id === "scooter" ? 1.02 : 1.095, -0.32)
+      : new V(side * 0.14, 0.85, 0.41);
+    contact.applyAxisAngle(new V(0, 0, 1), bikeRoll);
+    contact.y += Math.abs(Math.sin(bikeRoll)) * 0.158;
+    reach(a, idx, local(contact), new V(sign * 0.6, -1, 0.37), grip);
+    // Stagger the two small steps inwards as the bike comes upright.
+    const step = bar ? s(q, 0.48, 0.78) : s(q, 0.64, 0.92);
+    const boot = new V(
+      side * lerp(1.34, 0.72, step) + sign * 0.11 * step,
+      0.09 + 0.075 * Math.sin(Math.PI * step),
+      lerp(bar ? -0.18 : 0.255, 0.23, step),
+    );
+    reach(
+      a,
+      idx + 1,
+      local(boot),
+      new V(sign * 0.58, 0, -1),
+      s(q, 0, 0.18) * (1 - s(q, 0.92, 1)),
+    );
+  }
 }

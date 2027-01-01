@@ -202,7 +202,7 @@ export function bake(o: Obj) {
       attr = b.attributes,
       mt = m.material,
       paint =
-        mt.map || mt.userData.mirror
+        mt.map || mt.userData.mirror || mt.userData.signal
           ? mt
           : mt.isMeshBasicMaterial
             ? bright
@@ -759,7 +759,7 @@ export function human(
     }
   }
   if (faceIndex === 6) {
-    // Nima's camera and neck strap.
+    // Meena's camera and neck strap.
     for (const i of [-1, 1])
       rod(
         torso,

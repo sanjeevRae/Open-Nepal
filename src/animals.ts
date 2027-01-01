@@ -1,3 +1,8 @@
+import { places } from "./neighborhoods";
+import { schoolPair } from "./school";
+import type { human } from "./art";
+import { reach } from "./boardingPose";
+import { turn } from "./boarding";
 import { animal } from "./castModels";
 import * as T from "three";
 import { G, V, bake, group, ball, box, cyl, rod, pi } from "./art";
@@ -11,15 +16,18 @@ function shadow(parent: G, w: number, d: number) {
   m.position.y = 0.015;
   parent.add(m);
 }
-function dog(parent: G, name: string, home: V, id: string) {
+function dog(
+  parent: G,
+  name: string,
+  home: V,
+  id: string,
+  height = id === "dog-a" ? 0.72 : 0.79,
+) {
   const root = group(parent);
+  root.visible = false;
   root.position.copy(home);
-  shadow(root, 0.48, 0.69);
-  const { torso, head, legs, tail } = animal(
-    root,
-    id,
-    id === "dog-a" ? 0.72 : 0.79,
-  );
+  if (id !== "monkey") shadow(root, 0.48, 0.69);
+  const { torso, head, legs, tail } = animal(root, id, height);
   return {
     root,
     torso,
@@ -30,6 +38,12 @@ function dog(parent: G, name: string, home: V, id: string) {
     home,
     happy: 0,
     nextBark: 0,
+    height,
+    monkey: id === "monkey",
+    chase: 0,
+    cooldown: 0,
+    rest: 0,
+    trail: [] as V[],
     phase: 0,
     following: false,
   };
@@ -73,6 +87,94 @@ export function neighborhood(scene: T.Scene) {
     dog(pack, "Kali", local(-9.2, -60).setY(0.145), "dog-b"),
     dog(pack, "Seti", new V(4151, 0.05, -2330), "dog-b"),
   ];
+  const school = schoolPair(pack);
+  const monkeys: ReturnType<typeof dog>[] = [];
+  const perches = [
+    [22, 4, 0.89],
+    [-10, 16, 0.76],
+    [8, -14, 0.85],
+    [118, 2.28, 0.92],
+    [76, -3.17, 0.82],
+    [52, 3.17, 0.86],
+  ];
+  for (const [x, z, height] of perches)
+    monkeys.push(
+      dog(pack, "Monkey", new V(-2919.4 + x, 0, -1654.4 + z), "monkey", height),
+    );
+  for (const place of places) {
+    if (!["dog-a", "dog-b", "monkey"].includes(place.id)) continue;
+    const monkey = place.id === "monkey";
+    const actor = dog(
+      pack,
+      monkey ? "Monkey" : "Street dog",
+      new V(place.x, 0, place.z),
+      place.id,
+      place.height,
+    );
+    place.actor = actor.root;
+    (monkey ? monkeys : dogs).push(actor);
+  }
+  const pets = [...dogs, ...monkeys];
+  const planarDistance = (a: V, b: V) => Math.hypot(a.x - b.x, a.z - b.z);
+  const fruit = group(scene);
+  ball(fruit, "#e44324", 0, 0, 0, 0.115, 0.103, 0.115);
+  cyl(fruit, "#653114", 0, 0.055, 0, 0.004, 0.028);
+  ball(fruit, "#579328", 0.02, 0.057, 0, 0.056, 0.015, 0.029).rotation.z = 0.3;
+  bake(fruit);
+  fruit.visible = false;
+  let feeding: (typeof pets)[number] | undefined;
+  function nearbyMonkey(p: V) {
+    return monkeys
+      .filter((m) => m.root.visible && planarDistance(m.root.position, p) < 3.1)
+      .sort(
+        (a, b) =>
+          planarDistance(a.root.position, p) -
+          planarDistance(b.root.position, p),
+      )[0];
+  }
+  function feed(p: V, t: number) {
+    const m = nearbyMonkey(p);
+    if (!m || m.happy > t) return false;
+    feeding = m;
+    m.chase = 0;
+    m.cooldown = t + 10;
+    m.happy = t + 5;
+    return true;
+  }
+  function offer(t: number, walker: ReturnType<typeof human>, onFoot: boolean) {
+    fruit.visible = false;
+    if (!feeding) return;
+    const m = feeding,
+      age = t - (m.happy - 5);
+    if (
+      !onFoot ||
+      age > 2.6 ||
+      !m.root.visible ||
+      planarDistance(walker.g.position, m.root.position) > 3.7
+    ) {
+      feeding = undefined;
+      return;
+    }
+    const { smoothstep } = T.MathUtils;
+    const bend = smoothstep(age, 0, 0.45) * (1 - smoothstep(age, 0.91, 1.38));
+    const { g, torso } = walker;
+    const pos = m.root.position;
+    const target = Math.atan2(g.position.x - pos.x, g.position.z - pos.z);
+    g.rotation.y = turn(g.rotation.y, target, bend);
+    torso.rotation.x -= 0.66 * bend;
+    const hand = new V(0.16, 0.77, -0.82);
+    reach(walker, 2, hand.clone(), new V(0.5, -1, 0.32), bend);
+    const release = smoothstep(age, 0.59, 1.05);
+    const palm = walker.joints[2].localToWorld(new V(0.021, -0.367, -0.015));
+    fruit.position
+      .copy(palm)
+      .lerp(m.root.localToWorld(new V(0, m.height * 0.63, -0.19)), release);
+    fruit.position.y += 0.15 * Math.sin(release * pi);
+    fruit.scale.setScalar(
+      smoothstep(age, 0, 0.16) * (1 - smoothstep(age, 1.75, 2.6)),
+    );
+    fruit.visible = true;
+  }
   const grounds = [
     local(10, -27).setY(0.15),
     local(-9, -93).setY(0.15),
@@ -86,7 +188,7 @@ export function neighborhood(scene: T.Scene) {
     previous = 0;
   function nearby(p: V) {
     return dogs.find(
-      (d) => d.root.visible && d.root.position.distanceTo(p) < 2.9,
+      (d) => d.root.visible && planarDistance(d.root.position, p) < 2.9,
     );
   }
   function update(
@@ -95,66 +197,146 @@ export function neighborhood(scene: T.Scene) {
     mounted: boolean,
     blocked: (x: number, z: number) => boolean,
     ground: (a: V) => number,
+    bikeSpeed: number,
+    jump: boolean,
   ) {
     const dt = Math.min(0.12, t - previous);
     previous = t;
-    for (const [i, d] of dogs.entries()) {
+    school?.update(dt, p, ground, blocked);
+    for (const [i, d] of pets.entries()) {
       const pos = d.root.position;
-      const range = pos.distanceTo(p);
+      const range = planarDistance(pos, p),
+        homeRange = planarDistance(d.home, p);
       if (mounted || range > 35) d.following = false;
-      d.root.visible = range < 65 || d.home.distanceTo(p) < 65;
+      d.root.visible = range < 65 || homeRange < 65;
       if (!d.root.visible) {
         pos.copy(d.home);
+        d.chase = 0;
+        d.trail.length = 0;
         continue;
       }
-      const friendly = range < 3.3 && !mounted;
-      const petting = d.happy > t + 4.48 && friendly;
-      const target = d.following || petting ? p : d.home;
-      const distance = pos.distanceTo(target);
-      let pace = 0;
-      const stop = petting ? 1.53 : d.following ? 1.62 : 0.14;
-      if ((petting || d.following || !friendly) && distance > stop) {
-        const q = pos
-          .clone()
-          .lerp(
-            target,
-            Math.min(
-              1 - stop / distance,
-              (dt * (d.following ? 5.4 : 2.78)) / distance,
-            ),
-          );
-        if (!blocked(q.x, q.z)) {
-          pace = q.distanceTo(pos) / Math.max(dt, 0.001);
-          pos.copy(q);
-          pos.y = ground(pos) + 0.03;
-        } else d.following = false;
+      const monkey = d.monkey;
+      pos.y = ground(pos) + (monkey ? -0.14 * d.height : 0.023);
+      const trigger = monkey
+        ? (jump && range < 4.5) || (bikeSpeed > 1.5 && range < 5.4)
+        : bikeSpeed > 6.94 && range < 8.8;
+      if (trigger && t >= d.cooldown && d.happy < t && !d.chase) {
+        d.following = false;
+        d.chase = t + (monkey ? 2.85 : 4.2);
+        d.cooldown = t + (monkey ? 8 : 11);
+        d.trail.length = 0;
+        if (!monkey) {
+          sound.bark(range);
+          d.nextBark = t + 10;
+        }
       }
-      const look = friendly || d.following ? p : d.home;
+      if (
+        d.chase &&
+        (t > d.chase ||
+          planarDistance(pos, d.home) > (monkey ? 8 : 22) ||
+          range > (monkey ? 13 : 30) ||
+          (!monkey && !mounted) ||
+          range < (mounted ? 2.25 : 1.45))
+      ) {
+        d.chase = 0;
+        d.rest = t + 0.82;
+      }
+      const friendly = !mounted && range < 3.25;
+      const petting = d.happy > t + (monkey ? 2.45 : 4.48) && friendly;
+      const chase = d.chase > t;
+      const attend = chase || petting || d.following;
+      const returning = !attend && d.trail.length > 0;
+      const target = attend ? p : (d.trail.at(-1) ?? d.home);
+      const gap = planarDistance(pos, target);
+      let pace = 0;
+      const stop = chase
+        ? mounted
+          ? 2.18
+          : 1.4
+        : petting
+          ? monkey
+            ? 0.94
+            : 1.53
+          : d.following
+            ? 1.62
+            : returning
+              ? 0.06
+              : 0.14;
+      if (returning && gap <= stop) d.trail.pop();
+      if ((attend || (!friendly && t > d.rest)) && gap > stop) {
+        const stride = Math.min(
+          gap - stop,
+          dt *
+            (chase
+              ? monkey
+                ? 4.15
+                : 6.2
+              : d.following
+                ? 5.4
+                : monkey
+                  ? 1.64
+                  : 2.78),
+        );
+        for (const offset of [0, 0.56, -0.56, 1.05, -1.05]) {
+          const dir = Math.atan2(target.z - pos.z, target.x - pos.x) + offset;
+          const q = new V(
+            pos.x + Math.cos(dir) * stride,
+            0,
+            pos.z + Math.sin(dir) * stride,
+          );
+          if (
+            blocked(q.x, q.z) ||
+            Math.abs(ground(q) - ground(pos)) > 0.32 ||
+            pets.some(
+              (peer) =>
+                peer !== d &&
+                peer.root.visible &&
+                planarDistance(peer.root.position, q) < 0.46,
+            )
+          )
+            continue;
+          if (
+            chase &&
+            (!d.trail.length || planarDistance(pos, d.trail.at(-1)!) > 0.57)
+          )
+            d.trail.push(pos.clone());
+          pace = stride / Math.max(dt, 0.001);
+          pos.copy(q);
+          pos.y = ground(pos) + (monkey ? -0.14 * d.height : 0.023);
+          break;
+        }
+      }
+      const look = attend || friendly || t < d.rest ? p : target;
       const dir =
-        look.distanceTo(pos) > 0.16
+        planarDistance(pos, look) > 0.16
           ? Math.atan2(pos.x - look.x, pos.z - look.z)
           : angle + pi * (i % 2);
-      const turn = dir - d.root.rotation.y;
-      d.root.rotation.y +=
-        Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 7);
-      if (range < 4.7 && t > d.nextBark) {
+      d.root.rotation.y = turn(d.root.rotation.y, dir, 1 - Math.exp(-dt * 10));
+      if (!monkey && range < 4.7 && t > d.nextBark) {
         sound.bark(range);
         d.nextBark = t + 19;
       }
-      d.phase += dt * pace * 3.6;
+      d.phase += dt * pace * (monkey ? 4.9 : 3.6);
       const gait = Math.min(1, pace * 0.6);
       d.legs.forEach(
         (leg, k) =>
           (leg.rotation.x =
-            (k === 0 || k === 3 ? 1 : -1) * 0.6 * gait * Math.sin(d.phase)),
+            (k === 0 || k === 3 ? 1 : -1) * 0.57 * gait * Math.sin(d.phase)),
       );
       d.torso.position.y =
-        Math.sin(t * 3) * 0.007 + Math.abs(Math.cos(d.phase)) * 0.029 * gait;
-      d.head.rotation.z = (friendly ? 0.18 : 0.041) * Math.sin(t * 2.8);
-      d.head.rotation.x = friendly ? 0.09 + 0.08 * Math.sin(4 * t) : -0.05;
+        Math.sin(t * 3) * 0.006 +
+        Math.abs(Math.cos(d.phase)) * (monkey ? 0.079 : 0.029) * gait;
+      d.torso.rotation.x = monkey ? -0.16 * gait : 0;
+      d.head.rotation.z = (friendly ? 0.16 : 0.041) * Math.sin(t * 2.8);
+      d.head.rotation.x =
+        monkey && d.happy > t
+          ? -0.17 + 0.13 * Math.sin(10 * t)
+          : friendly
+            ? 0.09 + 0.08 * Math.sin(4 * t)
+            : -0.05;
       d.tail.rotation.y =
-        Math.sin(t * (friendly ? 14 : 5)) *
-        (d.happy > t || friendly ? 0.46 : 0.13);
+        Math.sin(t * (friendly || chase ? 14 : 5)) *
+        (d.happy > t || friendly || chase ? 0.46 : 0.13);
     }
     const index = grounds.reduce(
       (best, g, i) =>
@@ -203,5 +385,16 @@ export function neighborhood(scene: T.Scene) {
       );
     });
   }
-  return { dogs, nearby, update };
+  return {
+    dogs,
+    pets,
+    monkeys,
+    school,
+    nearby,
+    nearbyMonkey,
+    update,
+    feed,
+    offer,
+    fruit,
+  };
 }

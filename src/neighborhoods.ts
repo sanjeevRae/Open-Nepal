@@ -17,6 +17,7 @@ export type Place = {
   range: number;
   lot?: string;
   site?: string;
+  actor?: import("three").Group;
 };
 export const places: Place[] = [];
 export const lots = new Map<string, Place>();
@@ -163,9 +164,9 @@ export const sizes: Record<string, [number, number, number, number?]> = {
   signal: [6.2, 3.82, 1.16],
   "booth-a": [3.4, 3, 3, -0.26],
   "booth-b": [3.4, 3.16, 3.16, -0.21],
-  "stop-blue": [2.87, 4.48, 1.52],
-  "stop-green": [2.86, 5, 2.85],
-  shelter: [3.32, 5, 3.1],
+  "stop-blue": [3.47, 4.48, 1.52],
+  "stop-green": [3.46, 5, 2.85],
+  shelter: [3.92, 5, 3.1],
   divider: [0.9, 1.12, 0.41],
   cone: [0.82, 1, 0.57],
   tree: [2.79, 6.5, 1.38],
@@ -222,7 +223,7 @@ for (const [x, z] of [
 place("cone", 1339.7, 3770.73, -0.4324, 0.82);
 place("cone", 1336.55, 3769.2, -0.4324, 0.82);
 
-// People in these GLBs have fixed poses. Use them as stationary groups.
+// Animated groups have a shared actor reference instead of a static duplicate.
 // Moving traffic, residents and the player continue to use skinned rigs.
 place("bishesh", -577.5, -859.7, 1.25, 1.71);
 place("students", -577.6, -862.4, 1.96, 1.48);
@@ -362,4 +363,7 @@ export const sights: [string, number, number, number, number, number?][] = [
   ["Kamalpokhari · Shop houses", 611, -1174, 615, -1157.75, 0.39],
   ["Bhadrakali · Army building", -323.8, 237.7, -306, 280, 0.3],
   ["Gwarko · Homes", 1231.6, 3727.2, 1225.5, 3738.25, 0.29],
+  ["Gaushala · Traffic police booth", 2281.7, -840.3, 2286.6, -852.7, 0.12],
+  ["Swayambhu · East junction", -2651.7, -1551.1, -2661.2, -1544.25, 0.12],
+  ["Ratna Park · Traffic lights", -479.4, -963.5, -494, -960.8, 0.1],
 ];

@@ -372,6 +372,7 @@ export function westStreet(
   g: G,
   mesh: G,
   blocks: { a: number[]; x: number; z: number; X: number; Z: number }[],
+  nearFixture: (x: number, z: number) => boolean,
 ) {
   function block(x: number, z: number, h: number, w: number, d: number) {
     const c = Math.cos(h),
@@ -433,6 +434,7 @@ export function westStreet(
     }
   }
   for (const [x, z] of cell.trees ?? []) {
+    if (nearFixture(x, z)) continue;
     tree(g, x, z, random(Math.round(x * 73 + z * 59)));
     block(x, z, 0, 0.38, 0.38);
     shade(g, x, z, 0, 3.2, 3.25);

@@ -1,10 +1,75 @@
+import { addLenses, registerHead } from "./signals";
 import { distantGeometry } from "./meshIslands";
 import { castTemplate } from "./castModels";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { places, pondSite, type Place } from "./neighborhoods";
+import { sizes, places, pondSite, type Place } from "./neighborhoods";
 
+// Match the map cell size. The largest supplemental model streams at
+// 118 m, so even with retention the nine neighbouring cells are enough.
+const roadside = new Map<number, Place[]>();
+const cell = (x: number, z: number) => x * 65536 + z;
+export function registerFixtures(rows: [string, number, number, number][]) {
+  roadside.clear();
+  for (const [id, x, z, yaw] of rows) {
+    const [height, width, depth, lift = 0] = sizes[id];
+    const k = cell(Math.floor(x / 240), Math.floor(z / 240));
+    let list = roadside.get(k);
+    if (!list) roadside.set(k, (list = []));
+    list.push({
+      id,
+      x,
+      z,
+      yaw,
+      height,
+      width,
+      depth,
+      lift,
+      range: id === "signal" ? 118 : 98,
+    });
+    if (id === "signal") registerHead(x, z, yaw);
+  }
+  for (const p of places) if (p.id === "signal") registerHead(p.x, p.z, p.yaw);
+}
+function* localPlaces(x: number, z: number) {
+  yield* places;
+  const a = Math.floor(x / 240),
+    b = Math.floor(z / 240);
+  for (let i = a - 1; i <= a + 1; i++)
+    for (let j = b - 1; j <= b + 1; j++) {
+      const list = roadside.get(cell(i, j));
+      if (list) yield* list;
+    }
+}
+// Keep procedural trees and lamps clear even before GLBs have streamed in.
+// Fetch once per world cell, not once per candidate tree or road vertex.
+export function fixtureClearance(x: number, z: number) {
+  const nearby = [...localPlaces(x, z)].filter(
+    (p) =>
+      Math.abs(p.x - x) < 155 &&
+      Math.abs(p.z - z) < 155 &&
+      [
+        "lamp",
+        "pole",
+        "heritage-lamp",
+        "signal",
+        "divider",
+        "booth-a",
+        "booth-b",
+        "tree",
+        "shelter",
+        "stop-blue",
+        "stop-green",
+      ].includes(p.id),
+  );
+  return (px: number, pz: number) =>
+    nearby.some(
+      (p) =>
+        (p.x - px) ** 2 + (p.z - pz) ** 2 <
+        (p.id === "lamp" || p.id === "pole" ? 3.5 : 5.3) ** 2,
+    );
+}
 const active = new Map<Place, T.Group>();
 const replacements = new Set<string>();
 const fallback = new Map<Place, T.Mesh>();
@@ -81,7 +146,13 @@ export function localHit(x: number, z: number, r: number) {
       return true;
   }
   for (const p of active.keys()) {
-    if (p.site || p.lot || Math.abs(x - p.x) > 9 || Math.abs(z - p.z) > 9)
+    if (
+      p.actor ||
+      p.site ||
+      p.lot ||
+      Math.abs(x - p.x) > 9 ||
+      Math.abs(z - p.z) > 9
+    )
       continue;
     const c = Math.cos(p.yaw),
       s = Math.sin(p.yaw);
@@ -126,8 +197,11 @@ export function localHit(x: number, z: number, r: number) {
       case "lamp":
       case "signal":
       case "heritage-lamp":
-        if (p.id === "signal") u += 1.68;
-        if (p.id === "lamp") u += 0.67;
+        if (p.id === "signal") {
+          u += 1.47;
+          v += 0.14;
+        }
+        if (p.id === "lamp") u += 0.79;
         if (Math.hypot(u, v) < 0.19 + r) return true;
         continue;
       case "booth-a":
@@ -186,6 +260,10 @@ function dispose(root: T.Group) {
   });
 }
 
+const solarLight = new T.Mesh(
+  new T.BoxGeometry(0.4, 0.045, 0.17),
+  new T.MeshBasicMaterial({ color: 0xffde9c, toneMapped: false }),
+);
 const pending = new Set<string>();
 export const localState = () => ({
   active: [...active.keys()].map((p) => p.id),
@@ -205,6 +283,10 @@ export function streamModels(
     dirty = true,
     nextCheck = 0;
   function show(p: Place, template: T.Group) {
+    if (p.actor) {
+      active.set(p, p.actor);
+      return;
+    }
     const model = template.clone();
     const root = new T.Group();
     const bounds = new T.Box3();
@@ -223,8 +305,29 @@ export function streamModels(
     );
     root.rotation.y = p.yaw;
     root.position.set(p.x, elevation(p.x, p.z) + p.lift, p.z);
-    if (p.id === "lamp" || p.id === "heritage-lamp")
-      root.userData.lamps = [root.position.clone()];
+    if (p.id === "signal") addLenses(root, p.yaw);
+    if (p.id === "lamp" || p.id === "heritage-lamp") {
+      const offset = p.id === "lamp" ? 1.12 : 0;
+      if (offset) {
+        const bulb = solarLight.clone();
+        bulb.position.set(offset, 6.05, 0).divide(root.scale);
+        bulb.scale.divide(root.scale);
+        bulb.visible = false;
+        root.add(bulb);
+        root.userData.bulb = bulb;
+      }
+      root.userData.lamps = [
+        root.position
+          .clone()
+          .add(
+            new T.Vector3(
+              offset * Math.cos(p.yaw),
+              0,
+              -offset * Math.sin(p.yaw),
+            ),
+          ),
+      ];
+    }
     scene.add(root);
     active.set(p, root);
     if (p.site) replacements.add(p.site);
@@ -249,6 +352,35 @@ export function streamModels(
         id === "guardian"
           ? guardian(root)
           : new T.Box3().setFromObject(root, true);
+      if (id === "stop-blue" || id === "stop-green" || id === "shelter") {
+        // Lengthen the posts between bench and eaves. Preserve the height
+        // of the bench, the thickness of the roof and the original footprint.
+        const height = sizes[id][0],
+          old = height - 0.6;
+        const units = (bounds.max.y - bounds.min.y) / old;
+        root.traverse((obj) => {
+          if (!(obj instanceof T.Mesh)) return;
+          const geom = obj.geometry,
+            attr = geom.attributes.position;
+          const xyz = new T.Float32BufferAttribute(
+            new Float32Array(attr.count * 3),
+            3,
+          );
+          const inverse = obj.matrixWorld.clone().invert(),
+            point = new T.Vector3();
+          for (let i = 0; i < attr.count; i++) {
+            point.fromBufferAttribute(attr, i).applyMatrix4(obj.matrixWorld);
+            const y = (point.y - bounds.min.y) / units;
+            point.y += units * 0.6 * T.MathUtils.clamp((y - 0.9) / 1.05, 0, 1);
+            point.applyMatrix4(inverse);
+            xyz.setXYZ(i, point.x, point.y, point.z);
+          }
+          geom.setAttribute("position", xyz);
+          geom.computeBoundingBox();
+          geom.computeBoundingSphere();
+        });
+        bounds.setFromObject(root, true);
+      }
       root.userData.bounds = {
         min: bounds.min.toArray(),
         max: bounds.max.toArray(),
@@ -272,7 +404,11 @@ export function streamModels(
       dirty = true;
     }
   }
-  return (p: T.Vector3, lite: boolean) => {
+  return (p: T.Vector3, lite: boolean, twilight: boolean) => {
+    for (const group of active.values()) {
+      const bulb = group.userData.bulb;
+      if (bulb) bulb.visible = twilight;
+    }
     const now = performance.now();
     if (
       !dirty &&
@@ -286,7 +422,7 @@ export function streamModels(
     dirty = false;
     wanted.clear();
     const demand = new Map<string, number>();
-    for (const site of places) {
+    for (const site of localPlaces(p.x, p.z)) {
       const dx = p.x - site.x,
         dz = p.z - site.z;
       const r =
@@ -299,7 +435,7 @@ export function streamModels(
     }
     for (const [site, model] of active) {
       if (wanted.has(site)) continue;
-      scene.remove(model);
+      if (!site.actor) scene.remove(model);
       active.delete(site);
       if (site.site) replacements.delete(site.site);
       const proxy = fallback.get(site);

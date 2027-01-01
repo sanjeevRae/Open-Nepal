@@ -63,7 +63,7 @@ try {
   await go("w", 165);
   await shot("rescue");
   await act();
-  await shot("kiran");
+  await shot("manish");
   await tap("get the tools");
   await go("w", 668);
   await act();
@@ -72,7 +72,7 @@ try {
   await act();
   await tap("Axle wrench");
   // Walk back along the pavement, clear of moving traffic, stopping just
-  // before the broken motorcycle. Kiran is 20 metres from the tool stand.
+  // before the broken motorcycle. Manish is 20 metres from the tool stand.
   await go("a", 90);
   await go("s", 640);
   await go("d", 72);
