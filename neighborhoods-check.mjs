@@ -138,6 +138,10 @@ try {
       v.scenery.active.join(","),
     );
     assert(!v.blocked && !v.ride);
+    if (name.startsWith("Narayanhiti")) {
+      assert(v.scenery.active.includes("narayanhiti"));
+      assert(v.scenery.active.includes("palace-garden"));
+    }
     if (i >= 26 && i <= 28) {
       for (const id of [
         "signal",

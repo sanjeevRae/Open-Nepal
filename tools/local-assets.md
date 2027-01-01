@@ -12,7 +12,7 @@ Use the character pipeline for animated rigs.
    Remove the corresponding cached `slim/ID.glb` before rebuilding a changed
    source. The script resizes the three embedded images and keeps UV seams.
    Check the source image order before converting another kind of model.
-   The Kamalpokhari, pavilion and gate profiles in `local-models.mjs` compress the
+   The Narayanhiti, Kamalpokhari, pavilion and gate profiles in `local-models.mjs` compress the
    display bases vertically to match the street. Each profile maps normalised source
    heights to metres. Keep the minimum offset and height range in sync with the site.
 3. Measure the bounding box, direction and base height. Add the model in
@@ -35,3 +35,14 @@ With Vite on port 5173 and Chromium installed, run
 food purchases, and model loading. Run `node ride-check.mjs` for a real
 collision, a driver chase, and a crossing. Run `node traffic-check.mjs`
 for the 60 Hz queue, approach, and intersection tests.
+
+The two Narayanhiti assets use `tools/palace-paths.mjs` to open the gates.
+The scan called `narayan hitt-1` contains the garden. The building is
+`narayanhitti-2`, rotated to face the garden. The ground, gate openings
+and collision rectangles share metric coordinates in `src/palace.ts`.
+The original `traffic police booth traditional (1)` was renamed
+`traffic police booth` in the source folder. Both names refer to booth A.
+
+The male member of `couple.glb` is fitted separately as Sudeep at runtime.
+Generate just his three new synthetic voice clips with
+`python tools/voices.py MODEL_DIR local11 again11 story11`.

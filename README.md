@@ -4,6 +4,16 @@
 
 Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 16 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
+## Walk to a place
+
+Open **Tab** or tap the minimap. Search for a street, landmark, school, hospital or other named place and choose **Walk**. Use **More results** to see the next matches. Walk ends the current job and starts free roam at a public approach. Routes and the existing facility visits are still available. Buildings with no modeled interior stay solid.
+
+**Pause → City sights → Narayanhiti · Garden gate** starts at the south entrance in P17. Walk around the fountain and use either side path past the steps to reach the palace in O17. Walk through the portico into the inner court or choose **Narayanhiti · Palace courtyard** to start outside the palace. The two supplied models are fitted to the mapped grounds. Openings and the covered passage are gameplay adaptations.
+
+**P → Sudeep · Shady regular** takes you to Ring Road. Press **E** or tap his name, accept his invitation and follow him to the blue Jun Tara sign. Talk to him there to share raksi, choose chiya or leave. The first two choices reveal a tip about the garden.
+
+With Vite running on port 5173, run `node walk-check.mjs` to test Sudeep’s invitation, the walk from the garden through the palace gate, and map search on a phone-sized screen.
+
 ## Roadside locations
 
 Use **Pause → City sights** to visit the traffic police booth near Gaushala (Q23), the east junction at Swayambhu (P10) or the signals near Ratna Park (O16). **T** cycles the lighting. Traffic follows timed green, amber and red signals, with a one-second clearance interval between directions. Players can drive through a red light.
@@ -172,7 +182,7 @@ The game loads corrections from `public/map/clearance.bin` before constructing t
 
 Rebuild clearance after changing footprints, lane geometry, the West Kathmandu setbacks or the model placements. The script checks neighbouring cells and doorways and landmark approaches, and verifies the rounded output against the road corridors. The widths of through lanes, pedestrian paths and door approaches are gameplay estimates. It skips tagged bridge segments and retains the largest usable part of a split lot. With Vite on port 5173, run `node clearance-check.mjs` to walk formerly blocked streets, test remaining walls and check custom entrances. Run `node grid-sweep.mjs` for all travel starts.
 
-**Pause → City sights** opens 29 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
+**Pause → City sights** opens 31 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
 
 ### Swayambhu
 

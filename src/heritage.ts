@@ -1,3 +1,4 @@
+import { palaceHit } from "./palace";
 import { hasReplacement } from "./localModels";
 import { frieze, valance, offering } from "./ornament";
 import { buddhaPark, parkX, parkZ, inPark } from "./buddhaPark";
@@ -168,13 +169,18 @@ export function specialBuilding(x: number, z: number) {
 export const boudhaDistance = (x: number, z: number) =>
   Math.hypot(x - 4141.6, z + 2376.1);
 export function monumentHit(x: number, z: number, clearance = 0) {
+  if (palaceHit(x, z, clearance)) return true;
   if (inPark(x, z, clearance)) return true;
   if (radius(x, z) < 130) return summitHit(x + 2919.4, z + 1654.4, clearance);
   if (boudhaDistance(x, z) < 40) return true;
   for (const s of sites) {
     const a = x - s.x,
       b = z - s.z;
-    if (Math.abs(a) + Math.abs(b) > s.w + s.d) continue;
+    if (
+      Math.abs(a) + Math.abs(b) > s.w + s.d ||
+      s.name === "Narayanhiti Palace Museum"
+    )
+      continue;
     if (
       s.name.includes("Stupa") ||
       s.name === "Swayambhunath" ||

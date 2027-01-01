@@ -140,6 +140,18 @@ export const residents = [
     action: "Spar with Pemba",
     job: 3,
   },
+  {
+    name: "Sudeep",
+    role: "Shady regular",
+    x: -9.33,
+    z: -96.4,
+    color: "#29231f",
+    size: 0.96,
+    greeting: "सुन न दाइ, एक पेग हान्न जाऊँ?",
+    line: "Let’s go for a drink, dai. I know a little bhatti down the street. If anyone asks, we’ve never met.",
+    again: "Still up for that drink? The first round’s on me.",
+    action: "Walk to the bhatti with Sudeep",
+  },
 ];
 export type Resident = (typeof residents)[number];
 
@@ -195,5 +207,10 @@ export const exchanges = [
     "Show me your rhythm",
     "हात माथि! एक, दुई, तीन!",
     "Hands up! One, two, three. Well done!",
+  ],
+  [
+    "Why all the secrecy?",
+    "काउन्टरको मान्छेलाई मेरो नाम नभन है!",
+    "Keep my name out of it. The man behind the counter still has my last three tabs.",
   ],
 ];

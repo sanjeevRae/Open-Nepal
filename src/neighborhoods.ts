@@ -1,3 +1,4 @@
+import { garden, palaceYaw } from "./palace";
 import { flyover, footbridge } from "./crossings";
 // Metres in the same projected coordinates as the map tiles. GLBs face +Z.
 // Site dimensions and pedestal offsets are fitted for gameplay.
@@ -59,6 +60,16 @@ function landmark(
   );
   p.site = name;
 }
+landmark(
+  "Narayanhiti Palace Museum",
+  "narayanhiti",
+  15.75,
+  42,
+  78,
+  0.3,
+  palaceYaw + Math.PI / 2,
+);
+place("palace-garden", garden.x, garden.z, palaceYaw, 9.4, 80, 61, -0.3, 335);
 landmark("Dharahara", "dharahara", 79, 33, 33, 2.6);
 landmark("Pashupatinath", "pashupati", 22, 21, 21, 0.83);
 landmark("Krishna Mandir", "krishna", 17.4, 16, 16, 0.71);
@@ -366,4 +377,6 @@ export const sights: [string, number, number, number, number, number?][] = [
   ["Gaushala · Traffic police booth", 2281.7, -840.3, 2286.6, -852.7, 0.12],
   ["Swayambhu · East junction", -2651.7, -1551.1, -2661.2, -1544.25, 0.12],
   ["Ratna Park · Traffic lights", -479.4, -963.5, -494, -960.8, 0.1],
+  ["Narayanhiti · Garden gate", -201.95, -1547.79, -197.25, -1585.5, 0.09],
+  ["Narayanhiti · Palace courtyard", -192.56, -1630.4, -189.59, -1654.22, 0.17],
 ];

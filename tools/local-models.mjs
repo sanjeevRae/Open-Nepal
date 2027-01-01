@@ -1,5 +1,6 @@
 // Run in a scratch folder containing raw/<original name>.glb. Install sharp
 // and gltfpack 1.3 there. The Hero is split separately by tools/fleet.py.
+import { openPaths } from "./palace-paths.mjs";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -68,7 +69,22 @@ for (const [name, id] of Object.entries(
     "fountain",
   ].includes(id);
   const house = /^house-[1-5]$/.test(id);
+  const palace = id === "palace-garden" || id === "narayanhiti";
   const profile = {
+    "palace-garden": [
+      [0, -0.3],
+      [0.23, 0.046],
+      [0.26, 0.068],
+      [0.29, 0.13],
+      [1, 9.1],
+    ],
+    narayanhiti: [
+      [0, -0.3],
+      [0.14, 0.05],
+      [0.16, 0.076],
+      [0.18, 0.14],
+      [1, 15.45],
+    ],
     kamalpokhari: [
       [0, -0.55],
       [0.06, 0.063],
@@ -91,8 +107,9 @@ for (const [name, id] of Object.entries(
       [1, 5.85],
     ],
   }[id];
-  const ratio =
-    id === "balen" || id === "nepal-army"
+  const ratio = palace
+    ? 0.028
+    : id === "balen" || id === "nepal-army"
       ? 0.012
       : id === "kamalpokhari"
         ? 0.022
@@ -187,11 +204,14 @@ for (const [name, id] of Object.entries(
     }
     idx.count = kept;
   }
+  const paths = palace
+    ? openPaths(doc, glb, end + 8, id === "palace-garden")
+    : undefined;
   const count = doc.accessors[doc.meshes[0].primitives[0].indices].count / 3;
   const mapSize =
     id === "kamalpokhari"
       ? 2560
-      : id === "sahid-gate"
+      : palace || id === "sahid-gate"
         ? 2048
         : big || profile || house
           ? 1536
@@ -205,7 +225,7 @@ for (const [name, id] of Object.entries(
   // Keep the source UV seams, colour, metallic/roughness and normal maps.
   for (const [i, view] of doc.bufferViews.entries()) {
     const offset = end + 8 + (view.byteOffset || 0);
-    let data = glb.subarray(offset, offset + view.byteLength);
+    let data = paths?.get(i) ?? glb.subarray(offset, offset + view.byteLength);
     const slot = doc.images.findIndex((img) => img.bufferView === i);
     if (slot >= 0) {
       data = await sharp(data)

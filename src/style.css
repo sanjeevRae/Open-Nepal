@@ -1078,11 +1078,23 @@ body:has(#panel.portrait) #hud {
   font-size: 13px;
   padding: 7px 4px;
 }
+#matches .facility button {
+  width: auto;
+  margin: 0 0 3px;
+}
+#matches .facility button:first-child,
 #mapTools .facility button:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
   flex: 3;
   justify-content: start;
   text-align: left;
 }
+#mapTools .facility button:nth-child(2):not(:last-child) {
+  flex: 0 0 54px;
+}
+#matches .facility button:last-child,
 #mapTools .facility button:last-child {
   flex: 0 0 62px;
   color: var(--gold);

@@ -21,6 +21,7 @@ const residents = [
   "jeni",
   "couple",
   "local",
+  "sudeep",
 ];
 const drivers = ["local", "manish", "bishesh"];
 const { smoothstep: smooth } = T.MathUtils;
@@ -29,28 +30,35 @@ export async function loadCast() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await readySimplifier;
   await Promise.all(
-    [...new Set([...residents, "students", "dog-a", "dog-b", "monkey"])].map(
-      async (id) => {
-        try {
-          const { scene } = await loader.loadAsync("./local/" + id + ".glb");
-          const box = new T.Box3().setFromObject(scene, true);
-          scene.userData.bounds = {
-            min: box.min.toArray(),
-            max: box.max.toArray(),
-          };
-          const part = scene.getObjectByProperty("isMesh", true) as T.Mesh<
-            T.BufferGeometry,
-            T.MeshStandardMaterial
-          >;
-          part.castShadow = part.receiveShadow = true;
-          if (part.material.map) part.material.map.anisotropy = 4;
-          models.set(id, scene);
-          if (residents.includes(id)) skins.set(id, fit(part, id));
-        } catch (e) {
-          console.warn("Cast model unavailable", id, e);
-        }
-      },
-    ),
+    [
+      ...new Set([
+        ...residents.filter((id) => id !== "sudeep"),
+        "students",
+        "dog-a",
+        "dog-b",
+        "monkey",
+      ]),
+    ].map(async (id) => {
+      try {
+        const { scene } = await loader.loadAsync("./local/" + id + ".glb");
+        const box = new T.Box3().setFromObject(scene, true);
+        scene.userData.bounds = {
+          min: box.min.toArray(),
+          max: box.max.toArray(),
+        };
+        const part = scene.getObjectByProperty("isMesh", true) as T.Mesh<
+          T.BufferGeometry,
+          T.MeshStandardMaterial
+        >;
+        part.castShadow = part.receiveShadow = true;
+        if (part.material.map) part.material.map.anisotropy = 4;
+        models.set(id, scene);
+        if (residents.includes(id)) skins.set(id, fit(part, id));
+        if (id === "couple") skins.set("sudeep", fit(part, "sudeep"));
+      } catch (e) {
+        console.warn("Cast model unavailable", id, e);
+      }
+    }),
   );
 }
 
@@ -112,13 +120,14 @@ function fit(
   const geo = surface(mesh),
     p = geo.attributes.position;
   let ids = geo.index!;
-  if (id === "couple") {
+  if (id === "couple" || id === "sudeep") {
     // The sari-clad resident is the left member of the pair viewed from +Z.
     const keep: number[] = [];
     const mid = geo.boundingBox!.getCenter(new T.Vector3()).x;
     for (let i = 0; i < ids.count; i += 3) {
       const [a, b, c] = [ids.getX(i), ids.getX(i + 1), ids.getX(i + 2)];
-      if ((p.getX(a) + p.getX(b) + p.getX(c)) / 3 < mid) keep.push(a, b, c);
+      const left = (p.getX(a) + p.getX(b) + p.getX(c)) / 3 < mid;
+      if (left === (id === "couple")) keep.push(a, b, c);
     }
     geo.setIndex(keep);
     ids = geo.index!;

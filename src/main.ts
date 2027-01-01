@@ -3,7 +3,9 @@ import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
 import { flyoverHeight, stairHeight, flyover } from "./crossings";
 import { localFood, localState, nearStop } from "./localModels";
+import { gardenSteps } from "./palace";
 import { sights } from "./neighborhoods";
+import surveyedSites from "./sites.json";
 import { Owner, recoverPose, fallDuration } from "./recovery";
 import { crossingHeight } from "./kaushaltar";
 import { loadHelmet, outfit } from "./helmet";
@@ -534,6 +536,7 @@ async function boot() {
   let onBridge = 0;
   function crossingLevel(x: number, z: number) {
     return (
+      gardenSteps(x, z) ||
       crossingHeight(x, z, onBridge) ||
       stairHeight(x, z, onBridge) ||
       flyoverHeight(x, z, onBridge)
@@ -1161,22 +1164,20 @@ async function boot() {
       s.name === "Boudha" ? 0.219 : s.name === "Swayambhunath" ? 0.28 : 0.146;
     msg(s.name + " · " + s.local);
   }
+  function visitSight([name, x, z, tx, tz, pitch]: (typeof sights)[number]) {
+    select(0);
+    waypoint = roam;
+    cam = 0;
+    warp(new V(x, 0, z), Math.atan2(tx - x, z - tz), true);
+    tilt = pitch ?? 0;
+    msg(name);
+  }
   function citySights() {
     panel(
       "City sights",
       "<p>Choose an arrival on foot. Travel ends the current job. Walk up to a stall and press E to order food.</p>",
       [
-        ...sights.map(([name, x, z, tx, tz, pitch]): [string, () => void] => [
-          name,
-          () => {
-            select(0);
-            waypoint = roam;
-            cam = 0;
-            warp(new V(x, 0, z), Math.atan2(tx - x, z - tz), true);
-            tilt = pitch ?? 0;
-            msg(name);
-          },
-        ]),
+        ...sights.map((s): Choice => [s[0], () => visitSight(s)]),
         ["Back", pause],
       ],
     );
@@ -1339,6 +1340,7 @@ async function boot() {
     icons();
   }
   function select(i: number) {
+    guide = undefined;
     westIndex = -1;
     scenic = false;
     arrival = undefined;
@@ -1563,7 +1565,87 @@ async function boot() {
       ["Back", resume],
     ]);
   }
+  // Sudeep leads the player down the market pavement. Stop by the sign
+  // until the player talks to him again, leaves the block or changes jobs.
+  const bhatti = local(-9.33, -106.4);
+  let guide: Local | undefined;
+  function invite(person: Local) {
+    const outside = groundDistance(player, person.origin) > 12;
+    const walk = () => {
+      if (outside) {
+        explore();
+        warp(local(-7.25, -95.1), angle, true);
+      } else {
+        resume();
+        if (ride) {
+          msg("Get off and talk to Sudeep on foot");
+          return;
+        }
+      }
+      heading = Math.atan2(bhatti.x - player.x, player.z - bhatti.z);
+      look = tilt = 0;
+      guide = person;
+      person.greeted = 0;
+      msg("Follow Sudeep to Jun Tara · Talk to him at the sign");
+    };
+    if (!outside) return walk();
+    panel(
+      "Back to the market",
+      "<p>Sudeep’s place is on Ring Road. Travel there on foot and end the current job?</p>",
+      [
+        ["Go with Sudeep", walk],
+        ["Stay here", resume],
+      ],
+    );
+  }
+  function atBhatti(person: Local) {
+    const finish = (raksi: boolean) => {
+      guide = undefined;
+      sound.say("thanks");
+      panel(
+        "Sudeep · Jun Tara",
+        "<p>" +
+          (raksi
+            ? "Sudeep pours two small glasses of raksi."
+            : "Sudeep passes you a glass of hot chiya.") +
+          " He glances over his shoulder.</p><p>“See that old photo? Narayanhiti. Walk around the fountain, take the side path past the steps and you’ll find the palace gate. You didn’t hear it from me.”</p>",
+        [
+          [
+            "Visit Narayanhiti garden · Ends job",
+            () =>
+              visitSight(
+                sights.find(([name]) => name === "Narayanhiti · Garden gate")!,
+              ),
+          ],
+          ["Stay in the market", resume],
+        ],
+      );
+      portrait(person.g);
+    };
+    panel(
+      "Sudeep · Jun Tara",
+      "<p>“Keep your voice down. I’ve got a story about the palace. What are you having?”</p>",
+      [
+        ["Share some raksi", () => finish(true)],
+        ["I’ll have chiya", () => finish(false)],
+        [
+          "Maybe later",
+          () => {
+            guide = undefined;
+            resume();
+          },
+        ],
+      ],
+    );
+    portrait(person.g);
+  }
   function talk(person: Local) {
+    if (guide === person) {
+      if (groundDistance(person.g.position, bhatti) < 1.35 && !ride)
+        atBhatti(person);
+      else msg("Meet Sudeep on foot at the Jun Tara sign");
+      return;
+    }
     const {
       name,
       role,
@@ -1604,6 +1686,7 @@ async function boot() {
       2: ask,
       3: tailor,
       6: paintShop,
+      11: () => invite(person),
       7: () => {
         foot.energy = 100;
         resume();
@@ -2459,7 +2542,10 @@ async function boot() {
         time,
         loud,
         warm ? 0.58 + 0.26 * loud : index === 5 ? -0.44 : 0.13,
-        emphasis * 0.12,
+        emphasis * 0.12 +
+          (index === 12
+            ? 0.32 * Math.sin(age * 2.1) * Math.exp(-age * 0.48)
+            : 0),
       );
       if (actor.userData.neck) {
         actor.userData.neck.rotation.x += emphasis * (warm ? 0.086 : -0.094);
@@ -2501,6 +2587,7 @@ async function boot() {
     modal.scrollTop = 0;
   }
   function warp(p: V, a: number, walking = false) {
+    guide = undefined;
     waiting = selectedCar = undefined;
     if (transfer) clearTransfer();
     const current = fleetActive();
@@ -2723,10 +2810,79 @@ async function boot() {
     showGrid(map, player, visitDistrict, city, resume, ride);
     $("gridWest").onclick = westMenu;
   }
+  function walkToPlace(name: string, x: number, z: number) {
+    const sight = sights.find(
+      ([title, a, b]) => name === title && Math.hypot(x - a, z - b) < 100,
+    );
+    if (sight) return visitSight(sight);
+    const heritage = landmarks.find(
+      (site) => site.name === name && Math.hypot(x - site.x, z - site.z) < 100,
+    );
+    if (heritage) return enterSite(heritage);
+    const surveyed = surveyedSites.find(
+      (s) => s.name === name && s.view && Math.hypot(x - s.x, z - s.z) < 10,
+    );
+    if (surveyed?.view) {
+      const [a, b] = surveyed.view;
+      return visitSight([name, a, b, surveyed.x, surveyed.z, 0.13]);
+    }
+    // Include alleys and footpaths. Approach larger roads from the
+    // destination side of the street, outside moving traffic.
+    const target = new V(x, 0, z);
+    const { p, link } = map.near(target, false, false, true);
+    const side = new V(
+      (link.z - link.Z) / link.len,
+      0,
+      (link.X - link.x) / link.len,
+    );
+    const sign = side.dot(target.clone().sub(p)) < 0 ? -1 : 1;
+    const kerb = p.clone().addScaledVector(side, sign * (link.w * 0.5 + 0.6));
+    if (link.w > 3 && contains(boundary, kerb.x, kerb.z)) p.copy(kerb);
+    if (!contains(boundary, p.x, p.z)) {
+      msg("Outside the playable area");
+      return;
+    }
+    select(0);
+    waypoint = roam;
+    cam = 0;
+    warp(
+      p,
+      groundDistance(p, target) < 1 ? link.angle : Math.atan2(x - p.x, p.z - z),
+      true,
+    );
+    msg(name);
+  }
+  function walkButton(name: string, x: number, z: number) {
+    const walk = document.createElement("button");
+    walk.textContent = "Walk";
+    walk.setAttribute("aria-label", "Walk to " + name);
+    walk.onclick = () => walkToPlace(name, x, z);
+    return walk;
+  }
+  // Keep long searches usable on touch devices without hiding the
+  // places beyond the first page or creating thousands of buttons.
+  function fillMatches<T>(
+    target: Element,
+    matches: T[],
+    row: (item: T) => HTMLElement,
+  ) {
+    let shown = 0;
+    const more = document.createElement("button");
+    more.textContent = "More results";
+    const next = () => {
+      more.remove();
+      for (const item of matches.slice(shown, shown + 12))
+        target.append(row(item));
+      shown += 12;
+      if (shown < matches.length) target.append(more);
+    };
+    more.onclick = next;
+    next();
+  }
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p><button id="openGrid">Explore 1,024 tiles · G</button>Tap a gold diamond to visit a landmark or a road to set a destination. Starting a route ends your job. The dashed border marks the playable area.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p><button id="openGrid">Explore 1,024 tiles · G</button>Tap a gold diamond to visit a landmark or a road to set a destination. Choose Walk beside a search result to start on foot. Routes and visits end your job. The dashed border marks the playable area.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -2755,12 +2911,13 @@ async function boot() {
       const q = search.value.toLowerCase().trim();
       directory.hidden = !!q;
       if (!q) return;
-      const results = streets
-        .filter(([n]) => n.toLowerCase().includes(q))
-        .slice(0, 6);
+      choices.scrollTop = 0;
+      const results = streets.filter(([n]) => n.toLowerCase().includes(q));
       if (!results.length)
         choices.textContent = "No matching street in this map.";
-      for (const [name, x, z] of results) {
+      fillMatches(choices, results, ([name, x, z]) => {
+        const row = document.createElement("div");
+        row.className = "facility";
         const b = document.createElement("button");
         b.textContent = name;
         b.onclick = () => {
@@ -2770,10 +2927,10 @@ async function boot() {
           resume();
           msg(name);
         };
-        choices.append(b);
-      }
+        row.append(b, walkButton(name, x, z));
+        return row;
+      });
     };
-    $("content").append(search, choices);
     const destinations = [0, 3, 5, 9, 10, 11, 12];
     for (let id of destinations) {
       const [name, x, z] = places[id];
@@ -2841,6 +2998,26 @@ async function boot() {
       if (!q) return;
       const all: [string, number, number, string?][] = [
         ...places,
+        ...sights
+          .filter(([name]) => !places.some(([n]) => n === name))
+          .map(([name, x, z]): [string, number, number] => [name, x, z]),
+        ...landmarks
+          .filter(
+            ({ name }) =>
+              !places.some(([n]) => n === name) &&
+              !sights.some(([n]) => n === name),
+          )
+          .map(({ name, x, z }): [string, number, number] => [name, x, z]),
+        ...surveyedSites
+          .filter(
+            (s) =>
+              s.view &&
+              !landmarks.some(
+                (l) =>
+                  s.name === l.name && Math.hypot(s.x - l.x, s.z - l.z) < 10,
+              ),
+          )
+          .map(({ name, x, z }): [string, number, number] => [name, x, z]),
         ...facilities.map(
           ([kind, name, x, z]): [string, number, number, string] => [
             name,
@@ -2855,58 +3032,71 @@ async function boot() {
           z,
         ]),
       ];
-      for (const [name, x, z, kind] of all
-        .filter(([n, , , k]) => k === q || n.toLowerCase().includes(q))
-        .sort(
-          (a, b) =>
-            Number(b[0].toLowerCase() === q) -
-              Number(a[0].toLowerCase() === q) ||
-            Math.hypot(a[1] - player.x, a[2] - player.z) -
-              Math.hypot(b[1] - player.x, b[2] - player.z),
-        )
-        .slice(0, 12)) {
-        const b = document.createElement("button");
-        b.textContent =
-          name +
-          " · " +
-          (Math.hypot(x - player.x, z - player.z) / 1000).toFixed(1) +
-          " km";
-        b.onclick = () => {
-          select(job);
-          waypoint = map.near(new V(x, 0, z)).p;
-          refresh();
-          resume();
-          msg("Heading to " + name);
-        };
-        if (!kind) results.append(b);
-        else {
+      results.scrollTop = 0;
+      const seen = new Set<string>();
+      fillMatches(
+        results,
+        all
+          .filter(([n, x, z, k]) => {
+            if (k?.toLowerCase() !== q && !n.toLowerCase().includes(q))
+              return false;
+            const key = [n, Math.round(x / 5), Math.round(z / 5), k].join("|");
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .sort(
+            (a, b) =>
+              Number(b[0].toLowerCase() === q) -
+                Number(a[0].toLowerCase() === q) ||
+              Math.hypot(a[1] - player.x, a[2] - player.z) -
+                Math.hypot(b[1] - player.x, b[2] - player.z),
+          ),
+        ([name, x, z, kind]) => {
+          const b = document.createElement("button");
+          b.textContent =
+            name +
+            " · " +
+            (Math.hypot(x - player.x, z - player.z) / 1000).toFixed(1) +
+            " km";
+          b.onclick = () => {
+            select(job);
+            waypoint = map.near(new V(x, 0, z)).p;
+            refresh();
+            resume();
+            msg("Heading to " + name);
+          };
           const row = document.createElement("div");
           row.className = "facility";
-          const visit = document.createElement("button");
-          visit.textContent = "Visit";
-          visit.setAttribute("aria-label", "Visit " + name);
-          visit.onclick = () => {
-            select(0);
-            const { p } = map.near(new V(x, 0, z));
-            waypoint = roam;
-            warp(p, Math.atan2(x - p.x, p.z - z));
-            const radius = Math.min(
-              90,
-              Math.max(20, Math.hypot(x - p.x, z - p.z)),
-            );
-            // The TU bounding-box centre is in an open field. Frame the mapped science departments.
-            arrival =
-              name === "Tribhuvan University"
-                ? [name, -3190, 1960, 68, "campus"]
-                : [name, x, z, radius, "campus"];
-            scenic = true;
-            cam = 0;
-          };
-          b.textContent = "Route · " + b.textContent;
-          row.append(b, visit);
-          results.append(row);
-        }
-      }
+          row.append(b);
+          if (kind) {
+            const visit = document.createElement("button");
+            visit.textContent = "Visit";
+            visit.setAttribute("aria-label", "Visit " + name);
+            visit.onclick = () => {
+              select(0);
+              const { p } = map.near(new V(x, 0, z));
+              waypoint = roam;
+              warp(p, Math.atan2(x - p.x, p.z - z));
+              const radius = Math.min(
+                90,
+                Math.max(20, Math.hypot(x - p.x, z - p.z)),
+              );
+              // The TU bounding-box centre is in an open field. Frame the mapped science departments.
+              arrival =
+                name === "Tribhuvan University"
+                  ? [name, -3190, 1960, 68, "campus"]
+                  : [name, x, z, radius, "campus"];
+              scenic = true;
+              cam = 0;
+            };
+            b.textContent = "Route · " + b.textContent;
+            row.append(visit);
+          }
+          row.append(walkButton(name, x, z));
+          return row;
+        },
+      );
       if (!results.children.length) results.textContent = "No matching place";
     };
     for (const [name, span] of [
@@ -2924,7 +3114,8 @@ async function boot() {
       };
       tools.append(b);
     }
-    directory.before(tools);
+    // Keep both search fields and the first set of actions in reach on phones.
+    $("city").after(tools, search, choices);
     // Earth orbits the selected site. Start Street View from the approach so
     // Google can choose the nearest panorama, facing toward the landmark.
     const focus = scenic ? arrival : undefined;
@@ -3533,6 +3724,9 @@ async function boot() {
       if (ride && dist < 1.6 && speed > 1)
         speed = Math.max(0.5, speed - 36 * dt);
     }
+    // Keep the guide moving in simulation time when the GPU drops
+    // frames. Use the same short collision-checked steps as the crowd.
+    if (guide && clock - guide.lastPoseTime >= 0.1) positionResidents([guide]);
     const obstacles = roadObstacles();
     animals.update(
       clock,
@@ -3562,6 +3756,149 @@ async function boot() {
   }
   let lastDial = -1,
     nextMap = 0;
+  function positionResidents(people: Local[]) {
+    const obstacles = roadObstacles();
+    if (!ride && onBridge < 2.05)
+      obstacles.push(body(player, foot.facing, pedestrian));
+    const inMarket = player.distanceTo(local(0, -55)) < 160;
+    if (guide && (groundDistance(player, bhatti) > 42 || guide.down > clock))
+      guide = undefined;
+    for (const l of people) {
+      if (!waypoint && l.index === missionRole()) {
+        l.g.visible = false;
+        continue;
+      }
+      if (inMarket) {
+        l.home.copy(l.origin);
+        l.angle = angle;
+        l.placed = true;
+      } else if (l.placed || l.home.distanceTo(player) > 155) {
+        let a = l.index * 2.4,
+          r = 48 + ((l.index * 13) % 56);
+        let { p, link } = map.near(
+          player.clone().add(new V(Math.sin(a) * r, 0, Math.cos(a) * r)),
+        );
+        l.angle = link.angle;
+        l.home = p.addScaledVector(
+          new V(Math.cos(l.angle), 0, Math.sin(l.angle)),
+          (link.w / 2 + 0.54) * (l.index % 2 ? -1 : 1),
+        );
+        l.placed = false;
+      }
+      const dt = Math.min(0.15, clock - l.lastPoseTime);
+      l.lastPoseTime = clock;
+      const previous = l.g.visible ? l.g.position.clone() : undefined;
+      l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
+      if (!l.g.visible) continue;
+      l.detail?.(l.home.distanceTo(player) > (low ? 17 : 26));
+      const phase = l.phase;
+      const range = l.placed ? 1.05 : 3;
+      const move = Math.sin(phase) * range;
+      const leading = l === guide;
+      const wanted = l.home.clone();
+      wanted.z += move * Math.cos(l.angle) + Math.sin(l.angle) * l.dodge;
+      wanted.x += -move * Math.sin(l.angle) + Math.cos(l.angle) * l.dodge;
+      if (leading) wanted.copy(bhatti);
+      // Do not snap through a parked bus when a patrol reverses. Resume
+      // from the last clear footfall and catch up at a walking pace.
+      const current =
+        previous && groundDistance(previous, l.home) < (l.index === 11 ? 13 : 6)
+          ? previous
+          : undefined;
+      if (leading && !current) wanted.copy(l.home);
+      if (current) {
+        const gap = groundDistance(current, wanted);
+        const limit = l.down > clock ? 0 : 1.65 * dt;
+        if (gap > limit) wanted.lerp(current, 1 - limit / gap);
+      }
+      const canStand = (p: V) =>
+        !world.blocked(p.x, p.z, 0.2) &&
+        !obstacles.some((v) => clearance(body(p, 0, pedestrian), v) < 0.1);
+      const walking = canStand(wanted);
+      const footfall = walking
+        ? wanted
+        : current && canStand(current)
+          ? current
+          : !current && canStand(l.home)
+            ? l.home
+            : undefined;
+      if (!footfall) {
+        l.g.visible = false;
+        continue;
+      }
+      l.g.position.copy(footfall);
+      const floor = l.placed ? 0.14 : pavement(footfall) + 0.02;
+      l.g.position.y = floor;
+      const facing = !ride && groundDistance(l.g.position, player) < 4.1;
+      const onWalk =
+        l.index === 11 &&
+        current &&
+        walking &&
+        groundDistance(current, footfall) > 0.0001 &&
+        (leading || groundDistance(l.home, current) > 1.1);
+      const stopped =
+        !onWalk && (facing || clock < l.greeted || l.down > clock);
+      // Turn through the end of each patrol while slowing down. Reversing
+      // travel must never reverse the animation or move a planted foot.
+      const yaw = onWalk
+        ? Math.atan2(current.x - footfall.x, current.z - footfall.z)
+        : stopped
+          ? Math.atan2(l.g.position.x - player.x, l.g.position.z - player.z)
+          : -l.angle +
+            pi * T.MathUtils.smoothstep(Math.cos(phase), -0.14, 0.14);
+      if (l.down <= clock)
+        l.g.rotation.y = current
+          ? turn(l.g.rotation.y, yaw, 1 - Math.exp(-18 * dt))
+          : yaw;
+      express(
+        l.g,
+        clock,
+        speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
+        facing ? 0.48 : 0.1,
+      );
+      const travel =
+        current && walking && !stopped ? groundDistance(current, footfall) : 0;
+      if (dt > 0) {
+        const maximum = l.g.userData.model === "student" ? 0.68 : 0.88;
+        const weight = Math.min(maximum, Math.sqrt(travel / dt / 1.9));
+        l.pace = T.MathUtils.damp(
+          l.pace,
+          weight * (l.g.userData.longDress ? 0.55 : 1),
+          18,
+          dt,
+        );
+        const metres = Math.max(0.32, l.g.scale.y * cycleLength(l.pace, 0));
+        l.stridePhase += 2 * pi * Math.min(travel / metres, dt * 1.84);
+      }
+      const fall =
+        T.MathUtils.smoothstep(clock + 7.5 - l.down, 0, 0.38) *
+        T.MathUtils.smoothstep(l.down - clock, 0, 0.68);
+      const pace = l.pace * (1 - fall);
+      l.g.position.y += gait(l, l.stridePhase, pace, 0) * l.g.scale.y;
+      l.torso.rotation.set(
+        -0.043 * pace,
+        Math.cos(l.stridePhase) * 0.105 * pace,
+        0.027 * Math.sin(l.stridePhase) * pace,
+      );
+      l.g.rotation.order = "YXZ";
+      l.g.rotation.z = fall * (l.index % 2 ? 1.545 : -1.545);
+      l.g.position.y += 0.2 * fall;
+      contactShadow(l.g, floor, true);
+      if (fall) {
+        l.limbs[0].rotation.x = 1.4;
+        l.limbs[2].rotation.x = 0.7;
+      }
+      if (clock < l.greeted && fall === 0) {
+        l.g.rotation.y = Math.atan2(
+          l.g.position.x - player.x,
+          l.g.position.z - player.z,
+        );
+        if (l.g.userData.fixedArms)
+          l.torso.rotation.x = -0.09 * Math.sin(clock * 5);
+        else l.limbs[0].rotation.x = 2.48 + 0.25 * Math.sin(clock * 8);
+      }
+    }
+  }
   function render() {
     const level = pavement(player) + onBridge;
     const baseHeight = level + (ride ? 0 : foot.height);
@@ -3765,130 +4102,7 @@ async function boot() {
       else gear.park();
     }
     renderTraffic();
-    const obstacles = roadObstacles();
-    if (!ride && onBridge < 2.05)
-      obstacles.push(body(player, foot.facing, pedestrian));
-    const inMarket = player.distanceTo(local(0, -55)) < 160;
-    for (let l of locals) {
-      if (!waypoint && l.index === missionRole()) {
-        l.g.visible = false;
-        continue;
-      }
-      if (inMarket) {
-        l.home.copy(l.origin);
-        l.angle = angle;
-        l.placed = true;
-      } else if (l.placed || l.home.distanceTo(player) > 155) {
-        let a = l.index * 2.4,
-          r = 48 + ((l.index * 13) % 56);
-        let { p, link } = map.near(
-          player.clone().add(new V(Math.sin(a) * r, 0, Math.cos(a) * r)),
-        );
-        l.angle = link.angle;
-        l.home = p.addScaledVector(
-          new V(Math.cos(l.angle), 0, Math.sin(l.angle)),
-          (link.w / 2 + 0.54) * (l.index % 2 ? -1 : 1),
-        );
-        l.placed = false;
-      }
-      const dt = Math.min(0.15, clock - l.lastPoseTime);
-      l.lastPoseTime = clock;
-      const previous = l.g.visible ? l.g.position.clone() : undefined;
-      l.g.visible = l.home.distanceTo(player) < (low ? 54 : 86);
-      if (!l.g.visible) continue;
-      l.detail?.(l.home.distanceTo(player) > (low ? 17 : 26));
-      const phase = l.phase;
-      const range = l.placed ? 1.05 : 3;
-      const move = Math.sin(phase) * range;
-      const wanted = l.home.clone();
-      wanted.z += move * Math.cos(l.angle) + Math.sin(l.angle) * l.dodge;
-      wanted.x += -move * Math.sin(l.angle) + Math.cos(l.angle) * l.dodge;
-      // Do not snap through a parked bus when a patrol reverses. Resume
-      // from the last clear footfall and catch up at a walking pace.
-      const current =
-        previous && groundDistance(previous, l.home) < 6 ? previous : undefined;
-      if (current) {
-        const gap = groundDistance(current, wanted);
-        const limit = l.down > clock ? 0 : 1.65 * dt;
-        if (gap > limit) wanted.lerp(current, 1 - limit / gap);
-      }
-      const canStand = (p: V) =>
-        !world.blocked(p.x, p.z, 0.2) &&
-        !obstacles.some((v) => clearance(body(p, 0, pedestrian), v) < 0.1);
-      const walking = canStand(wanted);
-      const footfall = walking
-        ? wanted
-        : current && canStand(current)
-          ? current
-          : !current && canStand(l.home)
-            ? l.home
-            : undefined;
-      if (!footfall) {
-        l.g.visible = false;
-        continue;
-      }
-      l.g.position.copy(footfall);
-      const floor = l.placed ? 0.14 : pavement(footfall) + 0.02;
-      l.g.position.y = floor;
-      const facing = !ride && groundDistance(l.g.position, player) < 4.1;
-      const stopped = facing || clock < l.greeted || l.down > clock;
-      // Turn through the end of each patrol while slowing down. Reversing
-      // travel must never reverse the animation or move a planted foot.
-      const yaw = stopped
-        ? Math.atan2(l.g.position.x - player.x, l.g.position.z - player.z)
-        : -l.angle + pi * T.MathUtils.smoothstep(Math.cos(phase), -0.14, 0.14);
-      if (l.down <= clock)
-        l.g.rotation.y = current
-          ? turn(l.g.rotation.y, yaw, 1 - Math.exp(-18 * dt))
-          : yaw;
-      express(
-        l.g,
-        clock,
-        speaker === l && chatUntil > clock ? sound.speechLevel() : 0,
-        facing ? 0.48 : 0.1,
-      );
-      const travel =
-        current && walking && !stopped ? groundDistance(current, footfall) : 0;
-      if (dt > 0) {
-        const maximum = l.g.userData.model === "student" ? 0.68 : 0.88;
-        const weight = Math.min(maximum, Math.sqrt(travel / dt / 1.9));
-        l.pace = T.MathUtils.damp(
-          l.pace,
-          weight * (l.g.userData.longDress ? 0.55 : 1),
-          18,
-          dt,
-        );
-        const metres = Math.max(0.32, l.g.scale.y * cycleLength(l.pace, 0));
-        l.stridePhase += 2 * pi * Math.min(travel / metres, dt * 1.84);
-      }
-      const fall =
-        T.MathUtils.smoothstep(clock + 7.5 - l.down, 0, 0.38) *
-        T.MathUtils.smoothstep(l.down - clock, 0, 0.68);
-      const pace = l.pace * (1 - fall);
-      l.g.position.y += gait(l, l.stridePhase, pace, 0) * l.g.scale.y;
-      l.torso.rotation.set(
-        -0.043 * pace,
-        Math.cos(l.stridePhase) * 0.105 * pace,
-        0.027 * Math.sin(l.stridePhase) * pace,
-      );
-      l.g.rotation.order = "YXZ";
-      l.g.rotation.z = fall * (l.index % 2 ? 1.545 : -1.545);
-      l.g.position.y += 0.2 * fall;
-      contactShadow(l.g, floor, true);
-      if (fall) {
-        l.limbs[0].rotation.x = 1.4;
-        l.limbs[2].rotation.x = 0.7;
-      }
-      if (clock < l.greeted && fall === 0) {
-        l.g.rotation.y = Math.atan2(
-          l.g.position.x - player.x,
-          l.g.position.z - player.z,
-        );
-        if (l.g.userData.fixedArms)
-          l.torso.rotation.x = -0.09 * Math.sin(clock * 5);
-        else l.limbs[0].rotation.x = 2.48 + 0.25 * Math.sin(clock * 8);
-      }
-    }
+    positionResidents(locals);
     npc.g.rotation.y = Math.atan2(
       npc.g.position.x - player.x,
       npc.g.position.z - player.z,
@@ -4391,7 +4605,7 @@ async function boot() {
         if (
           !(vehicle
             ? world.vehicleBlocked(body(origin, heading, sizeOf(motor)))
-            : world.blocked(origin.x, origin.z))
+            : world.blocked(origin.x, origin.z, 0.3))
         )
           continue;
         for (let radius = 0.75; radius <= 24; radius += 0.75) {
@@ -4527,7 +4741,8 @@ async function boot() {
         students: animals.school?.root.visible
           ? animals.school.root.position.toArray()
           : null,
-        fallenResidents: locals.filter((l) => l.g.visible && l.down > clock).length,
+        fallenResidents: locals.filter((l) => l.g.visible && l.down > clock)
+          .length,
         shadowTilt: Math.max(
           ...locals
             .filter((l) => l.g.visible)

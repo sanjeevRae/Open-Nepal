@@ -42,6 +42,7 @@ const signs = [
   "KTM  MOTORS",
   "चिया चौतारी",
   "नेपाली हस्तकला",
+  "जूनतारा भट्टी  ·  JUN TARA",
 ];
 export const startX = -3658,
   startZ = -1175,
@@ -518,9 +519,11 @@ export function district() {
       box(wall, "#413a3b", 0, 1.44, 0, 10.98, 2.74, 0.16);
       for (let j = -1; j <= 1; j++) {
         const id =
-          (i + j + side) % 3 === 0
-            ? 16 + ((i * 7 + j + 25) % 8)
-            : (i * 3 + 32 + j + side + 2) % 8;
+          side === -1 && i === 9
+            ? [6, 2, 4][j + 1]
+            : (i + j + side) % 3 === 0
+              ? 16 + ((i * 7 + j + 25) % 8)
+              : (i * 3 + 32 + j + side + 2) % 8;
         frontage(wall, id, j * 3.61, 1.453, 0.105, 3.57, 2.67);
         box(wall, "#41271d", j * 3.61 - 1.8, 1.4, 0.19, 0.147, 2.67, 0.26);
         box(wall, "#665143", j * 3.61, 0.17, 0.24, 3.58, 0.16, 0.52);
@@ -583,6 +586,19 @@ export function district() {
             1.153,
             dir < 0 ? pi : 0,
           );
+      }
+      if (side === -1 && i === 9) {
+        idx = 9;
+        // Keep the counter behind the pavement edge used by the guide.
+        box(wall, "#63371e", -2.97, 0.64, 0.5, 2.5, 0.94, 0.7);
+        box(wall, "#452a1a", -2.97, 1.14, 0.51, 2.56, 0.1, 0.78);
+        for (let bottle = 0; bottle < 6; bottle++) {
+          const x = -3.85 + bottle * 0.23,
+            glass = bottle % 2 ? "#2b4a31" : "#79401a";
+          cyl(wall, glass, x, 1.33, 0.52, 0.072, 0.27, 1, 10);
+          cyl(wall, glass, x, 1.5, 0.52, 0.034, 0.12, 1, 10);
+          cyl(wall, ivory, x, 1.33, 0.52, 0.073, 0.1, 1, 10);
+        }
       }
       panel(wall, boards[idx], 0, 3.05, 0.35, 9.05, 1.39);
       for (let j = 0; j < 18; j++)

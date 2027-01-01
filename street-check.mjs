@@ -45,6 +45,7 @@ try {
       "jeni",
       "couple",
       "local",
+      "sudeep",
     ],
   );
   assert.deepEqual(cast.pets, [

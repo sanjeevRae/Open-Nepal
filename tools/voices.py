@@ -22,6 +22,7 @@ profiles = [
     (0.06, 1.06, 1.12, "daːi!|kətaː ʤaːneː hoː?", "lə, hiɽaũ!"),
     (1.05, 0.95, 0.94, "nəməsˈteː!|dudʰ ʧiːjaː kʰaːnu hunʧʰə?", "ʧiːjaː paːkjoː!"),
     (0.46, 0.975, 1.11, "lə daːi!|təjaːr hunuhunʧʰə?", "lə, suru ɡəraũ!"),
+    (0.82, 0.912, 0.93, "sun na daːi.|eːk peːɡ haːnna ʤaːũ?", "aːʤə ta ʤaːneː hoːlaː ni?"),
 ]
 lines = {}
 for i, (a, b, c, d, e) in enumerate(profiles):
@@ -49,10 +50,13 @@ stories = [
     "aːbuːi!|ɖʰilaː bʰəjo!|əlik ʧʰiʈo ʤaːũ na!",
     "əduwaː ra sukuːmel!|ʧiːjaː ko swaːd nai ərkai hunʧʰə!",
     "lə!|əbaː haːt maːtʰi!|eːk, dui, tiːn!|sjaːbaːs!",
+    "kaːunʈərko maːnʧʰeːlaːi|meːro naːm nəbʰənə hai!",
 ]
 for i, s in enumerate(stories):
     lines["story" + str(i)] = (*profiles[i][:3], s)
 for name, (blend, pitch, speed, text) in lines.items():
+    if len(sys.argv) > 2 and name not in sys.argv[2:]:
+        continue
     path = Path("public/voice/" + name + ".mp3")
 
     parts = []

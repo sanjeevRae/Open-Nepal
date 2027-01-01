@@ -1,3 +1,4 @@
+import { arcade, gardenPaths } from "./palace";
 import { addLenses, registerHead } from "./signals";
 import { distantGeometry } from "./meshIslands";
 import { castTemplate } from "./castModels";
@@ -147,6 +148,7 @@ export function localHit(x: number, z: number, r: number) {
   }
   for (const p of active.keys()) {
     if (
+      p.id === "palace-garden" ||
       p.actor ||
       p.site ||
       p.lot ||
@@ -305,6 +307,8 @@ export function streamModels(
     );
     root.rotation.y = p.yaw;
     root.position.set(p.x, elevation(p.x, p.z) + p.lift, p.z);
+    if (p.id === "narayanhiti") arcade(root);
+    if (p.id === "palace-garden") gardenPaths(root);
     if (p.id === "signal") addLenses(root, p.yaw);
     if (p.id === "lamp" || p.id === "heritage-lamp") {
       const offset = p.id === "lamp" ? 1.12 : 0;
@@ -386,6 +390,8 @@ export function streamModels(
         max: bounds.max.toArray(),
       };
       const building =
+        id === "narayanhiti" ||
+        id === "palace-garden" ||
         id.startsWith("house-") ||
         id === "sahid-gate" ||
         id === "nepal-army" ||
@@ -453,13 +459,17 @@ export function streamModels(
         const near = template.getObjectByProperty("isMesh", true) as T.Mesh;
         const distance = Math.hypot(p.x - site.x, p.z - site.z);
         const range =
-          site.lot || site.site || site.id === "kamalpokhari-pavilion"
+          site.id === "narayanhiti" || site.id === "palace-garden"
             ? lite
-              ? 32
-              : 60
-            : lite
-              ? 9
-              : 14;
+              ? 57
+              : 105
+            : site.lot || site.site || site.id === "kamalpokhari-pavilion"
+              ? lite
+                ? 32
+                : 60
+              : lite
+                ? 9
+                : 14;
         mesh.geometry = distance > range ? far : near.geometry;
       }
     }

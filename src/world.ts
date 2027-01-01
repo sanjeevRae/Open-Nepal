@@ -1,3 +1,4 @@
+import { gardenSteps } from "./palace";
 import {
   projectShadows,
   receiveGroundLight,
@@ -877,7 +878,11 @@ function tile(
       // circular outline for the tower base. Both belong to heritage.ts.
       if (
         j &&
-        ((k === "-3_-4" && index === 80) || (k === "-4_-1" && index === 188))
+        ((k === "-3_-4" && index === 80) ||
+          (k === "-4_-1" && index === 188) ||
+          // The south annex is part of the palace scan. The main wing
+          // is excluded below by the museum's surveyed bounds.
+          (k === "-1_-7" && index === 31))
       )
         continue;
       const lot = j && lots.get(k + ":" + index);
@@ -1863,7 +1868,7 @@ export const places: [string, number, number][] = [
   ["Harati Shrine", -2934.04, -1665.4],
   ["Northern Ashok Stupa", 747, 2533],
   ["Pashupatinath", 2826, -1160],
-  ["Narayanhiti Palace Museum", 12, -1730],
+  ["Narayanhiti Palace Museum", -188.65, -1654.1],
   ["Hiranya Varna Mahavihar", 454, 2745],
   ...valleySites
     .filter(([n]) => n !== "Swayambhunath" && n !== "Dharahara")
@@ -2341,6 +2346,7 @@ export class World {
       // railings remain walkable on foot.
       if (
         (x + 495.6) ** 2 + (z - 45.9) ** 2 < (14.8 + b.halfWidth) ** 2 ||
+        gardenSteps(x, z) > 0 ||
         this.special(x, z, b.halfWidth)
       )
         return true;
@@ -2364,6 +2370,11 @@ export class World {
       )
         return true;
     }
+    if (
+      Math.abs(q.x + 11.5) < 0.48 + clearance &&
+      Math.abs(q.z + 103.43) < 1.3 + clearance
+    )
+      return true;
     if (
       q.z < 27 &&
       q.z > -181 &&
