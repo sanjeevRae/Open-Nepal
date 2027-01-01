@@ -1,3 +1,4 @@
+import { fitPiers } from "./ratna-piers.mjs";
 // Run in a scratch folder containing raw/<original name>.glb. Install sharp
 // and gltfpack 1.3 there. The Hero is split separately by tools/fleet.py.
 import { openPaths } from "./palace-paths.mjs";
@@ -35,6 +36,9 @@ for (const [name, id] of Object.entries(
     "boudha-gate",
     "gwarko",
     "skybridge",
+    "skybridge-1",
+    "skybridge-2",
+    "skybridge-3",
   ].includes(id);
   const small = [
     "grass",
@@ -107,24 +111,35 @@ for (const [name, id] of Object.entries(
       [1, 5.85],
     ],
   }[id];
-  const ratio = palace
-    ? 0.028
-    : id === "balen" || id === "nepal-army"
-      ? 0.012
-      : id === "kamalpokhari"
-        ? 0.022
-        : house || profile
-          ? 0.013
-          : id === "boudha-gate"
-            ? 0.014
-            : big
-              ? 0.018
-              : middle
-                ? 0.01
-                : small &&
-                    !["tree", "pole", "dog-a", "dog-b", "monkey"].includes(id)
-                  ? 0.003
-                  : 0.006;
+  const ratio =
+    id === "skybridge-3"
+      ? 0.035
+      : id.startsWith("skybridge-")
+        ? 0.024
+        : palace
+          ? 0.028
+          : id === "balen" || id === "nepal-army"
+            ? 0.012
+            : id === "kamalpokhari"
+              ? 0.022
+              : house || profile
+                ? 0.013
+                : id === "boudha-gate"
+                  ? 0.014
+                  : big
+                    ? 0.018
+                    : middle
+                      ? 0.01
+                      : small &&
+                          ![
+                            "tree",
+                            "pole",
+                            "dog-a",
+                            "dog-b",
+                            "monkey",
+                          ].includes(id)
+                        ? 0.003
+                        : 0.006;
   const source = "slim/" + id + ".glb";
   if (!existsSync(source))
     execFileSync(pack, [
@@ -204,9 +219,12 @@ for (const [name, id] of Object.entries(
     }
     idx.count = kept;
   }
-  const paths = palace
-    ? openPaths(doc, glb, end + 8, id === "palace-garden")
-    : undefined;
+  const paths =
+    id === "skybridge-3"
+      ? fitPiers(doc, glb, end + 8)
+      : palace
+        ? openPaths(doc, glb, end + 8, id === "palace-garden")
+        : undefined;
   const count = doc.accessors[doc.meshes[0].primitives[0].indices].count / 3;
   const mapSize =
     id === "kamalpokhari"
