@@ -351,3 +351,58 @@ export function streetHouse(
     rod(f, wire, [0, 4.01, 0.175], [-s * L, 4.34, 0.125], 0.024, 1, 4);
   }
 }
+
+// A shared transparent layer below the eaves and at splash height. Each
+// frontage samples a different section, including on the low graphics tier.
+export const runoff = new T.MeshLambertMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: T.DoubleSide,
+  map: painted(512, 512, (c) => {
+    const rng = random(549);
+    const stain = c.createLinearGradient(0, 0, 0, 512);
+    stain.addColorStop(0, "#24130878");
+    stain.addColorStop(0.13, "#38271210");
+    stain.addColorStop(0.55, "#3b302400");
+    stain.addColorStop(0.9, "#5846371a");
+    stain.addColorStop(1, "#342821b0");
+    c.fillStyle = stain;
+    c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 480; i++) {
+      const x = rng() * 512,
+        y = rng() < 0.52 ? 0 : 512;
+      const extent = (y ? -1 : 1) * (20 + rng() ** 3 * 176);
+      const trail = c.createLinearGradient(x, y, x, y + extent);
+      trail.addColorStop(0, "#3b2c2233");
+      trail.addColorStop(1, "#2f2c1900");
+      c.fillStyle = trail;
+      c.fillRect(x, y, 1 + 5 * rng(), extent);
+    }
+  }),
+});
+
+export function bazaarFront(
+  parent: G,
+  x: number,
+  z: number,
+  yaw: number,
+  span: number,
+  height: number,
+  seed: number,
+  shop: boolean,
+) {
+  const face = group(parent, x, 0, z, yaw);
+  const edge = (span * 0.5 - 0.23) * (seed % 2 ? 1 : -1);
+  const pipe = seed % 3 ? "#968a7b" : "#696a6b";
+  cyl(face, pipe, edge, height / 2, 0.09, 0.052, 0.052, height, 7);
+  for (let h = 0.78; h < height; h += 2.84)
+    box(face, "#443c36", edge, h, 0.08, 0.135, 0.059, 0.16);
+  if (!shop || height < 5 || seed % 3 === 0) return;
+  // Double-sided projecting signs leave the doorway and the path clear.
+  const bracket = group(face, edge * 0.85, 0, 0.08);
+  box(bracket, "#423e38", 0, 4.35, 0.48, 0.045, 0.045, 1.03);
+  for (const s of [-1, 1]) {
+    const side = group(bracket, 0, 0, 0.55, (s * pi) / 2);
+    sign(side, seed % 12, 0.91, 0.34, 4.12, 0.068);
+  }
+}

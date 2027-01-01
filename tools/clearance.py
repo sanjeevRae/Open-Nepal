@@ -80,7 +80,7 @@ def reserved():
         land.append(rectangle(x, z, y, w, d))
     for name, x, z, u, v, *_ in assets["sights"]:
         # These lines are views along the street, not pedestrian entrances.
-        if name in ("Gwarko · Flyover", "Skybridge", "New Road · Street lamps",
+        if name.endswith("Skybridge") or name in ("Gwarko · Flyover", "Skybridge", "New Road · Street lamps",
                     "Gaushala · Traffic police booth", "Swayambhu · East junction",
                     "Ratna Park · Traffic lights"):
             continue
@@ -130,6 +130,7 @@ def pack(custom):
     road = []
     width = []
     pavement = []
+    lane = []
     score = []
     for file in sorted(root.glob("*_*.bin")):
         for k, (roads, houses, _, _, heights) in read(file.stem).items():
@@ -159,6 +160,12 @@ def pack(custom):
                 )
                 width.append(min(radius, dm / 20) if dm else radius)
                 pavement.append(dm / 20 if dm else w / 2)
+                # A margin for door frames on both sides of local streets.
+                # Retain the measured width on tagged ways. Keep the temple
+                # study area untouched until the separate site review.
+                held = 2120 < (x + a) / 4 < 4420 and -1910 < (z + b) / 4 < -100
+                span = dm / 10 if dm else {2:3.3, 3:4.35}.get(w,w)
+                lane.append(0 if held or w>5 else span/2+.22)
     q = np.asarray([len(r) // 2 for r in rings])
     coords = np.fromiter((x for r in rings for x in r), dtype=float).reshape(-1, 2)
     polys = geo.polygons(
@@ -173,6 +180,7 @@ def pack(custom):
         np.array(width),
         np.array(pavement),
         score,
+        np.asarray(lane),
     )
 
 
@@ -217,7 +225,7 @@ def retain(shape, original):
 
 def compile_clearance():
     custom, land, entries = reserved()
-    refs, initial, roads, widths, pavement, score = pack(custom)
+    refs, initial, roads, widths, pavement, score, lane = pack(custom)
     print(len(initial), "ordinary outlines,", len(custom), "protected custom lots")
     tree = geo.STRtree(initial)
     cuts = defaultdict(list)
@@ -264,6 +272,22 @@ def compile_clearance():
             "duplicate" if rest.area < 0.1 * result[j].area else "building overlap"
         )
         result[j] = retain(rest, initial[j])
+    # Open obscured alleys without deleting any additional houses. Apply
+    # only to the surviving outline, so adjacent lots cannot grow back.
+    ii,jj=geo.STRtree(result).query(roads,predicate="dwithin",distance=lane)
+    widening=defaultdict(list)
+    for i,j in zip(ii,jj):
+        if lane[i]>0:
+            widening[j].append(i)
+    adjusted=0
+    for j, ids in widening.items():
+        mask=geo.union_all(geo.buffer(roads[ids],lane[ids]+.025,quad_segs=4))
+        shape=retain(result[j].difference(mask),result[j])
+        if shape is not None and .62*result[j].area<=shape.area<result[j].area-.02:
+            result[j]=shape
+            reasons[j].add("alley setback")
+            adjusted+=1
+    print("Alley setbacks",adjusted,"of",len(widening))
     output = defaultdict(dict)
     stats = Counter()
     for j, labels in sorted(reasons.items()):

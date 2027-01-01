@@ -24,7 +24,14 @@ import { lots } from "./neighborhoods";
 import { crossing } from "./kaushaltar";
 import { setts, hatch, footShade } from "./lane";
 import { Distribution } from "./distribution";
-import { loadStudy, patch, streetHouse, study } from "./streetscape";
+import {
+  loadStudy,
+  patch,
+  streetHouse,
+  study,
+  bazaarFront,
+  runoff,
+} from "./streetscape";
 import { courtWall } from "./ornament";
 import { tile as roofTile } from "./nepali";
 import { type Cell, westCells, westShop, westStreet } from "./west";
@@ -144,7 +151,7 @@ export type Path = number[];
 export async function data(k: string) {
   const version =
     k === "clearance"
-      ? "streets2"
+      ? "alleys3"
       : k === "frontages" || k === "meadows"
         ? "terrain1"
         : k === "streetscape"
@@ -385,7 +392,18 @@ function tile(
       alignMarket(row, 1);
     }
     const dm = ways[i]?.[0];
-    if (!dm) return row;
+    if (!dm) {
+      // Keep navigation classes intact. Only widen the *rendered* bed of
+      // untagged alleys, matching the safe margins in tools/clearance.py.
+      const [w, a, b, c, d] = row;
+      if (
+        ways[i]?.[4] ||
+        (w !== 2 && w !== 3) ||
+        (a > 4240 && a < 8840 && b > -3820 && b < -200)
+      )
+        return row;
+      return [w === 2 ? 3.3 : 4.35, a, b, c, d];
+    }
     const [, a, b, c, d] = row;
     const q = along((a + c) / 4, (b + d) / 4);
     if (Math.abs(q.x) < 26 && q.z > -220 && q.z < 40) return row;
@@ -400,6 +418,7 @@ function tile(
     front = new Faces(),
     markings = new Faces(),
     lanes = new Faces(),
+    weathered = new Faces(),
     props = new G(),
     blocks: Block[] = [];
   // Leave the playing fields and parade grounds open.
@@ -498,17 +517,21 @@ function tile(
     // Only infer materials on otherwise unclassified local lanes.
     const courtyardLane =
       !surface && !bridge && w <= 5 && sample && sample[4] >= 19;
+    const oldLane =
+      x > -1500 && x < -765 && z > -930 && z < -330 && w <= 5 && !bridge;
     const paving = surface
       ? ground(surface)
-      : courtyardLane
-        ? sample[6] >= 29
-          ? aprons
-          : sample[3] >= 45
-            ? brickLane
-            : concrete
-        : w < 5
-          ? lanes
-          : asphalt;
+      : oldLane
+        ? aprons
+        : courtyardLane
+          ? sample[6] >= 29
+            ? aprons
+            : sample[3] >= 45
+              ? brickLane
+              : concrete
+          : w < 5
+            ? lanes
+            : asphalt;
     const apronTone = sample && sample[3] > 28 ? "#fff3dc" : "#e4e7e8";
     strip(
       0,
@@ -563,6 +586,15 @@ function tile(
         if (full) strip(0, w, 0.015, "#766759", top, t - 0.22, t + 0.12);
       }
     if (!full) continue;
+    if (oldLane && len > 5.5 && w >= 2.8) {
+      for (const side of [-1, 1]) {
+        const offset = side * (w / 2 - 0.27);
+        strip(offset, 0.24, 0.009, "#67584d", top, 0.32, len - 0.32);
+        strip(offset, 0.19, 0.011, "#9b8976", top, 0.32, len - 0.32);
+        for (let k = 1; k < len - 0.45; k += 1.07)
+          strip(offset, 0.2, 0.013, "#584c42", top, k, k + 0.024);
+      }
+    }
     const detailed = streetDetails?.street?.includes(wi);
     const painted = (paving === asphalt || surface === 4) && w >= 5;
     const authored = along(x + dx / 2, z + dz / 2);
@@ -601,6 +633,7 @@ function tile(
       !detailed &&
       !bridge &&
       !sidewalk &&
+      roads[wi][0] >= 4 &&
       w >= 4 &&
       houses.length >= 3;
     if (localLane && len >= 8) {
@@ -854,7 +887,8 @@ function tile(
   }
   const corrections = clearance[k];
   const firstExtra = houses.length - (infill[k]?.length ?? 0);
-  let entrances = 0;
+  let entrances = 0,
+    drainpipes = 0;
   let traditional = 0,
     tanks = 0;
   for (let [j, arr] of [parks, houses].entries())
@@ -1368,12 +1402,23 @@ function tile(
       }
       const customFront =
         full && !court && !school && !adjusted && !shop && extra;
+      const bazaar =
+        full &&
+        x > -1500 &&
+        x < -765 &&
+        z > -930 &&
+        z < -330 &&
+        !court &&
+        !school &&
+        h > 3.6;
+      const frontEdge =
+        bazaar || modeled ? streetEdge(pts, sign, x, z, roadway) : -1;
       if (modeled) {
         const edge = entry
           ? entry[0]
           : customFront
             ? customFront[0]
-            : streetEdge(pts, sign, x, z, roadway);
+            : frontEdge;
         const depth = entry
           ? 0.89
           : customFront
@@ -1461,6 +1506,42 @@ function tile(
           const dir = (sign * (shop ? 1.58 : 1.34)) / p.distanceTo(u);
           const dx = (p.y - u.y) * dir,
             dz = (u.x - p.x) * dir;
+          if (bazaar && i === frontEdge) {
+            const length = p.distanceTo(u);
+            const at = (v: T.Vector2, height: number) => [
+              v.x + dx * 0.014,
+              height,
+              v.y + dz * 0.014,
+            ];
+            const start = (style % 31) / 31;
+            weathered.add(
+              [at(p, 0.015), at(u, 0.015), at(u, h - 0.02), at(p, h - 0.02)],
+              "#ffffff",
+              [
+                start,
+                0,
+                start + length / 6,
+                0,
+                start + length / 6,
+                1,
+                start,
+                1,
+              ],
+            );
+            if (length >= 4.2 && style % 3 !== 1 && drainpipes < 36) {
+              drainpipes++;
+              bazaarFront(
+                props,
+                (p.x + u.x) / 2,
+                (p.y + u.y) / 2,
+                Math.atan2(dx, dz),
+                length,
+                h,
+                style,
+                !!shop,
+              );
+            }
+          }
           if (modeled)
             concrete.add(
               [
@@ -1818,6 +1899,7 @@ function tile(
   patterned.build(mesh, walls, true);
   aprons.build(mesh, setts);
   ambientShade.build(mesh, footShade);
+  weathered.build(mesh, runoff);
   ironwork.build(mesh, hatch);
   brickLane.build(mesh, pavers);
   dirt.build(mesh, gravel);

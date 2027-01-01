@@ -1,4 +1,4 @@
-import { garden, palaceYaw } from "./palace";
+import { garden, palaceYaw } from "./palaceSite";
 import { flyover, footbridge } from "./crossings";
 // Metres in the same projected coordinates as the map tiles. GLBs face +Z.
 // Site dimensions and pedestal offsets are fitted for gameplay.

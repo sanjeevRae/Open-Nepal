@@ -4,8 +4,8 @@ import * as T from "three";
 import { box, group, bake } from "./art";
 import { stone, lime, goldLeaf } from "./material";
 
-export const palaceYaw = -0.124;
-export const garden = { x: -197.25, z: -1585.5 };
+import { garden, palaceYaw } from "./palaceSite";
+export { garden, palaceYaw } from "./palaceSite";
 const c = Math.cos(palaceYaw),
   s = Math.sin(palaceYaw);
 
