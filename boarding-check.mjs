@@ -50,6 +50,7 @@ try {
       return window.inspectGame();
     }, n);
     assert.deepEqual(errors, []);
+    assert.equal(v.character, "bhattay");
     assert(!v.blocked && v.actor.every(Number.isFinite));
     if (shot) {
       console.log(
@@ -130,7 +131,7 @@ try {
   console.log(
     "PASS",
     touch ? "touch" : "desktop",
-    classic ? "Classic" : "Bhattay",
+    classic ? "Bhattay with legacy save" : "Bhattay",
   );
 } finally {
   await browser.close();

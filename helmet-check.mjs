@@ -47,6 +47,7 @@ try {
       [n, !!shot],
     );
     assert.deepEqual(errors, []);
+    assert.equal(v.character, "bhattay");
     if (shot)
       await page.screenshot({ path: dir + "/" + shot + ".jpg", quality: 94 });
     return v;
@@ -95,7 +96,7 @@ try {
     assert(!parked.ride && !parked.transfer);
     assert.equal(parked.helmet, "parked");
     assert(Math.abs(parked.helmetPosition[1] - 1) < 0.05);
-    if (parked.character === "classic") assert(parked.topiVisible);
+    assert(!parked.topiVisible);
     await press();
     let v = await step(1);
     assert.equal(v.transfer, "walk");
@@ -105,7 +106,7 @@ try {
     assert.equal(lift.helmet, "held");
     const mount = await active(56, name + "-mount");
     assert.equal(mount.helmet, "worn");
-    if (mount.character === "classic") assert(!mount.topiVisible);
+    assert(!mount.topiVisible);
     const on = await active(112, name + "-riding");
     assert(on.ride && !on.transfer && on.helmet === "worn" && on.helmetVisible);
     assert(on.helmetPosition[1] > 1.48);

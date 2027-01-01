@@ -94,7 +94,17 @@ import {
   Swords,
   Flag,
 } from "lucide";
-import { V, topi, G, pi, finishes, human, group, ball, random } from "./art";
+import {
+  V,
+  topi,
+  G,
+  pi,
+  finishes,
+  type human,
+  group,
+  ball,
+  random,
+} from "./art";
 import { along, local, angle, loadingZone } from "./street";
 import {
   loadBuildings,
@@ -149,29 +159,23 @@ const scenicViews: Record<
   boudha: { height: 39 },
   stone: { height: 23, target: 0.46 },
 };
-async function loadPlayerModel(classicSelected: boolean) {
+async function loadPlayerModel() {
   for (;;) {
     try {
       // A failed or stale cached response must not silently change the avatar.
       return await loadBhattay().catch(() => loadBhattay("./bhattay.glb"));
     } catch (error) {
       console.warn("Bhattay unavailable", error);
-      if (classicSelected) return;
       const prompt = $("playerLoad") as HTMLDialogElement;
       await new Promise<void>((resolve) => {
         prompt.addEventListener("close", () => resolve(), { once: true });
         prompt.showModal();
       });
-      if (prompt.returnValue === "classic") return;
     }
   }
 }
 
 async function boot() {
-  const url = new URL(location.href);
-  const restoreBhattay = url.searchParams.get("character") === "bhattay";
-  const classicSelected =
-    !restoreBhattay && localStorage.getItem("character") === "classic";
   const [
     [keys, paths, outline],
     points,
@@ -179,7 +183,7 @@ async function boot() {
     tags,
     survey,
     footways,
-    bhattay,
+    { walker, rider },
     vehicles,
     helmetModel,
   ] = await Promise.all([
@@ -189,7 +193,7 @@ async function boot() {
     data("tags"),
     data("detail"),
     data("walk"),
-    loadPlayerModel(classicSelected),
+    loadPlayerModel(),
     loadVehicles(),
     loadHelmet().catch((e) => {
       console.warn("Helmet unavailable", e);
@@ -294,36 +298,11 @@ async function boot() {
   const streets: typeof places = await data("streets");
   const player = local(-2, -1),
     bikeRoot = group(scene),
-    classic = { rider: human(true, true).g, walker: human(false, true) },
     passenger = citizen(8, false, true).g;
-  // Consume the restore link once, so future menu choices survive a reload.
-  if (restoreBhattay && bhattay) {
+  // The riding and walking rigs are both from the same Bhattay GLB.
+  // Migrate the legacy selection only after the model loaded successfully.
+  if (localStorage.getItem("character") !== "bhattay")
     localStorage.setItem("character", "bhattay");
-    url.searchParams.delete("character");
-    history.replaceState(history.state, "", url);
-  }
-  let character = bhattay && !classicSelected ? bhattay : classic;
-  let { walker, rider } = character;
-  function changeCharacter() {
-    if (!bhattay) return;
-    character = character === classic ? bhattay : classic;
-    localStorage.setItem(
-      "character",
-      character === classic ? "classic" : "bhattay",
-    );
-    for (const [old, next] of [
-      [walker.g, character.walker.g],
-      [rider, character.rider],
-    ]) {
-      next.position.copy(old.position);
-      next.quaternion.copy(old.quaternion);
-      next.visible = old.visible;
-      old.parent?.add(next);
-      old.removeFromParent();
-    }
-    ({ walker, rider } = character);
-    pause();
-  }
   const sedan = vehicles.taxi.root;
   scene.add(sedan);
   sedan.position.copy(local(-6, -18));
@@ -957,8 +936,7 @@ async function boot() {
     contacts.set(actor, shadow);
     actor.add(shadow);
   }
-  addShade(classic.walker.g);
-  if (bhattay) addShade(bhattay.walker.g);
+  addShade(walker.g);
   const locals = residents.map((profile, index) => {
     const actor = makeResident(index),
       home = local(profile.x, profile.z);
@@ -3244,31 +3222,6 @@ async function boot() {
           : []),
         ["City map", city],
         ["Manish’s garage", paintShop],
-        ...(bhattay
-          ? [
-              [
-                "Character · " +
-                  (character === classic ? "Classic" : "Bhattay"),
-                () =>
-                  panel(
-                    "Change character",
-                    "<p>Your choice is saved on this device.</p>",
-                    [
-                      [
-                        character === classic ? "Keep Classic" : "Keep Bhattay",
-                        pause,
-                      ],
-                      [
-                        character === classic
-                          ? "Switch to Bhattay"
-                          : "Switch to Classic",
-                        changeCharacter,
-                      ],
-                    ],
-                  ),
-              ] as [string, () => void],
-            ]
-          : []),
         [
           "Explore on foot",
           () => {
@@ -3975,7 +3928,7 @@ async function boot() {
       if (!inCar()) {
         rider.rotation.x = drive.pitch * 0.65 - drive.lift * 0.18;
         rider.position.y =
-          (vehicles.bullet ? (character === classic ? 0.057 : 0.032) : 0) +
+          (vehicles.bullet ? 0.032 : 0) +
           Math.sin(drive.travel * 2.8) *
             0.009 *
             Math.min(1, Math.abs(speed) * 0.1);
@@ -4024,7 +3977,7 @@ async function boot() {
           motor,
           fleetActive()?.spec,
           seatSide,
-          character === classic,
+          false,
           drive.travel,
           steering,
         );
@@ -4099,20 +4052,13 @@ async function boot() {
     }
     if (fallen) recoverPose(walker, fallen, crashSide, heading);
     if (seatMotion)
-      poseTransfer(
-        walker,
-        seatMotion,
-        character === classic,
-        vehicles.bullet,
-        level,
-      );
+      poseTransfer(walker, seatMotion, false, vehicles.bullet, level);
     animals.offer(clock, walker, !ride && !fallen && !transfer);
     const footShadow = contacts.get(walker.g)!;
     footShadow.visible = !ride && !seatMotion;
     if (footShadow.visible) contactShadow(walker.g, level, true);
     // The helmet belongs to the parked vehicle, never to the driver's
     // temporary control of a traffic vehicle or to the character skin.
-    if (walker.g.userData.topi) walker.g.userData.topi.visible = true;
     const wearer =
       recovering || fallen
         ? walker.g
@@ -4129,12 +4075,7 @@ async function boot() {
     ] as const) {
       if (!gear) continue;
       if (v === motor)
-        gear.update(
-          wearer,
-          character === classic,
-          walker,
-          recovering ? undefined : seatMotion,
-        );
+        gear.update(wearer, walker, recovering ? undefined : seatMotion);
       else gear.park();
     }
     renderTraffic();
@@ -4792,7 +4733,9 @@ async function boot() {
           0,
         ),
         quality,
-        character: character === classic ? "classic" : "bhattay",
+        character: (rider.visible ? rider : walker.g)
+          .getObjectByName("Bhattay")
+          ?.name.toLowerCase(),
         district: districtAt(player.x, player.z)?.id,
         ready: !bootArea,
         routeNodes: map.routes.line.length,

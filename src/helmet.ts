@@ -56,12 +56,7 @@ export function outfit(bike: T.Group, shell: T.Group, scooter = false) {
     helmet.userData.state = "parked";
   }
   park();
-  function update(
-    person: T.Group | undefined,
-    classic: boolean,
-    walker: Actor,
-    t?: Transfer,
-  ) {
+  function update(person: T.Group | undefined, walker: Actor, t?: Transfer) {
     if (!person) {
       park();
       return;
@@ -78,11 +73,10 @@ export function outfit(bike: T.Group, shell: T.Group, scooter = false) {
       walker.torso.rotation.x -= 0.61 * bend;
       neck.rotation.x -= 0.13 * bend;
     }
-    if (person.userData.topi) person.userData.topi.visible = q < 0.45;
     helmet.userData.state = q <= 0.21 ? "parked" : q >= 0.8 ? "worn" : "held";
     bike.getWorldQuaternion(inv).invert();
     neck.getWorldQuaternion(aim).premultiply(inv);
-    head.set(0, classic ? 0.247 : 0.202, classic ? 0.004 : -0.041);
+    head.set(0, 0.202, -0.041);
     bike.worldToLocal(neck.localToWorld(head));
     helmet.quaternion.copy(parkRotation).slerp(aim, get);
     helmet.position.copy(seat);

@@ -22,6 +22,9 @@ try {
         ? { width: 390, height: 845 }
         : { width: 1050, height: 625 },
     });
+    await page.addInitScript(() =>
+      localStorage.setItem("character", "classic"),
+    );
     const tier = process.env.GRAPHICS_TIER;
     if (tier) {
       assert(["Lite", "Eco", "High"].includes(tier));
@@ -125,18 +128,18 @@ try {
       console.log("Jump registered at", await energy(), "% stamina");
     }
     await snap(touch ? "start-touch" : "start");
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("character")),
+      "bhattay",
+    );
     if (!touch) {
-      const toggle = (name) =>
-        page.getByRole("button", { name: "Character · " + name, exact: true });
       await page.keyboard.press("Escape");
-      await toggle("Bhattay").click();
-      await page.getByRole("button", { name: "Keep Bhattay" }).click();
-      await toggle("Bhattay").click();
-      await page.getByRole("button", { name: "Switch to Classic" }).click();
-      await toggle("Classic").click();
-      await page.getByRole("button", { name: "Switch to Bhattay" }).click();
-      await toggle("Bhattay").waitFor();
-      console.log("Character switch passed");
+      await page.getByRole("button", { name: "Resume", exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: /character|classic/i }).count(),
+        0,
+      );
+      console.log("Bhattay stayed selected with a legacy save");
       await page.keyboard.press("Escape");
       await page.keyboard.down("w");
       await page.waitForFunction(

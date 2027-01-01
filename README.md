@@ -44,7 +44,7 @@ Vehicle movement and traffic use a swept, oriented rectangle against mapped wall
 
 ## Personal bikes and helmets
 
-Start on the Bullet or, on foot, choose **Pause → Park a vehicle nearby → My scooter**. **Enter** or the touch vehicle button plays the helmet and mounting sequence. On dismount, the rider steps down, lifts off the blue STUDDS helmet and puts it on the seat. Both Bhattay and Classic can use it. Classic wears his topi again on foot.
+Start on the Bullet or, on foot, choose **Pause → Park a vehicle nearby → My scooter**. **Enter** or the touch vehicle button plays the helmet and mounting sequence. On dismount, the rider steps down, lifts off the blue STUDDS helmet and puts it on the seat. The helmet is separate from Bhattay’s character model.
 
 When a motorcycle or scooter falls, the rider gets up, walks to the handlebars and lifts the bike before mounting. Move to interrupt the walk. Go back to the fallen bike and press **Enter** to try again. Bicycles and cycle rickshaws use independently rotating rims, spokes and tyres fitted by `tools/pedal.py`.
 
@@ -74,9 +74,9 @@ With the dev server running on port 5173, run `node boarding-check.mjs` and `TOU
 
 ## Bhattay and the older districts
 
-Bhattay is the default playable character. Open **Pause → Character** and confirm a switch to Bhattay or Classic. The game remembers your choice on this device. [Restore Bhattay](https://sanjeevrae.github.io/Open-Nepal/?character=bhattay) saves Bhattay once the model loads and leaves other progress intact. The walking and riding versions share one set of textures and geometry. The supplied static mesh was simplified and fitted to a 12-bone skeleton for the existing movement solver. It has head motion but no facial animation clips. If Bhattay fails to load twice, you can retry or use Classic for this session without changing your saved character. See `tools/bhattay.py` to reproduce the optimized file from the original mesh.
+Bhattay is the only player character. Old Classic saves keep their progress and load Bhattay automatically. Riding, walking and recovering from a fall use the same model. If the model fails to download, the game retries automatically and offers **Retry Bhattay** if the connection is still unavailable. The `CLASSIC=1` tests simulate a save from before this change. The supplied static mesh was simplified and fitted to a 12-bone skeleton for the existing movement solver. It has head motion but no facial animation clips. See `tools/bhattay.py` to reproduce the optimized file from the original mesh.
 
-Both characters walk at 1.8 m/s. Hold Shift or push the stick to its edge to sprint at 6.75 m/s. Distance travelled controls the stride. The knees follow the shoe contact points as weight rolls from heel to toe, with brief double support when walking and a flight phase when running. The jump leads with the forward knee. These motions run procedurally in Three.js. With the dev server on port 5173, run `node movement-check.mjs` to check the skinned wrists, ground contact, sprint, takeoff, landing and return to idle. The same check verifies that both characters return to their normal stance after falling from the scooter, Hero motorcycle or bicycle.
+Bhattay walks at 1.8 m/s. Hold Shift or push the stick to its edge to sprint at 6.75 m/s. Distance travelled controls the stride. The knees follow the shoe contact points as weight rolls from heel to toe, with brief double support when walking and a flight phase when running. The jump leads with the forward knee. These motions run procedurally in Three.js. With the dev server on port 5173, run `node movement-check.mjs` to check the skinned wrists, ground contact, sprint, takeoff, landing and return to idle. The same check verifies that Bhattay returns to his normal stance after falling from the scooter, Hero motorcycle or bicycle.
 
 ### Street and monument details
 

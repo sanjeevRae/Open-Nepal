@@ -25,7 +25,10 @@ try {
       errors.push(m.text());
     }
   });
-  await page.addInitScript(() => localStorage.setItem("graphicsTier", "Lite"));
+  await page.addInitScript(() => {
+    localStorage.setItem("graphicsTier", "Lite");
+    localStorage.setItem("character", "classic");
+  });
   await page.goto("http://localhost:5173/?test");
   await page.waitForFunction(
     () => window.inspectGame?.().ready && !window.inspectGame().pending,
@@ -61,6 +64,7 @@ try {
   async function fall(name) {
     const before = await go();
     assert(before.ride);
+    assert.equal(before.character, "bhattay");
     await page.evaluate(() => window.testFall());
     for (const [n, label] of [
       [49, "down"],
