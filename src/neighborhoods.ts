@@ -165,6 +165,59 @@ place("boju", 2840.7, -1155.5, 1.24, 1.54);
 place("basket", -1217.34, -475.9, 1.61, 1.72);
 place("porter", -1215.57, -476.7, -1.25, 1.94);
 place("jeni", -277.4, 2496, 2.7, 1.75);
+// The summit and its stairs use the coordinates of the supplied HTML court.
+// Keep the navigable centre of each entrance free between the two guardians.
+export const courtScale = 0.61;
+export const shrinePieces: { x: number; z: number; w: number; d: number }[] =
+  [];
+function shrine(
+  id: string,
+  x: number,
+  z: number,
+  height: number,
+  w: number,
+  d: number,
+  turn = false,
+  lift = -0.045,
+) {
+  place(
+    id,
+    -2919.4 + x * courtScale,
+    -1654.4 + z * courtScale,
+    turn ? Math.PI / 2 : 0,
+    height,
+    w,
+    d,
+    lift,
+    82,
+  );
+  shrinePieces.push({
+    x,
+    z,
+    w: (turn ? d : w) / (2 * courtScale),
+    d: (turn ? w : d) / (2 * courtScale),
+  });
+}
+for (const side of [-1, 1]) {
+  shrine("guardian", 41, 6 * side, 2.1, 1.02, 1.72, true, 0.52);
+  shrine("guardian", -24 + side * 3.6, -20.5, 2.1, 1.02, 1.72, false, 0.52);
+}
+for (const [x, z, s] of [
+  [-12, -24, 1],
+  [20, -20, 0.9],
+  [20, 20, 0.9],
+])
+  shrine("bell", x, z, 3.03 * s, 2.43 * s, 1.94 * s);
+for (const [x, z, s] of [
+  [-32, 0, 1.2],
+  [-32, -10, 0.85],
+  [7, -36, 1.1],
+  [17, -33, 1.25],
+  [22, 28, 1.05],
+  [-17, 33, 1.1],
+  [-28, 29, 1.18],
+])
+  shrine("chaitya", x, z, 2.94 * s, 1.83 * s, 1.83 * s);
 place("monkey", -2897.6, -1657.2, 1.69, 0.76);
 place("monkey", -2896.3, -1657.8, 1.17, 0.59);
 place("dog-a", -270, -654.18, 1.77, 0.48);

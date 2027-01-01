@@ -33,6 +33,7 @@ try {
     const { V, G } = await import("/src/art.ts");
     const { elevation } = await import("/src/heritage.ts");
     const { Drive } = await import("/src/motion.ts");
+    const { body, bike, taxi } = await import("/src/traffic.ts");
     const { Foot } = await import("/src/foot.ts");
     const m = window.gameMap;
     const road = new Set(),
@@ -141,7 +142,7 @@ try {
             yaw += drive.update(1 / 60, speed, last, 0, car, false);
             q.x += (Math.sin(yaw) * speed) / 60;
             q.z -= (Math.cos(yaw) * speed) / 60;
-            if (w.blocked(q.x, q.z, car ? 0.96 : 0.39)) {
+            if (w.vehicleBlocked(body(q, yaw, car ? taxi : bike))) {
               reasons.push(car ? "car" : "bike");
               break;
             }

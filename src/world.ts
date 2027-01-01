@@ -1,3 +1,17 @@
+import {
+  projectShadows,
+  receiveGroundLight,
+  setProjection,
+} from "./groundLight";
+import {
+  Architecture,
+  building,
+  streetEdge,
+  readyBays,
+  type House,
+} from "./architecture";
+import { overlapsWall, type Block } from "./wallCollision";
+import { body, type Body } from "./traffic";
 import { localHit, streamModels, lotFallback } from "./localModels";
 import { lots } from "./neighborhoods";
 import { crossing } from "./kaushaltar";
@@ -48,6 +62,7 @@ import { painted, random, box, cyl, ball, group, G, V, pi, bake } from "./art";
 import { road, roadSky, texture, facades, paintLines } from "./material";
 import {
   courtyard,
+  alignMarket,
   along,
   district,
   storefront,
@@ -248,7 +263,7 @@ export function contains(a: number[], x: number, z: number) {
       c = !c;
   return c;
 }
-type Block = { a: number[]; x: number; z: number; X: number; Z: number };
+
 // A correction can change the order and number of corners. Fit existing
 // shop trim only to the part of its original wall that still exists.
 function fitFront(edge: Path | undefined, pts: T.Vector2[]) {
@@ -285,6 +300,9 @@ function tile(
     r = random(ii * 1234 + jj + 1111);
   const poi = features.get(k) ?? [];
   const lotStudy = patch(k);
+  const details: House[] = [];
+  const plantings: number[][] = [];
+  const driveways: number[][] = [];
   const network = new Distribution();
   const aprons = new Faces(),
     ironwork = new Faces(),
@@ -347,6 +365,13 @@ function tile(
   }
   // Respect surveyed widths without changing the road-class codes used by routing.
   const roadway = roads.map((row, i) => {
+    if (
+      (row[1] > -7400 && row[1] < -7200) ||
+      (row[3] > -7400 && row[3] < -7200)
+    ) {
+      row = [...row];
+      alignMarket(row, 1);
+    }
     const dm = ways[i]?.[0];
     if (!dm) return row;
     const [, a, b, c, d] = row;
@@ -408,6 +433,7 @@ function tile(
       return (x - t * dx) ** 2 + (z - t * dz) ** 2 < (w + 1) ** 2;
     });
   }
+  const verges: number[][] = [];
   for (let [pos, [w, a, b, c, d]] of [...rivers, ...roadway].entries()) {
     const wi = pos - rivers.length;
     const [, surface, laneCount, sidewalk, bridge, oneway] = ways[wi] ?? [
@@ -554,11 +580,67 @@ function tile(
       for (const s of [-1, 1])
         strip(u + s * 0.41, 0.04, 0.016, "#62594e", top, v - 0.41, v + 0.41);
     }
+    // Unsurveyed local streets. Keep the shoulder just below the road
+    // surface so adjoining lanes can cross it without painting over asphalt.
+    const localLane =
+      !market &&
+      !detailed &&
+      !bridge &&
+      !sidewalk &&
+      w >= 4 &&
+      houses.length >= 3;
+    if (localLane && len >= 8) {
+      const side = (wi + ii + jj) % 2 ? 1 : -1;
+      const n = Math.max(1, Math.round(len / 23));
+      for (let j = 0; j < n; j++) {
+        const t = ((j + 0.5) * len) / n;
+        const [a, , b] = pt(side * (w * 0.5 + 1.04), t, -0.01);
+        const [u, , v] = pt(-side * (w * 0.5 + 1.89), t * 0.84, 0);
+        verges.push([a, b, Math.atan2(-uz, ux), u, v]);
+      }
+    }
     if (!market) {
       for (const side of [-1, 1]) {
         const foot = sidewalk
           ? !!(sidewalk & (side < 0 ? 1 : 2))
           : detailed || (w >= 8 && len > 18);
+        if (!foot && localLane && len > 1.8) {
+          const edge = w * 0.5;
+          const width = w >= 5 ? 1.34 : 0.93;
+          strip(
+            side * (edge + width * 0.5),
+            width,
+            -0.015,
+            walkSurface === aprons ? apronTone : "#e4dfd4",
+            walkSurface,
+            -0.24,
+            len + 0.24,
+          );
+          strip(side * (edge + 0.082), 0.164, -0.008, "#534c43", top, 0, len);
+          strip(side * (edge + 0.235), 0.14, -0.006, "#bbae98", top, 0, len);
+          strip(
+            side * (edge + width + 0.21),
+            0.5,
+            -0.065,
+            "#ada18f",
+            dirt,
+            0,
+            len,
+          );
+          if (len > 9) {
+            const t = len * (side === 1 ? 0.29 : 0.71);
+            for (let j = 0; j < 7; j++)
+              strip(
+                side * (edge + 0.09),
+                0.17,
+                -0.004,
+                "#a79e8e",
+                top,
+                t + j * 0.088,
+                t + j * 0.088 + 0.039,
+              );
+          }
+        }
         if (foot) {
           if (detailed && !bridge) {
             const offset = (side * w) / 2;
@@ -802,7 +884,14 @@ function tile(
         );
         a = pts.flatMap((p) => [p.x, p.y]);
         bb.setFromPoints(pts);
-        blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
+        blocks.push({
+          a,
+          h: lot.height,
+          x: bb.min.x,
+          z: bb.min.y,
+          X: bb.max.x,
+          Z: bb.max.y,
+        });
         lotFallback(mesh, lot);
         continue;
       }
@@ -1029,8 +1118,22 @@ function tile(
         idx,
       );
       if (!j) continue;
+      const modeled =
+        full &&
+        readyBays() &&
+        !shop &&
+        !court &&
+        !school &&
+        form !== 5 &&
+        use !== 3 &&
+        h >= 2.5 &&
+        h <= 39 &&
+        stories <= 12 &&
+        h / stories > 2.35 &&
+        h / stories < 4.6;
       if (
         full &&
+        !modeled &&
         tanks < 9 &&
         !pitched &&
         stories >= 2 &&
@@ -1120,7 +1223,7 @@ function tile(
           for (let i = 0; i < pts.length; i++)
             triangle(edge(i), edge(i + 1), [x, h + rise, z], tint);
       }
-      blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
+      blocks.push({ a, h, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
       const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
       const entry =
         full &&
@@ -1156,6 +1259,20 @@ function tile(
         const steps = Math.ceil(depth / 1.4),
           plant = random(style + 67);
         const border = style % 2 ? -1 : 1;
+        driveways.push([a / 2, b / 2, half / 10]);
+        // Split planter rows from the Drive models and flank the approach.
+        // Keep the road end, front steps and centre of the path clear.
+        if (modeled && depth > 5.2) {
+          for (const side of [-1, 1]) {
+            const [px, , pz] = strip(1 - 2.48 / depth, side, 0.73);
+            if (!avoidTree(px, pz))
+              plantings.push([px, pz, style, side === border ? 1 : 0]);
+          }
+          if (depth > 7.1 && style % 3 !== 2) {
+            const [px, , pz] = strip(0.43, -border, 1.85);
+            if (!avoidTree(px, pz)) plantings.push([px, pz, style, 2]);
+          }
+        }
         for (let s = 0; s < steps; s++) {
           const start = s / steps,
             end = (s + 1) / steps;
@@ -1182,13 +1299,26 @@ function tile(
               plant() > 0.22
             ) {
               const [px, , pz] = strip((start + end) / 2, side, 0.52);
-              if (!avoidTree(px, pz)) hedge(props, px, pz, plant);
+              if (
+                (!modeled ||
+                  depth <= 5.2 ||
+                  Math.abs((1 - (start + end) / 2) * depth - 2.48) > 0.88) &&
+                !avoidTree(px, pz)
+              )
+                hedge(props, px, pz, plant);
             }
           }
         }
         // Reuse the local gates, balcony rails, shutters and planters.
         // Bound detail per full-resolution cell in dense neighbourhoods.
-        if (entrances < 8 && span >= 4.5 && span <= 16 && !school && !shop) {
+        if (
+          !modeled &&
+          entrances < 8 &&
+          span >= 4.5 &&
+          span <= 16 &&
+          !school &&
+          !shop
+        ) {
           entrances++;
           streetHouse(
             props,
@@ -1218,7 +1348,53 @@ function tile(
       }
       const customFront =
         full && !court && !school && !adjusted && !shop && extra;
-      if (customFront && extra) {
+      if (modeled) {
+        const edge = entry
+          ? entry[0]
+          : customFront
+            ? customFront[0]
+            : streetEdge(pts, sign, x, z, roadway);
+        const depth = entry
+          ? 0.89
+          : customFront
+            ? Math.max(0.18, customFront[1] / 10)
+            : 0.24;
+        const large =
+          !pitched &&
+          stories >= 2 &&
+          bb.max.x - bb.min.x > 5 &&
+          bb.max.y - bb.min.y > 5 &&
+          contains(a, x, z) &&
+          [-1.85, 1.85].every((dx) =>
+            [-1.85, 1.85].every((dz) => contains(a, x + dx, z + dz)),
+          );
+        const house = building(
+          pts,
+          sign,
+          h,
+          stories,
+          style,
+          col,
+          !!home,
+          !pitched,
+          edge,
+          depth,
+          !!entry,
+          large ? [x, z] : undefined,
+        );
+        details.push(house);
+        const f = house.edges.find((face) => face.front);
+        if (f && depth > 0.46 && h > 5.9) {
+          const u = (style % 2 ? 1 : -1) * (f.length / 2 - 0.25);
+          network.mount(
+            f.x + u * f.dx - 0.47 * f.dz,
+            f.z + u * f.dz + 0.47 * f.dx,
+            Math.min(6.18, h - 0.34),
+            Math.atan2(-f.dz, f.dx),
+          );
+        }
+      }
+      if (!modeled && customFront && extra) {
         const [i, clear] = extra,
           p = pts[i],
           q = pts[(i + 1) % pts.length];
@@ -1262,9 +1438,19 @@ function tile(
         if (full && p.distanceToSquared(u) > 2.25) {
           // Feather occlusion away from the edge, even when dynamic
           // shadows are off. This follows the footprint winding on slopes.
-          const dir = (sign * (shop ? 1.43 : 0.96)) / p.distanceTo(u);
+          const dir = (sign * (shop ? 1.58 : 1.34)) / p.distanceTo(u);
           const dx = (p.y - u.y) * dir,
             dz = (u.x - p.x) * dir;
+          if (modeled)
+            concrete.add(
+              [
+                [p.x, -0.051, p.y],
+                [u.x, -0.051, u.y],
+                [u.x + dx * 0.66, -0.051, u.y + dz * 0.66],
+                [p.x + dx * 0.66, -0.051, p.y + dz * 0.66],
+              ],
+              "#c4baa9",
+            );
           ambientShade.add(
             [
               [p.x, 0.061, p.y],
@@ -1392,7 +1578,7 @@ function tile(
           continue;
         }
         const len = p.distanceTo(u);
-        if (full && !shop && len > 4.5) {
+        if (full && !modeled && !shop && len > 4.5) {
           // Slabs, projecting fabric shades and railings follow the actual wall.
           const dx = (u.x - p.x) / len,
             dz = (u.y - p.y) / len;
@@ -1553,6 +1739,55 @@ function tile(
       canopy(props, x, z, seed);
     }
   }
+  const garden = plantings.filter(([x, z, , kind]) => {
+    const r = kind === 2 ? 1.62 : 0.48;
+    return !blocks.some(
+      (b) => x > b.x - r && x < b.X + r && z > b.z - r && z < b.Z + r,
+    );
+  });
+  if (full && (verges.length || garden.length)) {
+    const used: number[][] = [];
+    const rand = random(12279 + ii * 1957 + jj);
+    const clear = (x: number, z: number, r: number) =>
+      Math.abs(x - ii * 240 - 120) < 118 &&
+      Math.abs(z - jj * 240 - 120) < 118 &&
+      !avoidTree(x, z) &&
+      !blocks.some(
+        (b) => x > b.x - r && x < b.X + r && z > b.z - r && z < b.Z + r,
+      ) &&
+      !used.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 10 ** 2);
+    for (const [x, z, , kind] of garden)
+      if (kind === 2 && used.length < 9 && clear(x, z, 1.6)) {
+        canopy(props, x, z, rand);
+        used.push([x, z]);
+      }
+    for (const [x, z, yaw, u, v] of verges) {
+      if (used.length >= 16) break;
+      if (
+        clear(x, z, 0.65) &&
+        !driveways.some(
+          ([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < (r + 0.55) ** 2,
+        )
+      ) {
+        const g = group(props, x, 0, z, yaw);
+        cyl(g, "#8d8578", 0, 3.21, 0, 0.137, 6.74, 0.61, 7);
+        for (const h of [0.58, 1.4, 4.95, 5.6])
+          cyl(g, "#494343", 0, h, 0, 0.147, 0.071, 1, 7);
+        box(g, "#535151", 0, 6.18, 0, 0.11, 0.11, 1.33);
+        for (const s of [-0.53, 0, 0.53])
+          cyl(g, "#342f2f", 0, 6.33, s, 0.077, 0.22, 1, 6);
+        box(g, "#82776a", 0.125, 3.35, 0, 0.21, 0.54, 0.33);
+        box(g, "#41382c", 0.24, 3.42, 0, 0.03, 0.17, 0.24);
+        network.pole(x, z, yaw);
+        used.push([x, z]);
+      }
+      if (clear(u, v, 1.55)) {
+        canopy(props, u, v, rand);
+        if (rand() > 0.4) hedge(props, u + 0.26, v - 0.13, rand);
+        used.push([u, v]);
+      }
+    }
+  }
   if (full) for (const p of poi) if (!inPark(p[0], p[1])) feature(props, p);
   if (full) boards(props, k);
   if (full) streetscape(props, k, mesh.userData.lamps);
@@ -1588,7 +1823,7 @@ function tile(
     mesh.traverse((o) => {
       if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) contour(o);
     });
-  return { mesh, blocks, full, stands };
+  return { mesh, blocks, full, stands, houses: details, garden };
 }
 export const places: [string, number, number][] = [
   ["Swayambhu", -3658, -1175],
@@ -1717,12 +1952,12 @@ export function environment(scene: T.Scene) {
   const periods = [
     {
       dir: [37, 34, -69],
-      sun: "#ffdbab",
-      power: 3.25,
+      sun: "#ffe0b8",
+      power: 3.05,
       hemi: "#deeaff",
       bounce: "#e8c1a2",
-      fill: 1.61,
-      fog: "#f3d6b4",
+      fill: 1.49,
+      fog: "#d4c5b8",
     },
     {
       dir: [-42, 75, -20],
@@ -1730,7 +1965,7 @@ export function environment(scene: T.Scene) {
       power: 2.61,
       hemi: "#e3f2ff",
       bounce: "#dacac4",
-      fill: 1.84,
+      fill: 1.69,
       fog: "#d1dfeb",
     },
     {
@@ -1796,6 +2031,19 @@ export function environment(scene: T.Scene) {
       stepIndices.push(i, i + 242, i + 2, i + 242, i + 244, i + 2);
     }
   const sparse = new T.Uint16BufferAttribute(stepIndices, 1);
+  for (const receiver of [
+    road,
+    field.material,
+    paintLines,
+    pavers,
+    pavement,
+    gravel,
+    setts,
+    cobbles,
+    grass,
+    hatch,
+  ])
+    receiveGroundLight(receiver);
   field.rotation.x = -pi / 2;
   field.receiveShadow = true;
   scene.add(field);
@@ -1834,6 +2082,7 @@ export function environment(scene: T.Scene) {
       active = mode;
       const t = periods[mode];
       sunDir.value.fromArray(t.dir);
+      setProjection(sunDir.value);
       rightAxis.crossVectors(sun.up, sunDir.value).normalize();
       upAxis.crossVectors(sunDir.value, rightAxis).normalize();
       dusk.value = +(mode === 2);
@@ -1931,6 +2180,13 @@ export function environment(scene: T.Scene) {
 }
 export class World {
   private district = -1;
+  private revision = 0;
+  details?: Architecture;
+  decorate(p: V, quality: string) {
+    projectShadows(p, quality !== "High", this.revision, this.loaded.values());
+    this.details ??= new Architecture(this.scene);
+    this.details.refresh(p, quality, this.revision, this.loaded.values());
+  }
   private blocks = new Map<number, Set<Block>>();
   // Insert into every touched bucket, including footprints across cell seams.
   private indexBlocks(blocks: Block[], add: boolean) {
@@ -2034,6 +2290,7 @@ export class World {
         }
       });
       this.loaded.delete(k);
+      this.revision++;
     }
   }
   tick() {
@@ -2045,12 +2302,26 @@ export class World {
       this.remove(k);
       let item = tile(k, d, this.want.get(k)!);
       this.loaded.set(k, item);
+      this.revision++;
       this.indexBlocks(item.blocks, true);
       this.scene.add(item.mesh);
-      break;
+      return true;
     }
   }
-  blocked(x: number, z: number, clearance = 0) {
+  // Reuse the footprint index for all traffic, including parking and spawning.
+  vehicleBlocked = (b: Body) => {
+    if (overlapsWall(b, this.blocks)) return true;
+    const n = Math.ceil(b.halfLength / b.halfWidth);
+    const c = Math.cos(b.yaw),
+      s = Math.sin(b.yaw);
+    for (let i = 0; i <= n; i++) {
+      const along = ((2 * i) / n - 1) * b.halfLength;
+      if (this.special(b.x + along * s, b.z - along * c, b.halfWidth))
+        return true;
+    }
+    return false;
+  };
+  private special(x: number, z: number, clearance: number) {
     if (localHit(x, z, clearance)) return true;
     let q = along(x, z);
     // The approach to the market has a cart, pole and tree line on the pavement.
@@ -2107,6 +2378,16 @@ export class World {
       return true;
     if (Math.hypot(x - 2551.44, z + 1758.98) < 8.1) return true;
 
+    return false;
+  }
+  blocked(x: number, z: number, clearance = 0) {
+    if (this.special(x, z, clearance)) return true;
+    if (clearance > 0)
+      return overlapsWall(
+        body({ x, z }, 0, { halfLength: clearance, halfWidth: clearance }),
+        this.blocks,
+        0,
+      );
     const bucket = this.blocks.get(
       Math.floor(x / 32) * 4096 + Math.floor(z / 32),
     );

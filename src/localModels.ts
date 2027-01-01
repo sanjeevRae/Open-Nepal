@@ -1,3 +1,5 @@
+import { distantGeometry } from "./meshIslands";
+import { castTemplate } from "./castModels";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -100,6 +102,38 @@ export function localHit(x: number, z: number, r: number) {
   return false;
 }
 
+// The supplied gate has two lions joined by a staircase. Isolate one
+// carving above its pedestal so we can place it on each summit plinth.
+// The original pair remains intact at Patan.
+function guardian(root: T.Group) {
+  root.updateMatrixWorld(true);
+  const mesh = root.getObjectByProperty("isMesh", true) as T.Mesh;
+  const geo = mesh.geometry,
+    p = geo.attributes.position,
+    idx = geo.index!;
+  const keep: number[] = [],
+    bounds = new T.Box3();
+  const vertices = Array.from({ length: p.count }, (_, i) =>
+    new T.Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld),
+  );
+  for (let i = 0; i < idx.count; i += 3) {
+    const face = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
+    if (
+      !face.every(
+        (j) =>
+          vertices[j].x > 0.18 &&
+          vertices[j].z > -0.114 &&
+          vertices[j].y > 0.095,
+      )
+    )
+      continue;
+    for (const j of face) bounds.expandByPoint(vertices[j]);
+    keep.push(...face);
+  }
+  geo.setIndex(keep);
+  return bounds;
+}
+
 function dispose(root: T.Group) {
   root.traverse((obj) => {
     if (!(obj instanceof T.Mesh)) return;
@@ -124,6 +158,7 @@ export function streamModels(
 ) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const library = new Map<string, T.Group>();
+  const reduced = new Map<string, T.BufferGeometry>();
   const retry = new Map<string, number>();
   const wanted = new Set<Place>();
   let lastX = Infinity,
@@ -160,7 +195,10 @@ export function streamModels(
   async function load(id: string) {
     pending.add(id);
     try {
-      const { scene: root } = await loader.loadAsync("./local/" + id + ".glb");
+      const source = id === "guardian" ? "lion" : id;
+      const { scene: root } = await loader.loadAsync(
+        "./local/" + source + ".glb",
+      );
       root.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         o.castShadow = o.receiveShadow = true;
@@ -168,11 +206,18 @@ export function streamModels(
         if (["hiti", "school", "skybridge", "gwarko", "tree"].includes(id))
           o.material.side = T.DoubleSide;
       });
-      const bounds = new T.Box3().setFromObject(root, true);
+      const bounds =
+        id === "guardian"
+          ? guardian(root)
+          : new T.Box3().setFromObject(root, true);
       root.userData.bounds = {
         min: bounds.min.toArray(),
         max: bounds.max.toArray(),
       };
+      if (["chaitya", "bell", "guardian"].includes(id)) {
+        const src = root.getObjectByProperty("isMesh", true) as T.Mesh;
+        reduced.set(id, distantGeometry(src.geometry, 2300));
+      }
       library.set(id, root);
       retry.delete(id);
     } catch (error) {
@@ -217,13 +262,28 @@ export function streamModels(
       if (proxy) proxy.visible = true;
     }
     for (const site of wanted) {
-      const template = library.get(site.id);
-      if (template && !active.has(site)) show(site, template);
+      const template = castTemplate(site.id) ?? library.get(site.id);
+      if (!template) continue;
+      if (!active.has(site)) show(site, template);
+      const far = reduced.get(site.id);
+      if (far) {
+        const mesh = active
+          .get(site)!
+          .getObjectByProperty("isMesh", true) as T.Mesh;
+        const near = template.getObjectByProperty("isMesh", true) as T.Mesh;
+        const distance = Math.hypot(p.x - site.x, p.z - site.z);
+        mesh.geometry = distance > (lite ? 9 : 14) ? far : near.geometry;
+      }
     }
     // Avoid a burst of decodes when fast travelling to a different district.
     // Evict only templates without instances, since clones share GPU resources.
     for (const [id] of [...demand].sort((a, b) => a[1] - b[1])) {
-      if (library.has(id) || pending.has(id) || (retry.get(id) ?? 0) > now)
+      if (
+        castTemplate(id) ||
+        library.has(id) ||
+        pending.has(id) ||
+        (retry.get(id) ?? 0) > now
+      )
         continue;
       if (pending.size >= (lite ? 2 : 4)) break;
       void load(id);
@@ -233,6 +293,7 @@ export function streamModels(
       if (spare <= (lite ? 5 : 10)) break;
       if (demand.has(id)) continue;
       library.delete(id);
+      reduced.delete(id);
       dispose(template);
       spare--;
     }

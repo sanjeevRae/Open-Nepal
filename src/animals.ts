@@ -1,3 +1,4 @@
+import { animal } from "./castModels";
 import * as T from "three";
 import { G, V, bake, group, ball, box, cyl, rod, pi } from "./art";
 import { shadowPaint } from "./market";
@@ -10,58 +11,15 @@ function shadow(parent: G, w: number, d: number) {
   m.position.y = 0.015;
   parent.add(m);
 }
-function dog(parent: G, name: string, home: V, coat: string, white: string) {
-  const root = group(parent),
-    torso = group(root, 0, 0.48),
-    fur = "#30221d";
+function dog(parent: G, name: string, home: V, id: string) {
+  const root = group(parent);
   root.position.copy(home);
-  shadow(root, 0.53, 0.78);
-  ball(torso, coat, 0, 0, 0, 0.349, 0.425, 0.842);
-  ball(torso, white, 0, -0.027, -0.246, 0.329, 0.413, 0.364);
-  ball(torso, coat, 0, 0.095, -0.08, 0.345, 0.273, 0.62);
-  rod(torso, coat, [0, 0.029, -0.22], [0, 0.28, -0.401], 0.16, 0.75);
-  cyl(torso, "#a52f2f", 0, 0.195, -0.35, 0.164, 0.064).rotation.x = -0.56;
-  ball(torso, "#d4a04a", 0, 0.128, -0.509, 0.073, 0.082, 0.028);
-  bake(torso);
-  const head = group(root, 0, 0.815, -0.439);
-  ball(head, coat, 0, 0, 0, 0.345, 0.327, 0.36);
-  ball(head, white, 0, -0.059, -0.148, 0.202, 0.141, 0.202);
-  ball(head, fur, 0, -0.026, -0.245, 0.109, 0.067, 0.056);
-  ball(head, "#271412", 0, -0.104, -0.152, 0.16, 0.04, 0.161);
-  ball(head, "#ca7265", 0, -0.14, -0.212, 0.068, 0.104, 0.051);
-  for (const s of [-1, 1]) {
-    const ear = cyl(head, coat, s * 0.117, 0.139, 0.016, 0.092, 0.2, 0.025, 5);
-    ear.rotation.z = -s * 0.3;
-    cyl(
-      head,
-      "#623d34",
-      s * 0.122,
-      0.14,
-      -0.015,
-      0.058,
-      0.16,
-      0.01,
-      5,
-    ).rotation.z = -s * 0.27;
-    ball(head, fur, s * 0.077, 0.018, -0.147, 0.048, 0.047, 0.05);
-    ball(head, "#fff9d9", s * 0.076, 0.026, -0.171, 0.014, 0.013, 0.013);
-  }
-  bake(head);
-  const tail = group(root, 0, 0.55, 0.34);
-  rod(tail, coat, [0, 0, 0], [0, 0.204, 0.201], 0.055, 0.82);
-  rod(tail, white, [0, 0.2, 0.2], [0, 0.37, 0.195], 0.049, 0.44);
-  bake(tail);
-  const legs = [];
-  for (const s of [-1, 1])
-    for (const z of [-0.237, 0.241]) {
-      const leg = group(root, s * 0.114, 0.52, z);
-      const knee = z > 0 ? -0.066 : 0.027;
-      ball(leg, coat, 0, -0.104, 0, 0.146, 0.309, z > 0 ? 0.204 : 0.137);
-      rod(leg, coat, [0, -0.14, 0], [0, -0.292, knee], 0.068, 0.61);
-      rod(leg, white, [0, -0.282, knee], [0, -0.476, 0], 0.043, 0.73);
-      ball(leg, white, 0, -0.474, -0.031, 0.094, 0.09, 0.153);
-      legs.push(bake(leg));
-    }
+  shadow(root, 0.48, 0.69);
+  const { torso, head, legs, tail } = animal(
+    root,
+    id,
+    id === "dog-a" ? 0.72 : 0.79,
+  );
   return {
     root,
     torso,
@@ -111,9 +69,9 @@ function pigeon(g: G, i: number) {
 export function neighborhood(scene: T.Scene) {
   const pack = group(scene);
   const dogs = [
-    dog(pack, "Moti", local(8.95, -14).setY(0.145), "#b57036", "#f2dbb5"),
-    dog(pack, "Kali", local(-9.2, -60).setY(0.145), "#362d2a", "#cbad86"),
-    dog(pack, "Seti", new V(4151, 0.05, -2330), "#dfc8a3", "#fff2d6"),
+    dog(pack, "Moti", local(8.95, -14).setY(0.145), "dog-a"),
+    dog(pack, "Kali", local(-9.2, -60).setY(0.145), "dog-b"),
+    dog(pack, "Seti", new V(4151, 0.05, -2330), "dog-b"),
   ];
   const grounds = [
     local(10, -27).setY(0.15),
@@ -191,14 +149,12 @@ export function neighborhood(scene: T.Scene) {
             (k === 0 || k === 3 ? 1 : -1) * 0.6 * gait * Math.sin(d.phase)),
       );
       d.torso.position.y =
-        0.48 +
-        Math.sin(t * 3) * 0.007 +
-        Math.abs(Math.cos(d.phase)) * 0.029 * gait;
+        Math.sin(t * 3) * 0.007 + Math.abs(Math.cos(d.phase)) * 0.029 * gait;
       d.head.rotation.z = (friendly ? 0.18 : 0.041) * Math.sin(t * 2.8);
-      d.head.rotation.x = friendly ? 0.29 + 0.086 * Math.sin(4 * t) : -0.12;
+      d.head.rotation.x = friendly ? 0.09 + 0.08 * Math.sin(4 * t) : -0.05;
       d.tail.rotation.y =
         Math.sin(t * (friendly ? 14 : 5)) *
-        (d.happy > t || friendly ? 1.2 : 0.45);
+        (d.happy > t || friendly ? 0.46 : 0.13);
     }
     const index = grounds.reduce(
       (best, g, i) =>

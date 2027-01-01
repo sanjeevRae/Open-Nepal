@@ -153,9 +153,15 @@ export class TrafficCar {
     this.box = body({ x: 0, z: 0 }, 0, size);
     this.cruise = cruise;
   }
-  place(lane: Lane, t: number, obstacles: Body[]) {
+  place(
+    lane: Lane,
+    t: number,
+    obstacles: Body[],
+    blocked?: (b: Body) => boolean,
+  ) {
     const p = lanePosition(lane, t);
     const candidate = body(p, p.yaw, this.box, this.cruise);
+    if (blocked?.(candidate)) return false;
     // Reject births inside a moving driver's headway in either direction.
     for (const b of obstacles) {
       if (
@@ -178,6 +184,7 @@ export class TrafficCar {
     roads: ReturnType<typeof junctions>,
     obstacles: Body[],
     stop: boolean,
+    blocked?: (b: Body) => boolean,
   ) {
     if (!this.lane || this.taken) return;
     const b = this.box;
@@ -213,6 +220,23 @@ export class TrafficCar {
     desired = Math.min(desired, 11 / (1 + Math.abs(turn) * 2.5));
     for (const obstacle of obstacles)
       desired = Math.min(desired, followingSpeed(b, obstacle, desired));
+    // Brake before a blocked link. Do not project straight through a bend.
+    if (blocked && desired > 0 && Math.abs(turn) < 0.14) {
+      const ahead = Math.min(
+        Math.max(0, remaining),
+        Math.max(2, (b.speed * b.speed) / 12 + 1.5),
+      );
+      if (
+        ahead > 0 &&
+        blocked({
+          ...b,
+          x: b.x + (Math.sin(b.yaw) * ahead) / 2,
+          z: b.z - (Math.cos(b.yaw) * ahead) / 2,
+          halfLength: b.halfLength + ahead / 2,
+        })
+      )
+        desired = 0;
+    }
     const speed = Math.max(
       0,
       b.speed +
@@ -233,7 +257,10 @@ export class TrafficCar {
       speed,
     };
     this.braking = desired < b.speed - 0.12 || speed < 0.25;
-    if (obstacles.some((other) => blockedMove(b, candidate, other))) {
+    if (
+      obstacles.some((other) => blockedMove(b, candidate, other)) ||
+      (blocked && speed > 0 && sweptHit(b, candidate, blocked))
+    ) {
       b.speed = 0;
       this.braking = true;
     } else {
@@ -243,4 +270,29 @@ export class TrafficCar {
     this.steering = Math.max(-0.46, Math.min(0.46, turn));
     this.stopped = b.speed < 0.05 ? this.stopped + dt : 0;
   }
+}
+
+// Bound the distance traveled by the fastest corner, even in reverse.
+// The spacing is smaller than the safety margin around the entire body.
+export function sweptHit(from: Body, to: Body, hit: (pose: Body) => boolean) {
+  const dx = to.x - from.x,
+    dz = to.z - from.z,
+    angle = to.yaw - from.yaw;
+  const travel =
+    Math.hypot(dx, dz) +
+    Math.abs(angle) * Math.hypot(to.halfLength, to.halfWidth);
+  const steps = Math.ceil(travel / 0.2);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (
+      hit({
+        ...to,
+        x: from.x + t * dx,
+        z: from.z + t * dz,
+        yaw: from.yaw + t * angle,
+      })
+    )
+      return true;
+  }
+  return hit(to);
 }

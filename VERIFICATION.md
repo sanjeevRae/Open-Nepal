@@ -67,3 +67,22 @@ The 33 tiles with new west street objects, candidates or stops are still in prog
 - The first visual comparison at AF32 exposed an older grass polygon at 12.45 m above the game datum over a road at 10.58 m. The large park in cell 23_23 now follows the terrain grid, preserving visibility of the road, the player and the motorcycle in desktop and touch views. The grid sweep now checks for a raised lawn above each start.
 - At the AD20 bend the front of lot 53 in cell 4_19 entered the carriageway. The new edge keeps a 1.2 m footpath beside the surveyed 5 m road. On the adjusted geometry, 501 clearance samples passed using a 0.96 m radius, at intervals of 0.25 m along the centre and 1.15 m either side of it. The nearby starts AD20, AD21 and AE21 also cleared the collision test.
 - At Z29, road-level railings came from a pedestrian bridge mapped across the highway. The game uses the mapped endpoints with an estimated six-metre deck height. Desktop tests walked up both southern stairways, crossed the deck and returned to ground level down both northern stairways. A motorcycle advanced about 18 m underneath. Test starts beside the stairs used local development controls.
+
+## Streets, residents and collision boundaries
+
+Run these checks with Node 24 and Chromium. For the browser tests, start Vite on port 5173. Test captures used software WebGL in Chromium. The phone scenario uses simulated touch input. Frame rate and thermal performance on an actual phone are unmeasured.
+
+| Check | Coverage |
+| --- | --- |
+| `node walls-check.mjs` | All 16 vehicle sizes, side and end clearance, a seam between spatial cells, a narrow wall, a concave courtyard, a sweeping bus corner, AI spawning, stopping and restarting. |
+| `node street-check.mjs` | 390 × 844 Eco, two simultaneous touch inputs, braking, reverse and steering in Q15. No car or active traffic overlap with walls in 1,001 frames. Also checks the cast, garden and building instances in G29 and streamed artwork at the Swayambhu summit. |
+| `node residents.mjs` | All 11 resident conversations, return greetings, audio requests, Moti interaction and following. |
+| `node traffic-check.mjs` and `node boarding-path-check.mjs` | 449,280 following and intersection checks, 768 boarding routes, 1,344 parked approaches and 84 obstructed approaches. |
+| `node fleet-check.mjs` | Lite desktop captures of parked vehicles, takeovers, drive-away and four owner recoveries. |
+| `node grid-sweep.mjs` | 1,024 starting locations with streamed terrain and collision geometry. Motorcycle and taxi checks use oriented dimensions. An open start does not guarantee that every vehicle can fit every lane. |
+
+Eco street views at 1140 × 700 covered C09, G29, E10 and F30. High views at 848 × 520 covered Bhadrakali, Swayambhunath and G29, including twilight. The new 16-part street kit uses distance-limited instances. Reducing the triangles for distant summit objects brought the High eastern approach capture from 2,059,379 triangles to 1,545,795 with the closest lion kept at full detail.
+
+During testing, an SUV blocked the Chiya Round route. The mapped road centre drifted as much as 3.4 m relative to the fixed market kerbs. Routing, lane placement, paving and connecting roads now use the same four adjusted junctions. Automatic parking avoids the delivery side of the market. The original job routes and cash assertions in `qa.mjs` are unchanged.
+
+The corrected Chiya Round passed all three stops, finishing 4.84 m from the final marker. The same run passed delivery, retry, sparring, remount, touch input, steering and braking.

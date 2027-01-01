@@ -79,7 +79,8 @@ try {
       await tap("Walk together");
       const start = await page.evaluate(() => window.inspectGame());
       await page.keyboard.down("s");
-      await run(107);
+      // At 1.8 m/s, allow enough steps for the 3.5 m follow check.
+      await run(145);
       await page.keyboard.up("s");
       await run(32);
       const end = await page.evaluate(() => window.inspectGame());

@@ -1,3 +1,4 @@
+import { alignMarket } from "./street";
 import { shadeTerrain } from "./relief";
 import { xs, zs } from "./grid";
 import { facilities, medical } from "./campus";
@@ -48,6 +49,7 @@ export class MapView {
     for (let [w, ...a] of paths.sort((a, b) =>
       b[0] === 22 ? 1 : a[0] === 22 ? -1 : a[0] - b[0],
     )) {
+      if (w !== 22) alignMarket(a);
       c.strokeStyle =
         w === 22
           ? "#3d8ba9"

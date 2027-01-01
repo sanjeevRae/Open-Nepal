@@ -166,7 +166,7 @@ function joint(parent: T.Object3D, x: number, y: number, z = 0) {
   parent.add(j);
   return j;
 }
-export function figure(hero: boolean, color: string, style: number) {
+export function personRig() {
   const g = new T.Group(),
     torso = joint(g, 0, 0.92),
     bones = [torso],
@@ -186,6 +186,10 @@ export function figure(hero: boolean, color: string, style: number) {
     joint(joints[3], 0, -0.43, 0.016),
   ];
   bones.push(...ankles);
+  return { g, torso, limbs, joints, ankles, bones };
+}
+export function figure(hero: boolean, color: string, style: number) {
+  const { g, torso, limbs, joints, ankles, bones } = personRig();
   const mesh = new T.SkinnedMesh(garment(hero, color, style), cloth);
   g.add(mesh);
   g.updateMatrixWorld(true);
@@ -193,55 +197,4 @@ export function figure(hero: boolean, color: string, style: number) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.95, 0), 1.42);
   return { g, torso, limbs, joints, ankles };
-}
-
-// Collapse subpixel detail in distant hands, hair and faces. Keep the same
-// bind pose and attribute buffers so a distance change never restarts a gait.
-export function residentDetail(g: T.Group) {
-  const levels: {
-    mesh: T.Mesh;
-    near: T.BufferGeometry;
-    far: T.BufferGeometry;
-  }[] = [];
-  g.traverse((o) => {
-    if (!(o instanceof T.Mesh)) return;
-    const near: T.BufferGeometry = o.geometry;
-    const ids = near.index?.array;
-    if (!ids || ids.length < 3000) return;
-    const p = near.attributes.position;
-    const cells = new Map<number, number>();
-    const to = new Uint16Array(p.count);
-    const hand = o instanceof T.SkinnedMesh;
-    const scale = hand ? 54 : 64;
-    for (let i = 0; i < p.count; i++) {
-      if (hand && body[0][i][13] !== 3) {
-        to[i] = i;
-        continue;
-      }
-      const key =
-        Math.round(p.getX(i) * scale) +
-        256 * Math.round(p.getY(i) * scale) +
-        65536 * Math.round(p.getZ(i) * scale);
-      const first = cells.get(key);
-      if (first === undefined) cells.set(key, i);
-      to[i] = first ?? i;
-    }
-    const triangles: number[] = [];
-    for (let i = 0; i < ids.length; i += 3) {
-      const a = to[ids[i]],
-        b = to[ids[i + 1]],
-        c = to[ids[i + 2]];
-      if (a !== b && b !== c && a !== c) triangles.push(a, b, c);
-    }
-    if (triangles.length > ids.length * 0.91) return;
-    const far = new T.BufferGeometry();
-    for (const [k, attr] of Object.entries(near.attributes))
-      far.setAttribute(k, attr);
-    far.setIndex(triangles);
-    levels.push({ mesh: o, near, far });
-  });
-  return (distant: boolean) => {
-    for (const item of levels)
-      item.mesh.geometry = distant ? item.far : item.near;
-  };
 }

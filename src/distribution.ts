@@ -15,6 +15,9 @@ type Support = {
 // the scene with it. Local X runs along a frontage, local Z points outside.
 export class Distribution {
   private anchors: Support[] = [];
+  pole(x: number, z: number, yaw: number) {
+    this.anchors.push({ x, z, y: 5.72, yaw, pole: true, links: 0 });
+  }
   mount(x: number, z: number, y: number, yaw: number) {
     this.anchors.push({ x, z, y, yaw, pole: false, links: 0 });
   }
@@ -34,7 +37,7 @@ export class Distribution {
           dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
         const service = a.pole !== b.pole;
-        if (d < 2.5 || d > (service ? 19 : a.pole ? 41 : 24)) continue;
+        if (d < 2.5 || d > (service ? 24 : a.pole ? 41 : 24)) continue;
         // Wall runs stay on a common street face. Service drops can fan
         // out to a pole facing the other way across a narrow lane.
         const A = (dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw)) / d;
@@ -44,7 +47,9 @@ export class Distribution {
           !service &&
           (Math.abs(A) > 0.34 ||
             Math.abs(B) > 0.34 ||
-            Math.cos(a.yaw - b.yaw) < 0.8)
+            (a.pole
+              ? Math.abs(Math.cos(a.yaw - b.yaw))
+              : Math.cos(a.yaw - b.yaw)) < 0.8)
         )
           continue;
         if (
@@ -97,11 +102,13 @@ export class Distribution {
         p.links++;
       }
       const count = d > 10 ? 6 : 4;
-      for (const k of [0, 1]) {
+      for (const k of a.pole && b.pole ? [0, 1, 2, 3, 4] : [0, 1]) {
         const at = (t: number) => [
-          a.x + dx * t,
-          height(t) + k * 0.085 - 4 * t * (1 - t) * sag * (k ? 0.64 : 1),
-          a.z + dz * t,
+          a.x + dx * t - (k > 1 ? ((k - 3) * 0.53 * dz) / d : 0),
+          height(t) +
+            (k > 1 ? 0.7 : k * 0.093) -
+            4 * t * (1 - t) * sag * (k > 1 ? 0.39 : k ? 0.71 : 1),
+          a.z + dz * t + (k > 1 ? ((k - 3) * 0.53 * dx) / d : 0),
         ];
         for (let j = 0; j < count; j++)
           rod(
@@ -109,7 +116,7 @@ export class Distribution {
             "#242323",
             at(j / count),
             at((j + 1) / count),
-            k ? 0.014 : 0.025,
+            k ? 0.018 : 0.032,
             1,
             3,
           );

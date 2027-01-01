@@ -56,6 +56,31 @@ export function local(x: number, z: number) {
 export function along(x: number, z: number) {
   return new V(x - startX, 0, z - startZ).applyAxisAngle(new V(0, 1, 0), angle);
 }
+// The straight Ring Road market has fixed kerbs at ±8 m. Four source
+// nodes drift up to 3.4 m towards the stalls. Project only these junctions
+// onto the market centreline, including side roads sharing the same node.
+// Data coordinates here are in half-metres.
+export function alignMarket(points: number[], start = 0) {
+  for (let i = start; i < points.length; i += 2) {
+    const x = points[i],
+      z = points[i + 1];
+    if (
+      (x === -7318 && z === -2333) ||
+      (x === -7310 && z === -2439) ||
+      (x === -7289 && z === -2671) ||
+      (x === -7275 && z === -2781)
+    ) {
+      const p = local(0, along(x / 2, z / 2).z);
+      points[i] = p.x * 2;
+      points[i + 1] = p.z * 2;
+    }
+  }
+}
+// Keep the delivery side of the market clear of automatic kerb parking.
+export function loadingZone(x: number, z: number) {
+  const p = along(x, z);
+  return p.x < -4 && p.x > -12 && p.z > -195 && p.z < 15;
+}
 // Each cutout is painted with clusters of individually lit leaves.
 const foliage = new T.MeshLambertMaterial({
   side: T.DoubleSide,
