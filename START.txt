@@ -6,8 +6,15 @@ python -m http.server 8000 --bind 127.0.0.1
 Then visit http://127.0.0.1:8000 in a modern WebGL 2 browser.
 Keep map files as binary files without automatic decompression.
 
-Press L for West Kathmandu, or G for the full valley grid.
-Try G and search W06 for Maitri Nagar, AA19 for Hakha Tol or AD20 for Satdobato.
+Open Pause > City sights for 20 walks. Try the Boudha gateway, Buddha Park,
+Patan or the Gwarko flyover. E at a bus shelter opens the destination list.
+Order panipuri, chiya or momos with E to restore stamina.
+On foot, open Pause > Park a vehicle nearby > Hero motorcycle and press Enter.
+After a two-wheeler crash, wait to get up and remount. Move to cancel the return.
+
+Press L for West Kathmandu, or G for the full valley grid and estimated elevation.
+Try G29 in Budhanilkantha or C09 in Tarakeshwar for new buildings.
+Search W06 for Maitri Nagar, AA19 for Hakha Tol or AD20 for Satdobato.
 Choose Walk or Drive. On touch screens, open the minimap and choose Explore 1,024 tiles.
 Tab or minimap opens the map. Choose Travel to district for the temples.
 Search by name or select a category for schools, colleges and health facilities.
@@ -19,11 +26,12 @@ On foot, choose Pause > Park a vehicle nearby > My scooter to call your scooter.
 Enter picks up or puts down the helmet on your own Bullet or scooter.
 Take a motorcycle or scooter from the street to ride it without your helmet.
 Press Enter near traffic to stop a driver and take their vehicle.
-Some drivers will try to take it back if you stay stopped.
+Drivers may run away or chase you. A driver who catches you at a stop can take the vehicle back.
 Use Space to brake, C for camera, E to interact and R to reset on a road.
 Escape pauses. On touch screens, tap Pause to switch vehicles.
 Choose Character to switch between Bhattay and Classic.
 T cycles lighting. J opens Heritage. P opens Meet locals.
 
 These are approximate reconstructions. Do not use for real-world navigation.
-Map data © OpenStreetMap contributors. See licenses/map.txt.
+Map data © OpenStreetMap contributors and Google Open Buildings.
+Terrain from Tilezen. See licenses/map.txt.
