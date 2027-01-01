@@ -1,3 +1,4 @@
+import { altitude } from "./relief";
 import {
   districts,
   districtAt,
@@ -144,7 +145,9 @@ export function explore(
     $("gridNames").textContent = d.names.split(" · ").slice(1, 4).join(" · ");
     $("gridInfo").textContent =
       (Math.hypot(d.x - player.x, d.z - player.z) / 1000).toFixed(1) +
-      " km away · " +
+      " km away · ~" +
+      altitude(d.x, d.z).toLocaleString("en-US") +
+      " m elevation · " +
       (d.width === 16
         ? "Ring Road"
         : d.connected

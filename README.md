@@ -2,7 +2,7 @@
 
 [Play Open Nepal on GitHub Pages](https://sanjeevrae.github.io/Open-Nepal/)
 
-Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 15 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
+Explore Kathmandu, Lalitpur, Kirtipur and Bhaktapur as Bhattay Dai on foot or in one of 16 playable vehicle types. This single-player Three.js game has eight replayable jobs including a missing satchel, a two-stop tea delivery, a passenger ride and sparring. Select a job to travel to its starting point. Open Heritage to climb Swayambhu, hike through the forest or walk the Boudha kora. Finish a walk for Rs. 250 or inspect a landmark for a first-visit stamp and Rs. 100. Your cash, stamps, unlocked paint, topi color, introductions, quiz wins, audio preference and lighting persist in this browser.
 
 ## Personal bikes and helmets
 
@@ -14,13 +14,13 @@ The supplied helmet is simplified and compressed for WebGL with its original col
 
 ## Driving around Kathmandu
 
-NPCs drive the ambulance, black SUV, white SUV, red SUV, local bus, red bus, microbus, police pickup, cargo truck and Safa Tempo. They also pedal the bicycle and cycle rickshaw. Look for parked vehicles near the kerb. To try any of these 12 models, get off your current vehicle, stand in a clear area and choose **Pause → Park a vehicle nearby**. The choice stays selected until you board it or move out of range.
+NPCs drive the ambulance, black SUV, white SUV, red SUV, local bus, red bus, microbus, police pickup, cargo truck and Safa Tempo. They also ride the Hero motorcycle and pedal the bicycle and cycle rickshaw. Look for parked vehicles near the kerb. To try any of these 13 models, get off your current vehicle, stand in a clear area and choose **Pause → Park a vehicle nearby**. The choice stays selected until you board it or move out of range.
 
-Press **Enter** or tap the vehicle button beside a parked vehicle to approach, open the door or mount, and take control. The **Take** prompt on an occupied vehicle signals the driver to brake, then your character walks to the driver's side and pulls them out. A driver has a 35% chance of trying to reclaim the vehicle. Drive away within about three seconds to escape. Drivers cannot reclaim moving vehicles. **Enter** cancels the approach or gets you out once seated.
+Press **Enter** or tap the vehicle button beside a parked vehicle to approach, open the door or mount, and take control. The **Take** prompt on an occupied vehicle signals the driver to brake, then your character walks to the driver's side and pulls them out. A driver has a 35% chance of trying to reclaim the vehicle. Drivers on foot can chase for up to six seconds. Leave a 12 m gap to get clear. Drivers cannot reclaim moving vehicles. **Enter** cancels the approach or gets you out once seated.
 
-Drivers follow left-hand lanes and slow for traffic, crossing vehicles and the player on foot. Oriented vehicle footprints prevent cars driving through each other. A long queue or a blocked lane can still stop traffic. Nearby NPC taxis use the full taxi model. The distant taxi has separately baked vertex colours to keep its paint intact.
+Drivers follow left-hand lanes and slow for traffic, crossing vehicles and the player on foot. Oriented vehicle footprints prevent cars driving through each other. Drivers leave at least 2.85 m of following space in ordinary stopped queues and pull away in sequence. A long queue or a blocked lane can still stop traffic. Nearby NPC taxis use the full taxi model. The distant taxi has separately baked vertex colours to keep its paint intact.
 
-The fleet uses the 12 GLBs supplied for Open Nepal. Dimensions, axles, seats and door cuts are fitted estimates. The game uses procedural animations on single-piece source models. Some door seams and contact points may be visible during entry. See `tools/fleet.py` for the conversion steps and file names. It needs the original models, NumPy, Node, sharp and gltfpack.
+The fleet uses the original 12 supplied GLBs plus the Hero motorcycle. Dimensions, axles, seats and door cuts are fitted estimates. The game uses procedural animations on single-piece source models. Some door seams and contact points may be visible during entry. See `tools/fleet.py` for the conversion steps and file names. It needs the original models, NumPy, Node, sharp and gltfpack.
 
 Run `node traffic-check.mjs` with Node 24 for vehicle spacing, crossing and approach tests. With Vite on port 5173, run `node fleet-check.mjs` for all models and `TOUCH=1 node fleet-check.mjs` for a touch sample. After a production build, run `node fleet-release.mjs` against the preview server on port 4173 or pass the published URL to compare assets and drive the white SUV.
 
@@ -126,9 +126,17 @@ Press Tab or tap the minimap. Travel to district opens the landmark list. Drag t
 
 The 26 km square is centred 2.5 km east and 1.5 km south of 85.32 E, 27.70 N. It includes Kathmandu, Patan, Kirtipur and Bhaktapur. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The distributed adapted database is in public/map. Source hashes, terrain, material and license details are in public/licenses/map.txt. The three Asphalt 02 maps from Poly Haven are CC0. The four facade patterns in valley-fronts.webp are original AI-generated tile artwork. Meshes and site reconstructions are original approximations.
 
-The database includes 445,393 building footprints, 18,752 tagged heights or levels, 439,832 road and path segments, 15,554 watercourse segments and 3,293 open-space or water polygons. The renderer makes substitutions at the fictional starting market and at selected heritage sites. Search includes 2,256 named places plus 3,602 named education and health records, including duplicates. Geographic coverage is bounded, omits relation-only shapes and depends on the completeness of OSM tags. Sites outside the window, interiors, full conservation detail, exact sculptures and faithful replicas of individual facades are beyond this build. Many structures use repeated textures and estimated heights. Statues use representative designs. The road graph ignores one-way restrictions and grade separation. Some roads may overlap structures or waterways. This game is unsuitable for navigation.
+The base OpenStreetMap database includes 445,393 building footprints, 18,752 tagged heights or levels, 439,832 road and path segments, 15,554 watercourse segments and 3,293 open-space or water polygons. The renderer makes substitutions at the fictional starting market and at selected heritage sites. Search includes 2,256 named places plus 3,602 named education and health records, including duplicates. Geographic coverage is bounded, omits relation-only shapes and depends on the completeness of OSM tags. Sites outside the window, interiors, full conservation detail, exact sculptures and faithful replicas of individual facades are beyond this build. Many structures use repeated textures and estimated heights. Statues use representative designs. The road graph ignores one-way restrictions and grade separation. Some roads may overlap structures or waterways. This game is unsuitable for navigation.
 
-Nyatapola, Changu Narayan and other valley locations complement the heritage walks. No Google geometry or imagery is bundled.
+Nyatapola, Changu Narayan and other valley locations complement the heritage walks. The game includes a separate layer of [Google Open Buildings v3](https://sites.research.google/gr/open-buildings/) polygons under ODbL 1.0. There are 65,349 additional footprints in 6,928 streaming cells. No Street View or Google Earth imagery is bundled.
+
+### Valley terrain and additional buildings
+
+Try **G → G29 → Walk here** in Budhanilkantha or **G → C09 → Drive here** in Tarakeshwar to see new buildings. The **G** travel grid shows an approximate elevation for each start. The map shading and the game terrain share a filtered 40 m grid made from 64 Tilezen Terrarium tiles. The atlas shows the uncompressed relief. Gameplay scales elevation differences to 48% and blends the central city into the original hand-built grades over 1 km.
+
+Infill uses Google's 0.789 cutoff for 90% estimated detection precision in cell 39f. This is a regional estimate. It does not guarantee accurate outlines, heights or positions. The compiler keeps clear of mapped buildings, roads, footways, open spaces, protected sites and travel starts. It appends the remaining shapes at load time, keeping all existing building indices intact. Each row in `public/map/infill.bin` contains a height in decimetres followed by alternating X and Z coordinates in half metres. Heights are inferred from size and the buildings use the game's existing materials and collision system. The separate approaches.bin file ties 24,403 street-facing walls to nearby lanes with illustrative paving. Entries are keyed by cell and supplemental building index. Each holds a wall index, curb X and Z in half metres and half the path width in decimetres. Rebuild it whenever you replace infill.bin.
+
+**Pause → City sights** opens 20 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
 
 ### Swayambhu
 
@@ -154,7 +162,7 @@ The additional gzip JSON file public/map/detail.bin contains attributes for 89,4
 
 ### Rebuilding data
 
-From this folder, with Python packages osmium, shapely (2.x), numpy and scipy installed, provide a Geofabrik Nepal PBF and the compressed AWS elevation tile named in the credits. Use a fresh scratch directory for raw tiles. The following optional pipeline replaces the bundled map. Use a clean checkout without stale output files.
+From this folder, with Python packages osmium, shapely (2.x), numpy, scipy and Pillow installed, provide a Geofabrik Nepal PBF and the Google Open Buildings 39f gzip archive linked in public/licenses/map.txt. The terrain script downloads and caches the Terrarium PNGs. Use a fresh scratch directory for raw tiles. The following optional pipeline replaces the bundled map. Use a clean checkout without stale output files.
 
 ```
 python tools/valley.py /tmp/nepal.pbf /tmp/valley
@@ -164,11 +172,14 @@ python tools/commons.py /tmp/nepal.pbf
 python tools/survey.py /tmp/nepal.pbf /tmp/valley-attributes.jsonl.gz
 python tools/detail.py /tmp/valley-attributes.jsonl.gz
 python tools/patan.py /tmp/valley-attributes.jsonl.gz
-python tools/relief.py /tmp/dem.gz
+python tools/relief.py /tmp/terrarium
 mkdir -p /tmp/core-city
 git archive 08a7bf1 public/map | tar -x -C /tmp/core-city
 cp /tmp/core-city/public/map/streets.bin public/map/
 python tools/merge_tags.py /tmp/core-city/public/map
+python tools/open_buildings.py /tmp/39f_buildings.csv.gz
+python tools/approaches.py
+python tools/check_layers.py
 ```
 
 Keep the legacy site models in src/sites.json. For reproducibility, use a fresh temporary directory and clear old tile bundles before repacking. The imported street names and building tags use the older city data described below.

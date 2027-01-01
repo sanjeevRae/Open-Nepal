@@ -102,6 +102,7 @@ try {
     await page.fill("#gridQuery", id);
     await press("Enter");
     assert.equal(await page.textContent("#gridCode"), id);
+    assert.match(await page.textContent("#gridInfo"), /~[0-9,]+ m elevation/);
     if (first) await snap("overview");
     await act(ride ? "#gridRide" : "#gridWalk");
     await ready();

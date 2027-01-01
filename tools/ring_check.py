@@ -11,6 +11,7 @@ root = Path("qa-output/grid")
 root.mkdir(exist_ok=True, parents=True)
 g = nx.Graph()
 buildings = []
+infill = json.load(gzip.open('public/map/infill.bin'))
 for p in sorted(Path("public/map").glob("*_*.bin")):
     for key, (roads, builds, *_) in json.load(gzip.open(p)).items():
         if max(map(abs, map(int, key.split("_")))) > 22:
@@ -18,7 +19,7 @@ for p in sorted(Path("public/map").glob("*_*.bin")):
         for w, x, z, u, v in roads:
             if w == 16:
                 g.add_edge((x, z), (u, v))
-        for b in builds:
+        for b in builds + [row[1:] for row in infill.get(key, [])]:
             if len(b) > 5:
                 buildings.append(Polygon(list(zip(b[::2], b[1::2]))))
 tree = STRtree(buildings)

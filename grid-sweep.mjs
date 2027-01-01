@@ -54,6 +54,8 @@ try {
     }
     console.log("Sweep routes " + road.size + " drive " + walk.size + " walk");
     const [keys] = await data("index");
+    const infill = await data("infill");
+    let newBuildings = 0;
     const w = new World(new G(), new Set(keys));
     const results = [];
     const spans = new Map();
@@ -73,8 +75,18 @@ try {
           for (let i = 0; i < 9 && w.pending.size; i++) w.tick();
           if (++tries > 500) throw new Error("streaming timed out in " + id);
         }
-        for (const [key, cell] of w.loaded)
-          if (cell.full) spans.set(key, cell.mesh.userData.utilitySpans ?? 0);
+        for (const [key, cell] of w.loaded) {
+          if (!cell.full || spans.has(key)) continue;
+          spans.set(key, cell.mesh.userData.utilitySpans ?? 0);
+          // Confirm that supplemental geometry reached the live collision
+          // layer. Count matching outlines, including across cell boundaries.
+          if (infill[key]) {
+            const footprints = new Set(cell.blocks.map(({ a }) => a.join(",")));
+            for (const [, ...points] of infill[key])
+              if (footprints.has(points.map((v) => v / 2).join(",")))
+                newBuildings++;
+          }
+        }
         const ok =
           [...w.want.keys()].every((k) => w.loaded.get(k)?.full) &&
           w.loaded.has(Math.floor(x / 240) + "_" + Math.floor(z / 240));
@@ -142,6 +154,8 @@ try {
           " exceptions",
       );
     }
+    console.log("Sweep Google building colliders", newBuildings);
+    if (!newBuildings) throw Error("No Open Buildings colliders loaded");
     const active = [...spans.values()].filter((n) => n > 0);
     if (!active.length || active.some((n) => !Number.isInteger(n) || n > 14))
       throw new Error("Invalid overhead connections");

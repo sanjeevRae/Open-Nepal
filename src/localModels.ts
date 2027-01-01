@@ -1,0 +1,240 @@
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { places, type Place } from "./neighborhoods";
+
+const active = new Map<Place, T.Group>();
+const replacements = new Set<string>();
+const fallback = new Map<Place, T.Mesh>();
+export const hasReplacement = (name: string) => replacements.has(name);
+
+// World tiles own these low-detail stand-ins, including geometry disposal.
+const plaster = new T.MeshLambertMaterial({ color: 0xb69982 });
+export function lotFallback(root: T.Group, place: Place) {
+  const { width, height, depth, x, z, yaw } = place;
+  const geo = new T.BoxGeometry(width, height, depth);
+  geo.rotateY(yaw);
+  geo.translate(x, height / 2, z);
+  const mesh = new T.Mesh(geo, plaster);
+  root.add(mesh);
+  mesh.visible = !active.has(place);
+  fallback.set(place, mesh);
+  geo.addEventListener("dispose", () => {
+    if (fallback.get(place) === mesh) fallback.delete(place);
+  });
+}
+export function nearStop({ x, z }: T.Vector3) {
+  for (const p of active.keys())
+    if (
+      (p.id === "stop-blue" || p.id === "stop-green" || p.id === "shelter") &&
+      Math.hypot(x - p.x, z - p.z) < 4.2
+    )
+      return true;
+  return false;
+}
+export function localFood({ x, z }: T.Vector3) {
+  for (const p of active.keys()) {
+    if (p.id === "panipuri" && Math.hypot(x - p.x, z - p.z) < 3.4) return 2;
+    if (p.id !== "momo" && p.id !== "tea") continue;
+    const d = p.depth! / 2;
+    if (
+      Math.hypot(x - p.x - d * Math.sin(p.yaw), z - p.z - d * Math.cos(p.yaw)) <
+      3.5
+    )
+      return p.id === "momo" ? 1 : 0;
+  }
+  return -1;
+}
+export function localHit(x: number, z: number, r: number) {
+  for (const p of active.keys()) {
+    if (p.site || p.lot || Math.abs(x - p.x) > 9 || Math.abs(z - p.z) > 9)
+      continue;
+    const c = Math.cos(p.yaw),
+      s = Math.sin(p.yaw);
+    let u = (x - p.x) * c - (z - p.z) * s,
+      v = (z - p.z) * c + (x - p.x) * s;
+    const w = p.width ?? 0.56,
+      d = p.depth ?? 0.52;
+    switch (p.id) {
+      case "skybridge":
+      case "gwarko":
+      case "grass":
+      case "monkey":
+      case "dog-a":
+      case "dog-b":
+        continue;
+      case "boudha-gate":
+        if (
+          Math.abs(u) > 1.99 - r &&
+          Math.abs(u) < 4.72 + r &&
+          Math.abs(v) < 1.25 + r
+        )
+          return true;
+        continue;
+      case "shelter":
+      case "stop-green":
+      case "stop-blue":
+      case "falcha":
+        if (
+          Math.abs(u) < w / 2 + r &&
+          Math.abs(v) < d / 2 + r &&
+          (v < -0.1 + r || Math.abs(u) > w / 2 - 0.25 - r)
+        )
+          return true;
+        continue;
+      case "lamp":
+      case "signal":
+      case "heritage-lamp":
+        if (p.id === "signal") u += 1.68;
+        if (p.id === "lamp") u += 0.67;
+        if (Math.hypot(u, v) < 0.19 + r) return true;
+        continue;
+      case "booth-a":
+      case "booth-b":
+      case "chaitya":
+        if (Math.hypot(u, v) < w * 0.36 + r) return true;
+        continue;
+    }
+    if (Math.abs(u) < w * 0.46 + r && Math.abs(v) < d * 0.46 + r) return true;
+  }
+  return false;
+}
+
+function dispose(root: T.Group) {
+  root.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    obj.geometry.dispose();
+    for (const texture of new Set(Object.values(obj.material))) {
+      if (!(texture instanceof T.Texture)) continue;
+      texture.dispose();
+      texture.image?.close?.();
+    }
+    obj.material.dispose();
+  });
+}
+
+const pending = new Set<string>();
+export const localState = () => ({
+  active: [...active.keys()].map((p) => p.id),
+  pending: [...pending],
+});
+export function streamModels(
+  scene: T.Scene,
+  elevation: (x: number, z: number) => number,
+) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const library = new Map<string, T.Group>();
+  const retry = new Map<string, number>();
+  const wanted = new Set<Place>();
+  let lastX = Infinity,
+    lastZ = Infinity,
+    dirty = true,
+    nextCheck = 0;
+  function show(p: Place, template: T.Group) {
+    const model = template.clone();
+    const root = new T.Group();
+    const bounds = new T.Box3();
+    bounds.min.fromArray(template.userData.bounds.min);
+    bounds.max.fromArray(template.userData.bounds.max);
+    const dim = bounds.getSize(new T.Vector3());
+    const anchor = bounds.getCenter(new T.Vector3());
+    anchor.y = bounds.min.y;
+    model.position.sub(anchor);
+    root.add(model);
+    root.name = p.id;
+    root.scale.set(
+      p.width ? p.width / dim.x : p.height / dim.y,
+      p.height / dim.y,
+      p.depth ? p.depth / dim.z : p.height / dim.y,
+    );
+    root.rotation.y = p.yaw;
+    root.position.set(p.x, elevation(p.x, p.z) + p.lift, p.z);
+    if (p.id === "lamp" || p.id === "heritage-lamp")
+      root.userData.lamps = [root.position.clone()];
+    scene.add(root);
+    active.set(p, root);
+    if (p.site) replacements.add(p.site);
+    const proxy = fallback.get(p);
+    if (proxy) proxy.visible = false;
+  }
+  async function load(id: string) {
+    pending.add(id);
+    try {
+      const { scene: root } = await loader.loadAsync("./local/" + id + ".glb");
+      root.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        o.castShadow = o.receiveShadow = true;
+        if (o.material.map) o.material.map.anisotropy = 4;
+        if (["hiti", "school", "skybridge", "gwarko", "tree"].includes(id))
+          o.material.side = T.DoubleSide;
+      });
+      const bounds = new T.Box3().setFromObject(root, true);
+      root.userData.bounds = {
+        min: bounds.min.toArray(),
+        max: bounds.max.toArray(),
+      };
+      library.set(id, root);
+      retry.delete(id);
+    } catch (error) {
+      retry.set(id, performance.now() + 30000);
+      console.warn("Unable to load local model", id, error);
+    } finally {
+      pending.delete(id);
+      dirty = true;
+    }
+  }
+  return (p: T.Vector3, lite: boolean) => {
+    const now = performance.now();
+    if (
+      !dirty &&
+      Math.abs(p.x - lastX) + Math.abs(p.z - lastZ) < 1.8 &&
+      now < nextCheck
+    )
+      return;
+    nextCheck = now + 1500;
+    lastX = p.x;
+    lastZ = p.z;
+    dirty = false;
+    wanted.clear();
+    const demand = new Map<string, number>();
+    for (const site of places) {
+      const dx = p.x - site.x,
+        dz = p.z - site.z;
+      const r =
+        site.range * (lite && site.range < 200 ? 0.74 : 1) +
+        (active.has(site) ? 12 : 0);
+      if (dx * dx + dz * dz > r * r) continue;
+      wanted.add(site);
+      const score = (dx * dx + dz * dz) / (r * r);
+      demand.set(site.id, Math.min(demand.get(site.id) ?? Infinity, score));
+    }
+    for (const [site, model] of active) {
+      if (wanted.has(site)) continue;
+      scene.remove(model);
+      active.delete(site);
+      if (site.site) replacements.delete(site.site);
+      const proxy = fallback.get(site);
+      if (proxy) proxy.visible = true;
+    }
+    for (const site of wanted) {
+      const template = library.get(site.id);
+      if (template && !active.has(site)) show(site, template);
+    }
+    // Avoid a burst of decodes when fast travelling to a different district.
+    // Evict only templates without instances, since clones share GPU resources.
+    for (const [id] of [...demand].sort((a, b) => a[1] - b[1])) {
+      if (library.has(id) || pending.has(id) || (retry.get(id) ?? 0) > now)
+        continue;
+      if (pending.size >= (lite ? 2 : 4)) break;
+      void load(id);
+    }
+    let spare = library.size - demand.size;
+    for (const [id, template] of library) {
+      if (spare <= (lite ? 5 : 10)) break;
+      if (demand.has(id)) continue;
+      library.delete(id);
+      dispose(template);
+      spare--;
+    }
+  };
+}

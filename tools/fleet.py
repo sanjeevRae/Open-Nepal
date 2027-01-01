@@ -1,7 +1,7 @@
 """Run from a work directory with the user GLBs named as below.
 Install gltfpack 1.3 and sharp locally. Prepare each with gltfpack -i NAME.glb
 -o NAME-fine.glb -si 0.014 -noq (0.017 for local bus, police, truck, rickshaw).
-Use -si 0.019 for scooter. Keep UV seams. Run python /path/to/tools/fleet.py NAME to write public/fleet.
+Use -si 0.019 for scooter and 0.010 for hero. Keep UV seams. Run python /path/to/tools/fleet.py NAME to write public/fleet.
 """
 
 import json
@@ -55,8 +55,9 @@ names = [
     "svu-red",
     "truck",
     "scooter",
+    "hero",
 ]
-lengths = [4.68, 4.74, 1.83, 8.5, 5.03, 4.47, 9.15, 2.58, 3.44, 4.78, 4.71, 7.6, 1.9]
+lengths = [4.68, 4.74, 1.83, 8.5, 5.03, 4.47, 9.15, 2.58, 3.44, 4.78, 4.71, 7.6, 1.9, 2.13]
 # Front/rear axle Z, wheel radius, tyre centre X, half tread width (metres).
 axles = [
     (-1.56, 1.44, 0.315, 0.77, 0.155),
@@ -72,8 +73,9 @@ axles = [
     (-1.41, 1.28, 0.403, 0.85, 0.17),
     (-2.47, 1.61, 0.559, 1.09, 0.30),
     (-0.714, 0.628, 0.237, 0, 0.056),
+    (-0.746, 0.598, 0.318, 0, 0.053),
 ]
-turns = [2, 2, -1, 2, 2, -1, 2, 1, 2, 2, 2, 2, -1]
+turns = [2, 2, -1, 2, 2, -1, 2, 1, 2, 2, 2, 2, -1, -1]
 
 
 def orient(name, detail="-fine"):
@@ -115,7 +117,7 @@ x, y, z = p[faces].mean(axis=1).T
 for label, axle in [("Front", front), ("Rear", rear)]:
     if name == "scooter" and label == "Rear":
         r = 0.22
-    single = name in ("cycle", "scooter") or (
+    single = name in ("cycle", "scooter", "hero") or (
         label == "Front" and name in ["ricksha", "safa-tempo"]
     )
     for side in ([0] if single else [-1, 1]):
@@ -124,7 +126,7 @@ for label, axle in [("Front", front), ("Rear", rear)]:
         radius = np.hypot(z - axle, y - r)
         mask = (radius < r * 1.015) & (abs(x - offset) < tread)
         mask &= (y < r * 0.77) | (
-            radius < r * (0.955 if name in ["cycle", "ricksha"] else 0.86)
+            radius < r * (0.955 if name in ["cycle", "ricksha", "hero"] else 0.86)
         )
         if name == "scooter":
             # Do not spin the brake housing, kickstand or engine with the tyres.

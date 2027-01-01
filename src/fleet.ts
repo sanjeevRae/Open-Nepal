@@ -216,6 +216,24 @@ export const fleet = [
     2.93,
     21,
   ),
+  {
+    ...vehicle(
+      "hero",
+      "Hero motorcycle",
+      1,
+      2.14,
+      1.34,
+      0,
+      0.057,
+      0.21,
+      0,
+      0,
+      0,
+      0,
+      29,
+    ),
+    poweredBike: true,
+  },
 ];
 export const cabSpec = vehicle(
   "taxi",

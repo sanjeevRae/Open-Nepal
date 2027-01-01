@@ -1,3 +1,5 @@
+import { localHit, streamModels, lotFallback } from "./localModels";
+import { lots } from "./neighborhoods";
 import { crossing } from "./kaushaltar";
 import { setts, hatch, footShade } from "./lane";
 import { Distribution } from "./distribution";
@@ -26,7 +28,7 @@ import {
   lamp,
   monuments,
 } from "./valley";
-import { local, canopy } from "./street";
+import { local, canopy, hedge } from "./street";
 import { contour, elevation as terrain } from "./relief";
 export let tags: Record<string, Record<number, number>> = {};
 export function setTags(t: typeof tags) {
@@ -128,6 +130,19 @@ export async function data(k: string) {
   ).json();
 }
 type TileData = [Path[], Path[], Path[], Path[], number[]];
+// Keep all OSM indices intact. The supplemental layer is keyed by the
+// same 240 m cells. Each row stores estimated decimetres, then half-metre XZ.
+let infill: Record<string, Path[]> = {};
+// Optional illustrative paths, indexed by the local (supplemental) house ID.
+// [front edge, curb X and Z in half metres, path half-width in decimetres].
+type Approach = [number, number, number, number];
+let approaches: Record<string, Record<number, Approach>> = {};
+export async function loadBuildings() {
+  [infill, approaches] = await Promise.all([
+    data("infill"),
+    data("approaches").catch(() => ({})),
+  ]);
+}
 const bundles = new Map<string, Promise<Record<string, TileData>>>();
 async function chunk(k: string) {
   const id = k
@@ -144,7 +159,17 @@ async function chunk(k: string) {
       }),
     );
   }
-  return (await bundles.get(id)!)[k];
+  const original = (await bundles.get(id)!)[k];
+  const additions = infill[k];
+  if (!original || !additions) return original;
+  const [roads, houses, rivers, parks, heights] = original;
+  return [
+    roads,
+    houses.concat(additions.map((row) => row.slice(1))),
+    rivers,
+    parks,
+    heights.concat(additions.map((row) => row[0])),
+  ] as TileData;
 }
 const walls = new T.MeshLambertMaterial({
   side: T.DoubleSide,
@@ -695,6 +720,8 @@ function tile(
       }
     }
   }
+  const firstExtra = houses.length - (infill[k]?.length ?? 0);
+  let entrances = 0;
   let traditional = 0,
     tanks = 0;
   for (let [j, arr] of [parks, houses].entries())
@@ -712,6 +739,19 @@ function tile(
       let bb = new T.Box2().setFromPoints(pts),
         x = (bb.min.x + bb.max.x) / 2,
         z = (bb.min.y + bb.max.y) / 2;
+      // The newer map includes the old school footprint and an additional
+      // circular outline for the tower base. Both belong to heritage.ts.
+      if (
+        j &&
+        ((k === "-3_-4" && index === 80) || (k === "-4_-1" && index === 188))
+      )
+        continue;
+      const lot = j && lots.get(k + ":" + index);
+      if (lot) {
+        blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
+        lotFallback(mesh, lot);
+        continue;
+      }
       if (
         j &&
         (boudhaDistance(x, z) < 48 ||
@@ -1005,6 +1045,86 @@ function tile(
       }
       blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
       const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
+      const entry =
+        full && index >= firstExtra && approaches[k]?.[index - firstExtra];
+      if (entry) {
+        const [edge, a, b, half] = entry;
+        const from = pts[edge],
+          to = pts[(edge + 1) % pts.length];
+        const span = from.distanceTo(to);
+        const X = (from.x + to.x) / 2,
+          Z = (from.y + to.y) / 2;
+        const dx = (to.x - from.x) / span,
+          dz = (to.y - from.y) / span;
+        const depth = Math.hypot(X - a / 2, Z - b / 2);
+        // A broad doorstep, tapering into an approach that stops under
+        // the road surface. Split long walks to follow the terrain.
+        const strip = (t: number, side: number, trim = 0) => {
+          const radius = T.MathUtils.lerp(
+            Math.min(span * 0.47, 4.8),
+            half / 10,
+            T.MathUtils.smoothstep(t * depth, 0.8, 3.2),
+          );
+          return [
+            X + (a / 2 - X) * t + dx * (radius + trim) * side,
+            -0.042,
+            Z + (b / 2 - Z) * t + dz * (radius + trim) * side,
+          ];
+        };
+        const walk =
+          style % 3 === 0 ? concrete : style % 3 === 1 ? aprons : brickLane;
+        const steps = Math.ceil(depth / 1.4),
+          plant = random(style + 67);
+        const border = style % 2 ? -1 : 1;
+        for (let s = 0; s < steps; s++) {
+          const start = s / steps,
+            end = (s + 1) / steps;
+          walk.add(
+            [strip(start, -1), strip(start, 1), strip(end, 1), strip(end, -1)],
+            "#e8dfcf",
+          );
+          // Keep the edging in the same batch as the paving. Low planting
+          // leaves the middle of the approach and the kerb clear.
+          for (const side of [-1, 1]) {
+            walk.add(
+              [
+                strip(start, side),
+                strip(start, side, 0.16),
+                strip(end, side, 0.16),
+                strip(end, side),
+              ],
+              s % 2 ? "#9a8f7e" : "#84796a",
+            );
+            if (
+              start * depth > 1 &&
+              end * depth < depth - 1.1 &&
+              (side === border || home) &&
+              plant() > 0.22
+            ) {
+              const [px, , pz] = strip((start + end) / 2, side, 0.52);
+              if (!avoidTree(px, pz)) hedge(props, px, pz, plant);
+            }
+          }
+        }
+        // Reuse the local gates, balcony rails, shutters and planters.
+        // Bound detail per full-resolution cell in dense neighbourhoods.
+        if (entrances < 8 && span >= 4.5 && span <= 16 && !school && !shop) {
+          entrances++;
+          streetHouse(
+            props,
+            from,
+            to,
+            h,
+            stories,
+            0.88,
+            style,
+            home,
+            !pitched,
+            false,
+            network,
+          );
+        }
+      }
       const extra = lotStudy?.[0][index];
       const customFront =
         full && !court && !school && !adjusted && !shop && extra;
@@ -1593,6 +1713,7 @@ export function environment(scene: T.Scene) {
   let shrine = courtyard(scene);
   const { root: start, glow } = district();
   scene.add(start);
+  const stream = streamModels(scene, elevation);
   const sites = heritage(scene),
     show = monuments(scene);
   start.userData.lamps = [];
@@ -1712,6 +1833,7 @@ export function environment(scene: T.Scene) {
       );
     }
     sun.position.copy(sunDir.value).add(sun.target.position);
+    stream(p, lite);
     sites(p);
     shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
@@ -1839,6 +1961,7 @@ export class World {
     }
   }
   blocked(x: number, z: number, clearance = 0) {
+    if (localHit(x, z, clearance)) return true;
     let q = along(x, z);
     // The approach to the market has a cart, pole and tree line on the pavement.
     const side = Math.abs(q.x);

@@ -7,11 +7,32 @@ SHA256 59c7ffd2fdc8438ef9c1c0cfe5f129e7e0094248bc8946fab86aa4e4a3ce3af6
 Coordinates converted to a local projection, clipped and simplified. Heights and levels used where present.
 index.bin, places.bin and all map bundles are gzip-compressed UTF-8 JSON.
 
-Elevation: derived from AWS Terrain Tiles / Skadi N27E085
-https://s3.amazonaws.com/elevation-tiles-prod/skadi/N27/N27E085.hgt.gz
-SHA256 a0db33f173a26e557fdc9393637118989cea02faeebaab5d287cf6460b40a9dc
-Terrain data sources include SRTM (NASA/USGS). See https://github.com/tilezen/joerd/blob/master/docs/attribution.md
-Elevation is filtered and vertically compressed for gameplay.
+Supplementary footprints © Google Research, Open Buildings v3, S2 cell 39f
+https://sites.research.google/gr/open-buildings/
+Source https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/39f_buildings.csv.gz
+MD5 (base64) SvZPW5Crsvx7vJyfR/8hWQ==
+Thresholds https://storage.googleapis.com/open-buildings-data/v3/score_thresholds_s2_level_4.csv
+Used under the Open Database License 1.0 linked above. Detections scoring
+at least 0.789 are filtered for size, public space, overlap and access,
+then simplified on a half-metre grid. Heights and appearance are estimated.
+The adapted database and transformation code are available under ODbL at
+https://github.com/sanjeevRae/Open-Nepal/blob/main/public/map/infill.bin
+https://github.com/sanjeevRae/Open-Nepal/blob/main/tools/open_buildings.py
+
+map/approaches.bin is part of the same ODbL database. It combines the
+additional footprint edges with nearby OpenStreetMap road segments to
+place illustrative walks. Entrances are estimates, not surveyed locations.
+
+Elevation derived from Tilezen / Mapzen Terrain Tiles via AWS Open Data
+https://registry.opendata.aws/terrain-tiles/
+https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+Terrarium z13, x6034–6041, y3436–3443. SHA256 of PNGs in row-major order
+3f29625e18dafaaf18f31b8c1901eeeb91138ef59473eecc402a9503fd85df95
+Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
+Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+The 40 m elevation grid is filtered. The game compresses steep slopes
+and levels the central area around hand-built streets and landmarks.
 
 Asphalt 02, Poly Haven, CC0 https://polyhaven.com/a/asphalt_02
 1k diffuse, OpenGL normal and roughness maps.
@@ -58,3 +79,9 @@ The placement of street furniture and the shop names are illustrative.
 map/meadows.bin records hillside park coverage from the same ODbL map
 and src/commons.json in 10 m row spans. At AD20 one footprint in the
 frontage data is trimmed to leave room for the bend and pavement.
+
+The coordinates, rotations and lot dimensions in src/local-shops.json and
+src/local-streets.json use this same OpenStreetMap database. Transit furniture
+uses nearby stops and signals as reference points. Facades, people, props
+and site dimensions are artistic approximations. The additional GLBs in
+local/ and fleet/hero.glb are adapted from project-supplied models.

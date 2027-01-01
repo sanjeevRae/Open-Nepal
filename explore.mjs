@@ -106,7 +106,8 @@ try {
   await page.keyboard.up("w");
   await page.keyboard.up("a");
   assert((await state()).fallen > 0);
-  await run(146);
+  await run(420);
+  assert.equal((await state()).ride, true);
   assert.equal((await state()).fallen, 0);
   assert.equal((await state()).speed, 0);
   assert.deepEqual(errors, []);

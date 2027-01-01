@@ -87,6 +87,7 @@ const factoryRed = new T.Color(finishes[0][1]);
 const suvLens = new T.Vector4(0.69, 1.24, 0.205, 0.073);
 const rearLamps: Record<string, T.Vector4> = {
   "black-suv": suvLens,
+  hero: new T.Vector4(0, 0.87, 0.14, 0.105),
   scooter: new T.Vector4(0, 0.72, 0.19, 0.16),
   "svu-red": suvLens,
   "suv-white": suvLens,

@@ -1,0 +1,237 @@
+import { flyover, footbridge } from "./crossings";
+// Metres in the same projected coordinates as the map tiles. GLBs face +Z.
+// Site dimensions and pedestal offsets are fitted for gameplay.
+import sites from "./sites.json";
+import streets from "./local-streets.json";
+import shops from "./local-shops.json";
+
+export type Place = {
+  id: string;
+  x: number;
+  z: number;
+  yaw: number;
+  height: number;
+  width?: number;
+  depth?: number;
+  lift: number;
+  range: number;
+  lot?: string;
+  site?: string;
+};
+export const places: Place[] = [];
+export const lots = new Map<string, Place>();
+function place(
+  id: string,
+  x: number,
+  z: number,
+  yaw: number,
+  height: number,
+  width?: number,
+  depth?: number,
+  lift = 0,
+  range = 64,
+) {
+  const p: Place = { id, x, z, yaw, height, width, depth, lift, range };
+  places.push(p);
+  return p;
+}
+function landmark(
+  name: string,
+  id: string,
+  height: number,
+  w?: number,
+  d?: number,
+  base = 0,
+  yaw?: number,
+) {
+  const s = sites.find((o) => o.name === name && o.w > 10)!;
+  const p = place(
+    id,
+    s.x,
+    s.z,
+    yaw ?? s.angle,
+    height,
+    w ?? s.w,
+    d ?? s.d,
+    -base,
+    name === "Dharahara" ? 560 : 335,
+  );
+  p.site = name;
+}
+landmark("Dharahara", "dharahara", 79, 33, 33, 2.6);
+landmark("Pashupatinath", "pashupati", 22, 21, 21, 0.83);
+landmark("Krishna Mandir", "krishna", 17.4, 16, 16, 0.71);
+landmark("Durbar High School", "school", 19, 90.3, 17.5, 0.44);
+landmark("Taleju Bell", "bell", 6.6, 6.5, 5.4, 0.37);
+place("buddhas", -3530.6, -1779.3, -1.694, 13.85, 29, 10, -0.54, 325).site =
+  "Buddha Park";
+place("boudha-gate", 4118.7, -2294, -0.346, 10.3, 10.5, 10.5, -1.24, 192);
+place("prayer-wall", 4119.6, -2310, -1.24, 2.3, 6.6, 1.22, -0.06, 105);
+
+function building(
+  key: string,
+  id: string,
+  x: number,
+  z: number,
+  yaw: number,
+  w: number,
+  d: number,
+  h: number,
+) {
+  const p = place(
+    id,
+    x,
+    z,
+    yaw,
+    h,
+    w,
+    d,
+    id === "labim" ? -3.85 : id === "star" ? -1.08 : -0.08,
+    w > 20 ? 350 : 165,
+  );
+  p.lot = key;
+  lots.set(key, p);
+}
+building("2_-5:108", "city-center", 637.6, -1049.13, 2.92, 65, 59, 30);
+building("1_-4:329", "star", 299.27, -753.3, 1.32 + Math.PI, 46, 20, 28);
+building("-2_10:0", "labim", -291, 2523.59, 2.63, 72, 56, 26);
+const floors: Record<string, number> = {
+  tea: 6.4,
+  momo: 11.8,
+  house: 10.9,
+  flats: 14.6,
+};
+for (const [key, id, x, z, y, w, d] of shops as [
+  string,
+  string,
+  number,
+  number,
+  number,
+  number,
+  number,
+][]) {
+  building(key, id, x, z, y, w, d, floors[id]);
+}
+
+// Dimensions also drive the oriented footprint checks. Only the feet of
+// the gate and the backs of open shelters obstruct the player.
+export const sizes: Record<string, [number, number, number, number?]> = {
+  lamp: [7, 2.68, 1.46],
+  "heritage-lamp": [5.4, 2.1, 0.62],
+  pole: [6.1, 2.68, 1.18],
+  signal: [6.2, 3.82, 1.16],
+  "booth-a": [3.4, 3, 3, -0.26],
+  "booth-b": [3.4, 3.16, 3.16, -0.21],
+  "stop-blue": [2.87, 4.48, 1.52],
+  "stop-green": [2.86, 5, 2.85],
+  shelter: [3.32, 5, 3.1],
+  divider: [0.9, 1.12, 0.41],
+  cone: [0.82, 1, 0.57],
+  tree: [2.79, 6.5, 1.38],
+  grass: [0.72, 3.9, 0.92],
+  hiti: [3.12, 3.4, 5, -0.14],
+  falcha: [4.5, 5.9, 3.9, -0.14],
+  lion: [2.04, 3.44, 2.75, -0.09],
+  pyramid: [5.8, 8.9, 8.9, -0.32],
+  fountain: [2.15, 11.8, 12.8, -0.42],
+  chaitya: [3.3, 2, 2, -0.1],
+  "prayer-wall": [2.42, 6.95, 1.4, -0.06],
+};
+for (const [id, x, z, angle] of streets as [string, number, number, number][]) {
+  const [h, w, d, base] = sizes[id];
+  place(id, x, z, angle, h, w, d, base, w > 8 ? 220 : 107);
+}
+for (const [x, z] of [
+  [-710, -353.8],
+  [-738, -356.6],
+  [-768, -359.5],
+  [-804, -363.5],
+  [-835, -366.9],
+  [-859, -369.6],
+])
+  place("heritage-lamp", x, z, -0.108, 5.4, 2.1, 0.62, 0, 112);
+place("cone", 1339.7, 3770.73, -0.4324, 0.82);
+place("cone", 1336.55, 3769.2, -0.4324, 0.82);
+
+// People in these GLBs have fixed poses. Use them as stationary groups.
+// Moving traffic, residents and the player continue to use skinned rigs.
+place("bishesh", -577.5, -859.7, 1.25, 1.71);
+place("students", -577.6, -862.4, 1.96, 1.48);
+place("conductor", -578.1, -628.6, -1.31, 1.72);
+place("student", -578.19, -630.72, -1.88, 1.65);
+place("local", -578.26, -632, 1.74, 1.77);
+place("couple", 499.25, 2925.62, 1.38, 1.78);
+place("boju", 2840.7, -1155.5, 1.24, 1.54);
+place("basket", -1217.34, -475.9, 1.61, 1.72);
+place("porter", -1215.57, -476.7, -1.25, 1.94);
+place("jeni", -277.4, 2496, 2.7, 1.75);
+place("monkey", -2897.6, -1657.2, 1.69, 0.76);
+place("monkey", -2896.3, -1657.8, 1.17, 0.59);
+place("dog-a", -270, -654.18, 1.77, 0.48);
+place("dog-b", -185.16, -572.74, 1.6, 0.62);
+for (const [id, u, v, yaw, h] of [
+  ["panipuri", -10.52, -13, 1.42, 1.78],
+  ["manish", -9.27, -12, -2.33, 1.79],
+  ["elder", 10.22, -16, -1.52, 1.73],
+  ["dog-a", -9.83, -18, 0.66, 0.49],
+  ["grass", 11.22, -22, -Math.PI / 2, 0.8],
+  ["tree", -11.24, -26, Math.PI / 2, 2.35],
+] as [string, number, number, number, number][]) {
+  const a = 0.105;
+  place(
+    id,
+    -3658 + u * Math.cos(a) - v * Math.sin(a),
+    -1175 + v * Math.cos(a) + u * Math.sin(a),
+    yaw - a,
+    h,
+    undefined,
+    undefined,
+    0.14,
+  );
+}
+place(
+  "skybridge",
+  footbridge.x,
+  footbridge.z,
+  footbridge.yaw,
+  7.2,
+  20,
+  20,
+  0,
+  210,
+);
+place(
+  "gwarko",
+  flyover.x + 1.25 * Math.cos(flyover.yaw),
+  flyover.z - 1.25 * Math.sin(flyover.yaw),
+  flyover.yaw,
+  10.6,
+  25,
+  158,
+  -1,
+  335,
+);
+
+// Stand on a public approach. Last two coordinates are the look target.
+export const sights: [string, number, number, number, number, number?][] = [
+  ["Ring Road · Panipuri", -3660.1, -1187, -3667, -1189],
+  ["Ratna Park · Bus stop", -584.5, -631, -577, -630],
+  ["Ratna Park · Chiya", -270.8, -658, -271.8, -651, 0.16],
+  ["Bagbazar · Momo", -187.8, -568, -185.96, -577, 0.2],
+  ["Durbar High School", -563.5, -859.7, -590, -861, 0.34],
+  ["Boudha · Gateway", 4115.2, -2283.7, 4118.7, -2294, 0.37],
+  ["Swayambhu · Monkeys", -2894.3, -1654.1, -2897.6, -1657.2],
+  ["Buddha Park", -3553.9, -1781.8, -3530.6, -1779.3, 0.16],
+  ["Pashupatinath", 2850.7, -1147.7, 2826.4, -1159.5, 0.36],
+  ["Patan · Krishna Mandir", 505.5, 2929.4, 489.5, 2922.6, 0.42],
+  ["Patan · Taleju Bell", 471, 2984, 483.8, 2987.4, 0.18],
+  ["Patan · Dhunge dhara", 510.5, 2954.4, 517, 2954.4],
+  ["Basantapur · Prayer wheels", -1225, -476, -1225, -485],
+  ["Dharahara", -784, -110, -771.5, -60, 0.66],
+  ["New Road · Street lamps", -700, -359, -758, -361, 0.1],
+  ["Star Mall", 272.5, -758.5, 299, -753, 0.49],
+  ["City Centre", 648, -1093, 638, -1049, 0.29],
+  ["Labim Mall", -265, 2498, -291, 2523, 0.48],
+  ["Skybridge", -352, -747, -360, -724, 0.13],
+  ["Gwarko · Flyover", 1250.65, 3623.93, 1197, 3697, 0.04],
+];

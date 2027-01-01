@@ -1,28 +1,74 @@
 import * as T from "three";
+
+const size = 676,
+  spacing = 40,
+  compression = 0.48;
 let grid: Float32Array;
 export async function loadRelief() {
-  const r = await fetch("./relief.f32");
+  const r = await fetch("./relief.f32?v=terrarium13");
+  if (!r.ok) throw Error("Could not load Tilezen terrain");
   grid = new Float32Array(await r.arrayBuffer());
-  if (grid.length !== 676 ** 2) throw Error("Missing valley elevation");
+  if (grid.length !== size ** 2) throw Error("Missing valley elevation");
 }
-export function elevation(x: number, z: number) {
-  const a = T.MathUtils.clamp((x + 11000) / 40, 0, 674.999),
-    b = T.MathUtils.clamp((z + 12000) / 40, 0, 674.999);
-  const i = Math.floor(a) + 676 * Math.floor(b),
+function sample(x: number, z: number) {
+  const a = T.MathUtils.clamp((x + 11000) / spacing, 0, size - 1.001),
+    b = T.MathUtils.clamp((z + 12000) / spacing, 0, size - 1.001);
+  const i = Math.floor(a) + size * Math.floor(b),
     u = a % 1,
     v = b % 1;
-  // Keep the hand-authored walks, plazas and missions on their original grade.
+  return (
+    (grid[i] * (1 - u) + grid[i + 1] * u) * (1 - v) +
+    (grid[i + size] * (1 - u) + grid[i + size + 1] * u) * v
+  );
+}
+// The atlas uses the smoothed survey elevation, before gameplay levelling.
+export function altitude(x: number, z: number) {
+  return Math.round(1300 + sample(x, z) / compression);
+}
+export function elevation(x: number, z: number) {
+  // Keep hand-authored walks, plazas and missions on their original grade.
   const blend = T.MathUtils.smoothstep(
     Math.max(Math.abs(x), Math.abs(z)),
     4350,
     5350,
   );
-  if (!blend || !grid) return 0;
-  return (
-    blend *
-    ((grid[i] * (1 - u) + grid[i + 1] * u) * (1 - v) +
-      (grid[i + 676] * (1 - u) + grid[i + 677] * u) * v)
+  return blend && grid ? blend * sample(x, z) : 0;
+}
+
+// Bake relief once into the navigation atlas. Finite differences in real
+// metres give a fixed northwest light even when the minimap turns.
+export function shadeTerrain(ctx: CanvasRenderingContext2D) {
+  if (!grid) return;
+  const surface = document.createElement("canvas");
+  surface.width = surface.height = size;
+  const g = surface.getContext("2d")!;
+  const image = g.createImageData(size, size);
+  for (let z = 1; z < size - 1; z++) {
+    for (let x = 1; x < size - 1; x++) {
+      const i = x + z * size;
+      const dx = (grid[i + 1] - grid[i - 1]) / (2 * spacing * compression);
+      const dz =
+        (grid[i + size] - grid[i - size]) / (2 * spacing * compression);
+      const light = (0.54 * dx + 0.54 * dz + 0.65) / Math.hypot(1, dx, dz);
+      const hill = T.MathUtils.clamp(grid[i] / 140, 0, 1);
+      const v = 20 * (light - 0.65);
+      image.data[4 * i] = 37 + v + 2 * hill;
+      image.data[4 * i + 1] = 41 + v + 13 * hill;
+      image.data[4 * i + 2] = 39 + v + 6 * hill;
+      image.data[4 * i + 3] = 255;
+    }
+  }
+  g.putImageData(image, 0, 0);
+  ctx.save();
+  ctx.clip();
+  ctx.drawImage(
+    surface,
+    -11000 - spacing / 2,
+    -12000 - spacing / 2,
+    size * spacing,
+    size * spacing,
   );
+  ctx.restore();
 }
 export function contour(mesh: T.Mesh) {
   const p = mesh.geometry.attributes.position;

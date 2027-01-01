@@ -1,3 +1,4 @@
+import { hasReplacement } from "./localModels";
 import { frieze, valance, offering } from "./ornament";
 import { buddhaPark, parkX, parkZ, inPark } from "./buddhaPark";
 import { swayambhu, summitHit, summitWheel } from "./swayambhu";
@@ -547,7 +548,7 @@ export function heritage(scene: T.Scene) {
   return (p: V) => {
     const nearPark = Math.hypot(p.x - parkX, p.z - parkZ) < 320;
     if (nearPark && !park) park = buddhaPark(scene);
-    if (park) park.visible = nearPark;
+    if (park) park.visible = nearPark && !hasReplacement("Buddha Park");
     if (boudhaDistance(p.x, p.z) < 355 && !bauddha) bauddha = boudha(scene);
     if (bauddha) bauddha.visible = boudhaDistance(p.x, p.z) < 355;
     if (radius(p.x, p.z) < 420 && !terrace) terrace = hill(scene);
@@ -557,6 +558,7 @@ export function heritage(scene: T.Scene) {
       if (radius(s.x, s.z) < 28) continue; // Replaced by the supplied summit models.
       const distance = Math.hypot(p.x - s.x, p.z - s.z);
       const existing = models.get(s);
+      const replaced = hasReplacement(s.name) && s.w > 10;
       if (existing) {
         if (distance > 560) {
           scene.remove(existing);
@@ -565,10 +567,10 @@ export function heritage(scene: T.Scene) {
           });
           models.delete(s);
         }
-        existing.visible = distance < 330;
+        existing.visible = distance < 330 && !replaced;
         continue;
       }
-      if (distance > 330 || (built >= 1 && distance > 45)) continue;
+      if (replaced || distance > 330 || (built >= 1 && distance > 45)) continue;
       built++;
       const g = group(scene, s.x, elevation(s.x, s.z), s.z, s.angle);
       let size = 12,

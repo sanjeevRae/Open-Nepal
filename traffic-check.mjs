@@ -59,12 +59,12 @@ for (const spec of models) {
     const lane = { link: links[0], sign: 1 };
     assert(!a.place(lane, 98, [b]));
     assert(a.place(lane, 60, [b]));
-    for (let i = 0; i < 540; i++) {
+    for (let i = 0; i < 840; i++) {
       a.tick(dt, roads, [b], false);
-      assert(clearance(a.box, b) > 0.95);
+      assert(clearance(a.box, b) > 2.8);
       checks++;
     }
-    assert(a.box.speed < 0.1 && a.braking && clearance(a.box, b) < 1.9);
+    assert(a.box.speed < 0.1 && a.braking && clearance(a.box, b) < 4.3);
     for (let i = 0; i < 90; i++) a.tick(dt, roads, [], false);
     assert(a.box.speed > 3);
     const c = new TrafficCar(spec, 11);
@@ -97,3 +97,90 @@ console.log(
   models.length * 48,
   "boarding routes",
 );
+
+// An ambulance, bus, two-wheeler and taxi share one lane behind a hold.
+const queue = [fleet[0], fleet[3], scooter, cabSpec].map((spec, i) => {
+  const car = new TrafficCar(spec, 10);
+  assert(car.place({ link: links[0], sign: 1 }, 135 - 31 * i, []));
+  return car;
+});
+const starts = [];
+for (let frame = 0; frame < 1800; frame++) {
+  for (const [i, car] of queue.entries()) {
+    car.tick(
+      dt,
+      roads,
+      queue.filter((o) => o !== car).map((o) => o.box),
+      i === 0 && frame < 1320,
+    );
+    if (i) assert(clearance(queue[i - 1].box, car.box) > 2.8);
+    if (frame === 1319) {
+      assert(car.box.speed < 0.05);
+      if (i) assert(clearance(queue[i - 1].box, car.box) < 4.4);
+    }
+    if (frame >= 1320 && car.box.speed > 0.1 && starts[i] === undefined)
+      starts[i] = frame;
+  }
+}
+assert(
+  starts.length === 4 && starts.every((v, i) => !i || v > starts[i - 1] + 12),
+);
+console.log("Queue departure frames", starts);
+
+// Test the two levels separately, including both stair landings.
+const { flyover, footbridge, flyoverHeight, stairHeight } =
+  await import("./src/crossings.ts");
+function traverse(site, level, points) {
+  let previous = 0,
+    peak = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = points[i - 1],
+      [c, d] = points[i],
+      steps = Math.ceil(Math.hypot(a - c, b - d) / 0.08);
+    for (let k = 1; k <= steps; k++) {
+      const x = a + ((c - a) * k) / steps,
+        z = b + ((d - b) * k) / steps;
+      const next = level(
+        site.x + x * Math.cos(site.yaw) + z * Math.sin(site.yaw),
+        site.z - x * Math.sin(site.yaw) + z * Math.cos(site.yaw),
+        previous,
+      );
+      assert(Math.abs(next - previous) < 0.31);
+      previous = next;
+      peak = Math.max(peak, next);
+    }
+  }
+  assert(previous === 0);
+  return peak;
+}
+for (const sign of [-1, 1]) {
+  assert(
+    traverse(footbridge, stairHeight, [
+      [-11 * sign, -9 * sign],
+      [0, -9 * sign],
+      [0, 9 * sign],
+      [11 * sign, 9 * sign],
+    ]) > 5,
+  );
+  assert(
+    traverse(flyover, flyoverHeight, [
+      [sign * 2, -85 * sign],
+      [sign * 2, 85 * sign],
+    ]) > 5,
+  );
+}
+assert.equal(
+  traverse(footbridge, stairHeight, [
+    [-13, 0],
+    [13, 0],
+  ]),
+  0,
+);
+assert.equal(
+  traverse(flyover, flyoverHeight, [
+    [-14, 0],
+    [14, 0],
+  ]),
+  0,
+);
+console.log("PASS flyover and stairs in both directions and underneath");

@@ -1,3 +1,4 @@
+import { shadeTerrain } from "./relief";
 import { xs, zs } from "./grid";
 import { facilities, medical } from "./campus";
 import { destinations } from "./heritage";
@@ -36,6 +37,7 @@ export class MapView {
     c.closePath();
     c.fillStyle = "#252927";
     c.fill();
+    shadeTerrain(c);
     c.strokeStyle = "#859992";
     c.lineWidth = 10;
     c.setLineDash([45, 30]);

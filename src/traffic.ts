@@ -50,7 +50,7 @@ export function blockedMove(from: Body, to: Body, other: Body) {
 export function followingSpeed(self: Body, other: Body, cruise: number) {
   const dx = other.x - self.x,
     dz = other.z - self.z;
-  if (dx * dx + dz * dz > 900) return cruise;
+  if (dx * dx + dz * dz > 2025) return cruise;
   const sin = Math.sin(self.yaw),
     cos = Math.cos(self.yaw);
   const ahead = dx * sin - dz * cos;
@@ -86,11 +86,15 @@ export function followingSpeed(self: Body, other: Body, cruise: number) {
       return cruise;
   }
   const lead = Math.max(0, other.speed * c);
-  const space = Math.max(0, gap - 1.05);
+  // Keep a bumper gap even behind a stopped bicycle. Require a little
+  // extra space before moving off so the whole queue doesn't start at once.
+  const buffer = 2.85 + self.halfLength * 0.18;
+  const space = Math.max(0, gap - buffer);
+  if (self.speed < 0.05 && space < 0.52) return 0;
   return Math.min(
     cruise,
     Math.sqrt(lead * lead + 10 * space),
-    space / 1.05 + lead * 0.24,
+    space / 1.55 + lead * 0.1,
   );
 }
 
@@ -152,7 +156,15 @@ export class TrafficCar {
   place(lane: Lane, t: number, obstacles: Body[]) {
     const p = lanePosition(lane, t);
     const candidate = body(p, p.yaw, this.box, this.cruise);
-    if (obstacles.some((b) => clearance(candidate, b) < 3)) return false;
+    // Reject births inside a moving driver's headway in either direction.
+    for (const b of obstacles) {
+      if (
+        clearance(candidate, b) < 4 ||
+        followingSpeed(candidate, b, this.cruise) < this.cruise ||
+        (b.speed > 0 && followingSpeed(b, candidate, b.speed) < b.speed)
+      )
+        return false;
+    }
     Object.assign(this.box, p, { speed: this.cruise });
     this.lane = lane;
     this.stopped = this.steering = 0;

@@ -104,6 +104,26 @@ foliage.onBeforeCompile = (shader) => {
     #include <opaque_fragment>`,
   );
 };
+// Stagger crossed leaf cards so the low planting keeps its volume from
+// either side of a path. This shares the tree material and its lighting.
+export function hedge(g: G, x: number, z: number, r: () => number) {
+  const width = 0.67 + r() * 0.61,
+    height = width * (0.64 + 0.3 * r());
+  for (let i = 0; i < 3; i++) {
+    const leaves = panel(
+      g,
+      foliage,
+      x,
+      height * 0.39 - 0.09,
+      z,
+      width,
+      height,
+      (i * pi) / 3 + r() * 0.35,
+    );
+    leaves.rotation.order = "YXZ";
+    leaves.rotation.x = 0.16 + r() * 0.32;
+  }
+}
 export function tree(g: T.Object3D, x: number, z: number, r: () => number) {
   let t = group(g, x, 0, z);
   t.scale.setScalar(0.65 + r() * 0.51);

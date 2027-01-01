@@ -87,8 +87,8 @@ export function driving(
     .add(vehicle.position);
   a.g.quaternion.copy(vehicle.quaternion);
   seated(a, !spec?.saddle, classic, 1);
-  if (spec?.id === "scooter") {
-    scooterContact(a, spec, 1, steering);
+  if (spec && (spec.id === "scooter" || spec.id === "hero")) {
+    handlebarContact(a, spec, 1, steering);
   } else if (spec?.saddle && !spec.poweredBike) {
     const phase = travel * 1.89;
     // Opposing cranks and a narrower grip than the Bullet.
@@ -118,26 +118,33 @@ export function driving(
 
 // The grips rotate with the steering head. Ankle and palm targets are
 // measured in metres from the same origin as the two wheel axles.
-function scooterContact(
+function handlebarContact(
   a: Actor,
   spec: VehicleSpec,
   weight: number,
   steering = 0,
 ) {
+  const hero = spec.id === "hero";
   const seat = new V(0, spec.seatY, spec.seatZ);
   for (const sign of [-1, 1]) {
     const index = sign + 1;
     reach(
       a,
       index + 1,
-      new V(sign * 0.155, 0.4, -0.203).sub(seat).divide(a.g.scale),
+      (hero
+        ? new V(sign * 0.174, 0.374, 0.02)
+        : new V(sign * 0.155, 0.4, -0.203)
+      )
+        .sub(seat)
+        .divide(a.g.scale),
       new V(sign * 0.31, 0.14, -1),
       weight,
     );
-    const grip = new V(sign * 0.342, 1.021, 0.138).applyAxisAngle(
-      up,
-      -steering,
-    );
+    const grip = (
+      hero
+        ? new V(sign * 0.37, 1.105, 0.149)
+        : new V(sign * 0.342, 1.021, 0.138)
+    ).applyAxisAngle(up, -steering);
     grip.z -= 0.446;
     reach(
       a,
@@ -384,7 +391,8 @@ export function poseTransfer(
       spec.seatZ - (car ? 0.026 : bullet ? 0.3 : 0),
       weight,
     );
-    if (spec.id === "scooter") scooterContact(a, spec, s(p, 0.58, 1));
+    if (spec.id === "scooter" || spec.id === "hero")
+      handlebarContact(a, spec, s(p, 0.58, 1));
     // Raise the hips as the driver climbs into a tall cab.
     root.y += (spec.seatY - seatedY) * (car ? s(p, 0.32, 0.73) : settle);
   }
