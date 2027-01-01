@@ -23,6 +23,12 @@ map/approaches.bin is part of the same ODbL database. It combines the
 additional footprint edges with nearby OpenStreetMap road segments to
 place illustrative walks. Entrances are estimates, not surveyed locations.
 
+map/clearance.bin is a separate set of ODbL footprint corrections for
+the combined OpenStreetMap and Open Buildings map. It includes clipped
+edges and suppressed outlines at overlaps, landmarks, doors and mapped
+roads. The game uses approximate vehicle widths and custom model bounds.
+https://github.com/sanjeevRae/Open-Nepal/blob/main/tools/clearance.py
+
 Elevation derived from Tilezen / Mapzen Terrain Tiles via AWS Open Data
 https://registry.opendata.aws/terrain-tiles/
 https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png

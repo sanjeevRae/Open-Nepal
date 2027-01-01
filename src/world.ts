@@ -137,10 +137,17 @@ let infill: Record<string, Path[]> = {};
 // [front edge, curb X and Z in half metres, path half-width in decimetres].
 type Approach = [number, number, number, number];
 let approaches: Record<string, Record<number, Approach>> = {};
+// Empty ring = duplicate or no usable building left. All other rows are in
+// metres, in the same coordinate space as the West Kathmandu setbacks.
+let clearance: Record<string, Record<number, Path>> = {};
 export async function loadBuildings() {
-  [infill, approaches] = await Promise.all([
+  [infill, approaches, clearance] = await Promise.all([
     data("infill"),
     data("approaches").catch(() => ({})),
+    data("clearance").catch((e) => {
+      console.warn("Building corrections unavailable", e);
+      return {};
+    }),
   ]);
 }
 const bundles = new Map<string, Promise<Record<string, TileData>>>();
@@ -242,6 +249,33 @@ export function contains(a: number[], x: number, z: number) {
   return c;
 }
 type Block = { a: number[]; x: number; z: number; X: number; Z: number };
+// A correction can change the order and number of corners. Fit existing
+// shop trim only to the part of its original wall that still exists.
+function fitFront(edge: Path | undefined, pts: T.Vector2[]) {
+  if (!edge) return;
+  const [x, z, yaw, w, ...rest] = edge;
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  let best: Path | undefined;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i],
+      b = pts[(i + 1) % pts.length];
+    if (
+      Math.abs((a.x - x) * s + (a.y - z) * c) > 0.065 ||
+      Math.abs((b.x - x) * s + (b.y - z) * c) > 0.065
+    )
+      continue;
+    const u = (a.x - x) * c - (a.y - z) * s,
+      v = (b.x - x) * c - (b.y - z) * s;
+    const lo = Math.max(-w / 2, Math.min(u, v)),
+      hi = Math.min(w / 2, Math.max(u, v));
+    if (hi - lo < Math.max(2.8, best?.[3] ?? 0)) continue;
+    const t = (lo + hi) / 2;
+    best = [x + t * c, z - t * s, yaw, hi - lo, ...rest];
+  }
+  return best;
+}
+
 function tile(
   k: string,
   [roads, houses, rivers, parks, heights]: TileData,
@@ -720,6 +754,7 @@ function tile(
       }
     }
   }
+  const corrections = clearance[k];
   const firstExtra = houses.length - (infill[k]?.length ?? 0);
   let entrances = 0;
   let traditional = 0,
@@ -728,6 +763,8 @@ function tile(
     for (let [index, poly] of arr.entries()) {
       const water = !j && poly[0] === 1;
       if (!j) poly = poly.slice(1);
+      const correction = j ? corrections?.[index] : undefined;
+      if (correction?.length === 0) continue;
       // Use the same footprint for the full mesh, distant mesh and collider.
       const adjusted = j
         ? (westCells[k] ?? extraStreets[k])?.setbacks?.[index]
@@ -748,6 +785,23 @@ function tile(
         continue;
       const lot = j && lots.get(k + ":" + index);
       if (lot) {
+        // The supplied model replaces the old lot, including its collider.
+        // Do not leave the old footprint across an entrance.
+        const c = Math.cos(lot.yaw),
+          s = Math.sin(lot.yaw);
+        const w = lot.width! / 2,
+          d = lot.depth! / 2;
+        pts = [
+          [-w, -d],
+          [-w, d],
+          [w, d],
+          [w, -d],
+        ].map(
+          ([u, v]) =>
+            new T.Vector2(lot.x + u * c + v * s, lot.z - u * s + v * c),
+        );
+        a = pts.flatMap((p) => [p.x, p.y]);
+        bb.setFromPoints(pts);
         blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
         lotFallback(mesh, lot);
         continue;
@@ -774,6 +828,20 @@ function tile(
           ))
       )
         continue;
+      // Test the original centre against the old landmark exclusions first.
+      // Otherwise a shifted centroid could bring back a hidden duplicate.
+      const original = pts,
+        styleX = x,
+        styleZ = z;
+      if (correction) {
+        a = correction;
+        pts = [];
+        for (let i = 0; i < a.length; i += 2)
+          pts.push(new T.Vector2(a[i], a[i + 1]));
+        bb.setFromPoints(pts);
+        x = (bb.min.x + bb.max.x) / 2;
+        z = (bb.min.y + bb.max.y) / 2;
+      }
       if (!j && full && !water) {
         for (let i = 0; i < 6; i++) {
           const px = x + r() * 24 - 12,
@@ -791,8 +859,8 @@ function tile(
       const school = j && full ? institution(k, x, z, contains) : undefined;
       const recorded = j ? heights[index] / 10 : 0;
       const style = Math.abs(
-        Math.imul(Math.round(x * 11), 73856093) ^
-          Math.imul(Math.round(z * 7), 19349663),
+        Math.imul(Math.round(styleX * 11), 73856093) ^
+          Math.imul(Math.round(styleZ * 7), 19349663),
       );
       const use = sector || (tag >> 5) & 3;
       // For anonymous outbuildings on the edge of a court, avoid guessing
@@ -832,8 +900,10 @@ function tile(
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
-      const localShop = j && !school && streetDetails?.shops?.[index];
-      const shop = localShop || (j && !school && shops?.[index]);
+      const store = (edge: Path | undefined) =>
+        correction ? fitFront(edge, pts) : edge;
+      const localShop = j && !school && store(streetDetails?.shops?.[index]);
+      const shop = localShop || (j && !school && store(shops?.[index]));
       if (shop && h >= 2.9) {
         if (localShop) westShop(props, shop, h, style);
         else patanShop(props, shop, h, style);
@@ -845,6 +915,7 @@ function tile(
         full &&
         !school &&
         !shop &&
+        !correction &&
         traditional < 4 &&
         !form &&
         !facadeTone &&
@@ -976,7 +1047,13 @@ function tile(
         cyl(props, "#1b1a1e", x, h + 1.802, z, rw * 0.246, 0.13, 1, 10);
         cyl(props, "#767879", x + rw * 0.46, h + 1, z, 0.044, 2, 1, 6);
       }
-      if (full && pitched && pts.length <= 8 && contains(a, x, z)) {
+      if (
+        full &&
+        pitched &&
+        (!correction || pts.length === 4) &&
+        pts.length <= 8 &&
+        contains(a, x, z)
+      ) {
         const edge = (i: number, y = h) => [
           pts[i % pts.length].x,
           y,
@@ -1046,7 +1123,10 @@ function tile(
       blocks.push({ a, x: bb.min.x, z: bb.min.y, X: bb.max.x, Z: bb.max.y });
       const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
       const entry =
-        full && index >= firstExtra && approaches[k]?.[index - firstExtra];
+        full &&
+        !correction &&
+        index >= firstExtra &&
+        approaches[k]?.[index - firstExtra];
       if (entry) {
         const [edge, a, b, half] = entry;
         const from = pts[edge],
@@ -1125,7 +1205,17 @@ function tile(
           );
         }
       }
-      const extra = lotStudy?.[0][index];
+      let extra: [number, number] | undefined = lotStudy?.[0][index];
+      if (extra && correction) {
+        const edge = extra[0],
+          p = original[edge],
+          q = original[(edge + 1) % original.length];
+        const found = pts.findIndex((a, i) => {
+          const b = pts[(i + 1) % pts.length];
+          return (a.equals(p) && b.equals(q)) || (a.equals(q) && b.equals(p));
+        });
+        extra = found < 0 ? undefined : [found, extra[1]];
+      }
       const customFront =
         full && !court && !school && !adjusted && !shop && extra;
       if (customFront && extra) {

@@ -56,6 +56,9 @@ try {
     const [keys] = await data("index");
     const infill = await data("infill");
     let newBuildings = 0;
+    const corrections = await data("clearance");
+    let trimmed = 0,
+      removed = 0;
     const w = new World(new G(), new Set(keys));
     const results = [];
     const spans = new Map();
@@ -80,6 +83,15 @@ try {
           spans.set(key, cell.mesh.userData.utilitySpans ?? 0);
           // Confirm that supplemental geometry reached the live collision
           // layer. Count matching outlines, including across cell boundaries.
+          if (corrections[key]) {
+            const blocks = new Set(cell.blocks.map(({ a }) => a.join(",")));
+            const original = w.cache.get(key)[1];
+            for (const [n, outline] of Object.entries(corrections[key])) {
+              if (outline.length && blocks.has(outline.join(","))) trimmed++;
+              const old = original[Number(n)].map((v) => v / 2).join(",");
+              if (!outline.length && !blocks.has(old)) removed++;
+            }
+          }
           if (infill[key]) {
             const footprints = new Set(cell.blocks.map(({ a }) => a.join(",")));
             for (const [, ...points] of infill[key])
@@ -154,6 +166,14 @@ try {
           " exceptions",
       );
     }
+    console.log(
+      "Sweep trimmed colliders",
+      trimmed,
+      "suppressed outlines",
+      removed,
+    );
+    if (!trimmed || !removed)
+      throw Error("Building corrections did not reach streamed areas");
     console.log("Sweep Google building colliders", newBuildings);
     if (!newBuildings) throw Error("No Open Buildings colliders loaded");
     const active = [...spans.values()].filter((n) => n > 0);

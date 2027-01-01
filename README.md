@@ -136,6 +136,10 @@ Try **G → G29 → Walk here** in Budhanilkantha or **G → C09 → Drive here*
 
 Infill uses Google's 0.789 cutoff for 90% estimated detection precision in cell 39f. This is a regional estimate. It does not guarantee accurate outlines, heights or positions. The compiler keeps clear of mapped buildings, roads, footways, open spaces, protected sites and travel starts. It appends the remaining shapes at load time, keeping all existing building indices intact. Each row in `public/map/infill.bin` contains a height in decimetres followed by alternating X and Z coordinates in half metres. Heights are inferred from size and the buildings use the game's existing materials and collision system. The separate approaches.bin file ties 24,403 street-facing walls to nearby lanes with illustrative paving. Entries are keyed by cell and supplemental building index. Each holds a wall index, curb X and Z in half metres and half the path width in decimetres. Rebuild it whenever you replace infill.bin.
 
+The game loads corrections from `public/map/clearance.bin` before constructing the buildings. Each cell maps original indices to replacement rings in metres. An empty ring suppresses a duplicate or an unusable remnant. Rendering and collision use the same ring at all detail levels. This preserves the base files, street indices, and the 85 custom lots. Heights and flags on the retained portions still come from the existing records. A shared wall alone does not trigger a correction.
+
+Rebuild clearance after changing footprints, lane geometry, the West Kathmandu setbacks or the model placements. The script checks neighbouring cells and doorways and landmark approaches, and verifies the rounded output against the road corridors. The widths of through lanes, pedestrian paths and door approaches are gameplay estimates. It skips tagged bridge segments and retains the largest usable part of a split lot. With Vite on port 5173, run `node clearance-check.mjs` to walk formerly blocked streets, test remaining walls and check custom entrances. Run `node grid-sweep.mjs` for all travel starts.
+
 **Pause → City sights** opens 20 destinations. Use **E** at a bus shelter to choose a destination or at a food stall to order. To try the Hero motorcycle on foot, select **Pause → Park a vehicle nearby** and press **Enter**. A displaced driver can flee or chase you and reclaim a stopped vehicle. After a two-wheeler fall the character stands up, walks back and remounts. Use movement controls to cancel the return. See [adding a neighbourhood model](tools/local-assets.md) for the model workflow.
 
 ### Swayambhu
@@ -179,6 +183,7 @@ cp /tmp/core-city/public/map/streets.bin public/map/
 python tools/merge_tags.py /tmp/core-city/public/map
 python tools/open_buildings.py /tmp/39f_buildings.csv.gz
 python tools/approaches.py
+python tools/clearance.py
 python tools/check_layers.py
 ```
 

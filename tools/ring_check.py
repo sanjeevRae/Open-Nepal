@@ -11,7 +11,8 @@ root = Path("qa-output/grid")
 root.mkdir(exist_ok=True, parents=True)
 g = nx.Graph()
 buildings = []
-infill = json.load(gzip.open('public/map/infill.bin'))
+infill = json.load(gzip.open("public/map/infill.bin"))
+clearance = json.load(gzip.open("public/map/clearance.bin"))
 for p in sorted(Path("public/map").glob("*_*.bin")):
     for key, (roads, builds, *_) in json.load(gzip.open(p)).items():
         if max(map(abs, map(int, key.split("_")))) > 22:
@@ -19,7 +20,12 @@ for p in sorted(Path("public/map").glob("*_*.bin")):
         for w, x, z, u, v in roads:
             if w == 16:
                 g.add_edge((x, z), (u, v))
-        for b in builds + [row[1:] for row in infill.get(key, [])]:
+        for n, b in enumerate(builds + [row[1:] for row in infill.get(key, [])]):
+            # Clearance rings are metres, while the source map and motion
+            # trace use half metres. An empty ring has no collision shape.
+            ring = clearance.get(key, {}).get(str(n))
+            if ring is not None:
+                b = [v * 2 for v in ring]
             if len(b) > 5:
                 buildings.append(Polygon(list(zip(b[::2], b[1::2]))))
 tree = STRtree(buildings)
