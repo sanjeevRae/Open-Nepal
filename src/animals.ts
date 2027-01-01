@@ -3,6 +3,7 @@ import { schoolPair } from "./school";
 import type { human } from "./art";
 import { reach } from "./boardingPose";
 import { turn } from "./boarding";
+import { dogStride } from "./dog";
 import { animal } from "./castModels";
 import * as T from "three";
 import { G, V, bake, group, ball, box, cyl, rod, pi } from "./art";
@@ -27,9 +28,13 @@ function dog(
   root.visible = false;
   root.position.copy(home);
   if (id !== "monkey") shadow(root, 0.48, 0.69);
-  const { torso, head, legs, tail } = animal(root, id, height);
+  const { torso, head, legs, tail, poseDog } = animal(root, id, height);
   return {
     root,
+    poseDog,
+    stand: 0,
+    restSince: 0,
+    pace: 0,
     torso,
     head,
     legs,
@@ -211,7 +216,7 @@ export function neighborhood(scene: T.Scene) {
       d.root.visible = range < 65 || homeRange < 65;
       if (!d.root.visible) {
         pos.copy(d.home);
-        d.chase = 0;
+        d.chase = d.stand = d.pace = d.restSince = 0;
         d.trail.length = 0;
         continue;
       }
@@ -263,7 +268,17 @@ export function neighborhood(scene: T.Scene) {
               ? 0.06
               : 0.14;
       if (returning && gap <= stop) d.trail.pop();
-      if ((attend || (!friendly && t > d.rest)) && gap > stop) {
+      const moving = (attend || (!friendly && t > d.rest)) && gap > stop;
+      if (!monkey) {
+        if (moving) d.restSince = t + 1.35;
+        const rise = moving || t < d.restSince;
+        d.stand = T.MathUtils.clamp(
+          d.stand + dt * (rise ? (chase ? 3.7 : 2.25) : -1.7),
+          0,
+          1,
+        );
+      }
+      if (moving && (monkey || d.stand === 1)) {
         const stride = Math.min(
           gap - stop,
           dt *
@@ -271,11 +286,13 @@ export function neighborhood(scene: T.Scene) {
               ? monkey
                 ? 4.15
                 : 6.2
-              : d.following
-                ? 5.4
-                : monkey
-                  ? 1.64
-                  : 2.78),
+              : monkey
+                ? 1.64
+                : Math.min(
+                    d.pace + dt * 5.8,
+                    d.following ? 5.4 : 2.78,
+                    0.72 + (gap - stop) * 1.01,
+                  )),
         );
         for (const offset of [0, 0.56, -0.56, 1.05, -1.05]) {
           const dir = Math.atan2(target.z - pos.z, target.x - pos.x) + offset;
@@ -316,17 +333,17 @@ export function neighborhood(scene: T.Scene) {
         sound.bark(range);
         d.nextBark = t + 19;
       }
-      d.phase += dt * pace * (monkey ? 4.9 : 3.6);
-      const gait = Math.min(1, pace * 0.6);
-      d.legs.forEach(
-        (leg, k) =>
-          (leg.rotation.x =
-            (k === 0 || k === 3 ? 1 : -1) * 0.57 * gait * Math.sin(d.phase)),
-      );
-      d.torso.position.y =
-        Math.sin(t * 3) * 0.006 +
-        Math.abs(Math.cos(d.phase)) * (monkey ? 0.079 : 0.029) * gait;
-      d.torso.rotation.x = monkey ? -0.16 * gait : 0;
+      d.pace = pace;
+      if (d.poseDog) {
+        d.phase = (d.phase + (dt * pace) / dogStride(pace, d.height)) % 1;
+        d.poseDog(d.stand, pace, d.phase, t);
+      } else {
+        d.phase += dt * pace * 4.9;
+        const gait = Math.min(1, pace * 0.6);
+        d.torso.position.y =
+          Math.sin(t * 3) * 0.006 + Math.abs(Math.cos(d.phase)) * 0.079 * gait;
+        d.torso.rotation.x = -0.16 * gait;
+      }
       d.head.rotation.z = (friendly ? 0.16 : 0.041) * Math.sin(t * 2.8);
       d.head.rotation.x =
         monkey && d.happy > t

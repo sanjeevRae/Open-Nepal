@@ -3,6 +3,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { dogAnimator, fitDog } from "./dog";
 import { personRig } from "./figure";
 import { meshIslands, distantGeometry, readySimplifier } from "./meshIslands";
 import { human } from "./art";
@@ -334,6 +335,7 @@ export function animal(root: T.Group, id: string, height: number) {
       bone(x * 0.13 * height, 0.4 * height, z * 0.15 * height),
     ),
   );
+
   if (template) {
     const part = template.getObjectByProperty("isMesh", true) as T.Mesh;
     const geo = surface(part);
@@ -341,7 +343,7 @@ export function animal(root: T.Group, id: string, height: number) {
       ? Math.PI
       : id === "dog-b"
         ? -Math.PI / 2
-        : Math.PI * 0.7;
+        : Math.PI * 0.753;
     geo.rotateY(yaw);
     geo.computeBoundingBox();
     const b = geo.boundingBox!,
@@ -349,18 +351,30 @@ export function animal(root: T.Group, id: string, height: number) {
     const center = b.getCenter(new T.Vector3());
     geo.translate(-center.x, -b.min.y, -center.z);
     geo.scale(k, k, k);
+    if (!monkey) {
+      const ready = fitDog(geo, id === "dog-a", height);
+      const mesh = new T.SkinnedMesh(ready, part.material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      root.add(mesh);
+      legs.push(...Array.from({ length: 4 }, () => bone(0, 0, 0)));
+      for (const l of legs) l.position.setScalar(0);
+      root.updateWorldMatrix(true, true);
+      mesh.bind(new T.Skeleton([torso, head, tail, ...legs]));
+      root.userData.model = id;
+      const poseDog = dogAnimator(mesh, legs, height);
+      return { head, torso, tail, legs, poseDog };
+    }
     const p = geo.attributes.position,
       indices = new Uint16Array(p.count * 4),
       weights = new Float32Array(p.count * 4);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) / height,
-        y = p.getY(i) / height,
+      const y = p.getY(i) / height,
         z = p.getZ(i) / height;
-      const neck = smooth(y, monkey ? 0.7 : 0.58, monkey ? 0.82 : 0.79);
+      const neck = smooth(y, 0.7, 0.82);
       const wag = (1 - smooth(y, 0.18, 0.34)) * smooth(z, 0.04, 0.28);
-      const step = monkey ? 0 : (1 - smooth(y, 0.12, 0.48)) * (1 - wag);
-      indices.set([0, 1, 2, 3 + (x > 0 ? 2 : 0) + (z > -0.08 ? 1 : 0)], i * 4);
-      weights.set([1 - neck - wag - step, neck, wag, step], i * 4);
+
+      indices.set([0, 1, 2, 0], i * 4);
+      weights.set([1 - neck - wag, neck, wag, 0], i * 4);
     }
     geo.setAttribute("skinIndex", new T.BufferAttribute(indices, 4));
     geo.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));
@@ -371,5 +385,5 @@ export function animal(root: T.Group, id: string, height: number) {
     mesh.bind(new T.Skeleton([torso, head, tail, ...legs]));
     root.userData.model = id;
   }
-  return { head, torso, tail, legs };
+  return { head, torso, tail, legs, poseDog: undefined };
 }
