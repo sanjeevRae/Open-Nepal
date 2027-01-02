@@ -91,13 +91,14 @@ export function finishBridge(id: string, material: T.MeshStandardMaterial) {
   if (signs) {
     const panels = bridge.paths
       .filter((_, i) => i % 2 === 0)
-      .map((p) => [p[4], p[5]]);
-    panels.push([bridge.paths[2][5], bridge.paths[0][5]]);
+      .map((p) => [p.at(-3)!, p.at(-2)!]);
+    panels.push([bridge.paths[2].at(-2)!, bridge.paths[0].at(-2)!]);
     material.userData.spans = panels.map(
       ([a, b]) => new T.Vector4(a.x, a.z, b.x - a.x, b.z - a.z),
     );
   }
-  material.customProgramCacheKey = () => "crossing-" + runs.length;
+  material.customProgramCacheKey = () =>
+    "crossing-" + (signs ? "ratna-" : "") + runs.length;
   material.onBeforeCompile = (shader) => {
     if (signs)
       Object.assign(shader.uniforms, {
@@ -145,26 +146,29 @@ export function finishBridge(id: string, material: T.MeshStandardMaterial) {
       float grout=1.-smoothstep(.008,.022+length(fwidth(deck)),min(abs(fract(deck.x*.65)-.5),abs(fract(deck.y*.65)-.5)));
       diffuseColor.rgb*=mix(1.,light*(1.-.28*grout),floorMask);
       ${signs ? signPaint : ""}
-      float tread=0., edge=0.;
-      float pixel=max(.004,length(fwidth(pos)));
+      float tread=0., edge=0., contact=0.;
+      float pixel=length(fwidth(vBridge));
       for(int i=0;i<${runs.length};i++){
         vec4 f=flight[i],v=axis[i];
         vec2 p=pos-f.xy;
         float u=dot(p,v.xy)/v.z;
-        ${signs ? "if(f.z<.1){u=(u-.232)/.768;f.z=.28;f.w-=.28;}" : ""}
         float side=abs(dot(p,vec2(-v.y,v.x)));
         float inside=step(.012,u)*step(u,.993)*(1.-smoothstep(.86,1.02,side/v.w));
         float height=vBridge.y-f.z-u*f.w;
         float mask=inside*(1.-smoothstep(.24,.49,abs(height)));
-        float stepCount=floor(f.w/${signs ? ".38" : ".22"}+.5);
-        float d=abs(fract(u*stepCount+.5)-.5)*v.z/stepCount;
-        float strip=1.-smoothstep(.016,.035+pixel,d);
-        edge=max(edge,mask*strip);
+        // Project along the slope so the stripe stays sharp even on
+        // near-vertical risers and irregular triangles in the scan.
+        float stepCount=${signs ? "10." : "floor(f.w/.22+.5)"};
+        float phase=stepCount*mix(u,(vBridge.y-f.z)/f.w,.46);
+        float aa=min(.23,fwidth(phase)*.56);
+        float stripe=1.-smoothstep(.053,.077+aa,abs(fract(phase-.075)-.5));
+        contact=max(contact,mask*(1.-smoothstep(.095,.22+aa,abs(fract(phase+.27)-.5))));
+        edge=max(edge,mask*stripe);
         tread=max(tread,mask);
       }
-      float visibility=closeDetail*(1.-smoothstep(.024,.095,pixel));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.245,.236,.216)*light*(.48+.52*up),.84*tread*visibility);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.58,.19)*light,edge*visibility*up*.72);
+      float visibility=closeDetail*(1.-smoothstep(.045,.18,pixel));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.244,.225)*light*(.54+.46*up)*(1.-contact*.5),.92*tread*visibility);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.62,.135)*light,edge*visibility*.88);
     `,
       );
   };
