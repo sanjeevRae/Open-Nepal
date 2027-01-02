@@ -125,10 +125,13 @@ try {
   await page.keyboard.down("w");
   let top = 0,
     exited = false;
+  // The street under the flyover has its own surveyed height.
+  const ground = (await inspect(1)).level;
   for (let i = 0; i < 60; i++) {
     const state = await inspect(25);
-    top = Math.max(top, state.level);
-    if (top > 5 && state.z > 3753 && state.level === 0) {
+    const height = state.level - ground;
+    top = Math.max(top, height);
+    if (top > 5 && state.z > 3753 && Math.abs(height) < 0.05) {
       exited = true;
       break;
     }
