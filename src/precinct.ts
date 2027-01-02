@@ -25,6 +25,13 @@ export const areas = zones.map(([name, lat, lon, w, d], i) => ({
 }));
 export const temple = areas[1];
 export const precinctSpan = 2180;
+// The two arrivals on the main crossing are closer than two map pins.
+// Move their labels apart on screen only. Hit testing uses this same offset.
+export function pinOffset(zone: number, big: boolean): XZ {
+  if (zone === 4) return big ? [-17, 11] : [-18, 14];
+  if (zone === 5) return big ? [23, -17] : [18, -14];
+  return [0, 0];
+}
 export const insideValley = (x: number, z: number) =>
   x > 2210 && x < 4300 && z > -1860 && z < -134;
 // Arrival points are safe overlooks and path junctions rather than the

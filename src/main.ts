@@ -1,4 +1,4 @@
-import { arrivals, precinctSpan } from "./precinct";
+import { arrivals, precinctSpan, pinOffset } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
@@ -2933,7 +2933,7 @@ async function boot() {
   function city() {
     panel(
       "Kathmandu",
-      '<canvas id="city" width="880" height="880"></canvas><p><button id="openGrid">Explore 1,024 tiles · G</button>Tap a gold diamond to visit a landmark or a road to set a destination. Choose Walk beside a search result to start on foot. Routes and visits end your job. The dashed border marks the playable area.</p>',
+      '<canvas id="city" width="880" height="880"></canvas><p id="walkMapHint" hidden>Tap a numbered stop to visit. A blue ring marks your current stop.</p><p><button id="openGrid">Explore 1,024 tiles · G</button>Tap a gold diamond to visit a landmark or a road to set a destination. Choose Walk beside a search result to start on foot. Routes and visits end your job. The dashed border marks the playable area.</p>',
       [
         ["Resume", resume],
         ["Travel to district", travel],
@@ -3163,7 +3163,9 @@ async function boot() {
         map.span = span;
         if (span === 26000) map.center.set(2500, 0, 1500);
         else if (name === "Pashupati") map.center.set(3100, 0, -1010);
-        else map.center.copy(player);
+        const hint = document.getElementById("walkMapHint");
+        if (hint) hint.hidden = span !== precinctSpan;
+        if (span !== 26000 && span !== precinctSpan) map.center.copy(player);
         draw();
       };
       tools.append(b);
@@ -3225,8 +3227,15 @@ async function boot() {
         );
       if (map.span < 4000) {
         const stops = arrivals
-          .map((s) => ({ s, d: Math.hypot(s[1] - pt.x, s[2] - pt.z) }))
-          .filter((it) => it.d < map.span * Math.max(0.016, 12 / r.width))
+          .map((s, i) => {
+            const [dx, dz] = pinOffset(i + 1, true);
+            const unit = map.span / canvas("city").width;
+            return {
+              s,
+              d: Math.hypot(s[1] + dx * unit - pt.x, s[2] + dz * unit - pt.z),
+            };
+          })
+          .filter((it) => it.d < map.span * Math.max(0.022, 13 / r.width))
           .sort((a, b) => a.d - b.d);
         if (stops.length) {
           panel(

@@ -1,5 +1,7 @@
 import {
   arrivals,
+  pinOffset,
+  precinctSpan,
   trails,
   holyGround,
   precinctHit,
@@ -62,4 +64,17 @@ for (const [i, line] of trails.entries()) {
     worst.toFixed(3),
     "step",
   );
+}
+
+// Keep neighbouring stops distinct at the detailed map and radar scales.
+for (const big of [true, false]) {
+  const scale = big ? 880 / precinctSpan : 0.61;
+  const pts = arrivals.map(([, x, z], i) => {
+    const [dx, dz] = pinOffset(i + 1, big);
+    return [x * scale + dx, z * scale + dz];
+  });
+  for (const [i, [x, z]] of pts.entries())
+    for (const [a, b] of pts.slice(i + 1)) {
+      assert(Math.hypot(x - a, z - b) > 36, "Overlapping stop markers");
+    }
 }

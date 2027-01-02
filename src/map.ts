@@ -5,6 +5,7 @@ import {
   trails,
   walk,
   precinctSpan,
+  pinOffset,
   type XZ,
 } from "./precinct";
 import { alignMarket } from "./street";
@@ -163,6 +164,8 @@ export class MapView {
     trail?: V[],
     walking = false,
   ) {
+    const detail = big && this.span === precinctSpan;
+    let atStop = false;
     const n = big ? 880 : 440;
     if (el.width !== n) el.width = el.height = n;
     const c = el.getContext("2d")!,
@@ -269,7 +272,7 @@ export class MapView {
       c.setLineDash(big ? [5, 5] : [4, 8]);
       line(walk, "#ffce71", big ? 3.8 : 4.5);
       c.setLineDash([]);
-      c.font = "bold " + (big ? 15 : 21) + "px Barlow";
+      c.font = "bold " + (detail ? 20 : big ? 15 : 21) + "px Barlow";
       c.textAlign = "center";
       c.textBaseline = "middle";
       for (const zone of areas) {
@@ -300,12 +303,24 @@ export class MapView {
         c.save();
         c.translate(x * s, z * s);
         c.rotate(dir);
+        const [du, dv] = pinOffset(zone.n, big);
+        if (du || dv) {
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(du, dv);
+          c.lineWidth = 3;
+          c.strokeStyle = "#fce5ac";
+          c.stroke();
+          c.translate(du, dv);
+        }
+        const current = detail && Math.hypot(x - p.x, z - p.z) * s < 17;
+        if (current) atStop = true;
         c.beginPath();
-        c.arc(0, 0, big ? 13 : 18, 0, 2 * pi);
-        c.fillStyle = "#7b3024";
+        c.arc(0, 0, detail ? 17 : big ? 13 : 18, 0, 2 * pi);
+        c.fillStyle = current ? "#005678" : "#7b3024";
         c.fill();
-        c.strokeStyle = "#ffdc94";
-        c.lineWidth = 2;
+        c.strokeStyle = current ? "#5ae6ff" : "#ffdc94";
+        c.lineWidth = current ? 5 : 2;
         c.stroke();
         c.fillStyle = "#ffefd2";
         c.fillText(String(zone.n), 0, 0.5);
@@ -335,31 +350,28 @@ export class MapView {
     c.strokeStyle = "#ffb739";
     c.stroke();
     if (big && this.span === precinctSpan) {
-      c.font = "bold 18px Barlow";
+      c.font = "bold 21px Barlow";
       c.textBaseline = "middle";
-      c.lineWidth = 5;
+      c.lineWidth = 6;
       c.strokeStyle = "#161716";
       c.fillStyle = "#f6ead1";
-      const offsets = [
-        [-1, -3],
-        [-1, -5],
-        [-1, 5],
-        [-1, 12],
-        [1, -6],
-        [1, 1],
-        [-1, -1],
-        [1, 0],
-        [1, 0],
-        [1, 0],
-        [-1, 0],
-        [-1, 0],
-      ];
+      const short: Record<number, string> = {
+        1: "Gaushala",
+        3: "West court",
+        5: "East bank",
+        7: "Mrigasthali",
+        8: "Sleshmantak",
+        10: "Airport Rd",
+      };
       for (const { n, name } of areas) {
         const [, x, z] = arrivals[n - 1],
-          [side, offset] = offsets[n - 1];
+          [du, dv] = pinOffset(n, true);
+        const side = [1, 2, 3, 4, 7, 11, 12].includes(n) ? -1 : 1;
+        const u = x * s + du + side * 24,
+          v = z * s + dv + (n === 3 ? 16 : 0);
         c.textAlign = side === 1 ? "left" : "right";
-        c.strokeText(name, x * s + side * 19, z * s + offset);
-        c.fillText(name, x * s + side * 19, z * s + offset);
+        c.strokeText(short[n] ?? name, u, v);
+        c.fillText(short[n] ?? name, u, v);
       }
     } else if (big) {
       c.font = "600 21px Barlow";
@@ -431,6 +443,11 @@ export class MapView {
     }
     if (bike) point((bike.x - p.x) * s, (bike.z - p.z) * s, 13, "#ee4343");
     if (guided) point(dx * k, dz * k, 17, "#ffbf2c");
+    if (atStop) {
+      c.restore();
+      return;
+    }
+    if (detail) c.scale(0.52, 0.52);
     c.rotate(dir);
     c.beginPath();
     c.moveTo(0, -30);
