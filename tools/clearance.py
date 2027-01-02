@@ -151,20 +151,16 @@ def pack(custom):
                 if bridge or (x, z) == (a, b):
                     continue
                 road.append([(x / 2, z / 2), (a / 2, b / 2)])
-                # Traffic uses two offset lanes on roads >=7 m. Preserve the
-                # drive line on narrow streets and leave kerbside houses intact.
-                radius = (
-                    min(w * 0.5, w * 0.26 + 1.08)
-                    if w >= 7
-                    else (1.2 if w >= 3 else 0.55)
-                )
-                width.append(min(radius, dm / 20) if dm else radius)
-                pavement.append(dm / 20 if dm else w / 2)
                 # A margin for door frames on both sides of local streets.
                 # Retain the measured width on tagged ways. Keep the temple
                 # study area untouched until the separate site review.
                 held = 2120 < (x + a) / 4 < 4420 and -1910 < (z + b) / 4 < -100
                 span = dm / 10 if dm else {2:3.3, 3:4.35}.get(w,w)
+                # Keep every wall off the drawn surface of a vehicle road.
+                # Footpaths and lanes under 3 m keep their drive line.
+                edge = (w if held and not dm else span) / 2
+                width.append(edge if w >= 3 else min(0.55, edge))
+                pavement.append(edge)
                 lane.append(0 if held or w>5 else span/2+.22)
     q = np.asarray([len(r) // 2 for r in rings])
     coords = np.fromiter((x for r in rings for x in r), dtype=float).reshape(-1, 2)
@@ -245,7 +241,7 @@ def compile_clearance():
     crossed = geo.intersects(roads[i], initial[j])
     through = np.isin(j, j[crossed])
     setback = np.where(through, pavement[i], widths[i])
-    masks = geo.buffer(roads[i], setback + np.where(through, 0.06, 0.04), quad_segs=8)
+    masks = geo.buffer(roads[i], setback + np.where(through, 0.06, 0.04), quad_segs=20)
     across_i, across_j = i[crossed], j[crossed]
     for pos, k in enumerate(j):
         cuts[k].append(masks[pos])

@@ -156,9 +156,9 @@ function building(
   lots.set(key, p);
 }
 building("-2_1:56", "nepal-army", -306, 280, 3.54, 68, 34.68, 28.8);
-building("2_-5:108", "city-center", 637.6, -1049.13, 2.92, 65, 59, 30);
-building("1_-4:329", "star", 299.27, -753.3, 1.32 + Math.PI, 46, 20, 28);
-building("-2_10:0", "labim", -291, 2523.59, 2.63, 72, 56, 26);
+building("2_-5:108", "city-center", 638.85, -1049.13, 2.92, 61.75, 56, 30);
+building("1_-4:329", "star", 301.52, -749.4, 1.32 + Math.PI, 38.64, 17.4, 28);
+building("-2_10:0", "labim", -291.65, 2523.97, 2.63, 72, 56, 26);
 const floors: Record<string, number> = {
   tea: 6.4,
   momo: 11.8,
