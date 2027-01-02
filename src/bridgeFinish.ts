@@ -63,9 +63,12 @@ const signPaint = `
   float pigment=smoothstep(.012,.045,paint.b-paint.g);
   // Exclude brass rails and warm concrete even where a stair crosses
   // the projected span. The scanned board is blue-purple or near white.
-  float metal=smoothstep(.002,.035,paint.g-paint.b);
+  // Classify the surrounding panel at a fixed mip so the letters of the
+  // old advert never bleed through as holes in a close-up.
+  vec3 substrate=textureLod(map,vMapUv,4.8).rgb;
+  float metal=smoothstep(.002,.021,substrate.g-substrate.b);
   float fascia=region*max(outward,pigment)*(1.-metal);
-  fascia*=1.-smoothstep(.25,.65,abs(face.y));
+  fascia*=1.-smoothstep(.5,.84,abs(face.y));
   diffuseColor.rgb=mix(diffuseColor.rgb,enamel*(.89+.11*light),fascia);
 `;
 
