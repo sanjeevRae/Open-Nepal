@@ -1,3 +1,4 @@
+import { arrivals, areas, bagmati, trails, walk, type XZ } from "./precinct";
 import { alignMarket } from "./street";
 import { shadeTerrain } from "./relief";
 import { xs, zs } from "./grid";
@@ -239,6 +240,70 @@ export class MapView {
         }
         c.fillRect(x * s - 3, z * s - 3, 6, 6);
       }
+    }
+    if (
+      (!big || this.span < 4000) &&
+      Math.abs(origin.x - 3040) < 1900 &&
+      Math.abs(origin.z + 1050) < 1800
+    ) {
+      c.save();
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      const line = (t: XZ[], color: string, width: number) => {
+        c.beginPath();
+        for (const [x, z] of t) c.lineTo(x * s, z * s);
+        c.strokeStyle = color;
+        c.lineWidth = width;
+        c.stroke();
+      };
+      line(bagmati, "#418aa5", Math.max(5, 18 * s));
+      for (const t of trails) line(t, "#7a9987", Math.max(1.8, 3 * s));
+      c.setLineDash(big ? [5, 5] : [4, 8]);
+      line(walk, "#ffce71", big ? 3.8 : 4.5);
+      c.setLineDash([]);
+      c.font = "bold " + (big ? 15 : 21) + "px Barlow";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      for (const zone of areas) {
+        const [, x, z] = arrivals[zone.n - 1];
+        if (big) {
+          c.fillStyle = zone.n % 2 ? "#fcd77916" : "#51c6d212";
+          c.fillRect(
+            (zone.x - zone.w / 2) * s,
+            (zone.z - zone.d / 2) * s,
+            zone.w * s,
+            zone.d * s,
+          );
+          c.strokeStyle = "#decda959";
+          c.lineWidth = 1;
+          c.strokeRect(
+            (zone.x - zone.w / 2) * s,
+            (zone.z - zone.d / 2) * s,
+            zone.w * s,
+            zone.d * s,
+          );
+        }
+        if (
+          (!big && Math.hypot(x - p.x, z - p.z) < 42) ||
+          Math.abs(x - origin.x) * s > n * 0.58 ||
+          Math.abs(z - origin.z) * s > n * 0.58
+        )
+          continue;
+        c.save();
+        c.translate(x * s, z * s);
+        c.rotate(dir);
+        c.beginPath();
+        c.arc(0, 0, big ? 13 : 18, 0, 2 * pi);
+        c.fillStyle = "#7b3024";
+        c.fill();
+        c.strokeStyle = "#ffdc94";
+        c.lineWidth = 2;
+        c.stroke();
+        c.fillStyle = "#ffefd2";
+        c.fillText(String(zone.n), 0, 0.5);
+        c.restore();
+      }
+      c.restore();
     }
     const path =
       trail ??

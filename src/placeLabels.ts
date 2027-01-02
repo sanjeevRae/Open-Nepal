@@ -1,3 +1,4 @@
+import { arrivals } from "./precinct";
 import { Camera, Vector3, MathUtils } from "three";
 import {
   createElement,
@@ -53,6 +54,17 @@ export function placeLabels(
       2,
       Math.min(22, 8 + r * 0.62),
     );
+  for (const [i, [name, x, z]] of arrivals.entries()) {
+    if (i !== 1)
+      add(
+        name.split(" · ")[1],
+        x,
+        z,
+        i === 6 || i === 7 ? "park" : i === 9 ? "district" : "heritage",
+        2,
+        7,
+      );
+  }
   for (const [name, x, z] of crossings) add(name, x, z, "crossing", 2, 10);
   for (const [
     x,
@@ -69,6 +81,8 @@ export function placeLabels(
   ] of directory) {
     if (
       !label ||
+      (/^pashupatinath( temple)?$/i.test(label) &&
+        Math.hypot(x - 2771, z + 1186) < 180) ||
       /^(temple|shrine|stupa|mandir|school|entrance gate to temple)$/i.test(
         label,
       )

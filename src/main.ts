@@ -1,3 +1,4 @@
+import { arrivals } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
@@ -1152,7 +1153,10 @@ async function boot() {
     let distance = Infinity;
     for (const s of landmarks) {
       const d = Math.hypot(s.x - player.x, s.z - player.z);
-      if (d >= (s.name === "Boudha" ? 53 : 30)) continue;
+      if (
+        d >= (s.name === "Boudha" ? 53 : s.name === "Pashupatinath" ? 54 : 30)
+      )
+        continue;
       if (s === selectedSite) return s;
       if (d < distance) {
         best = s;
@@ -1198,7 +1202,24 @@ async function boot() {
       "City sights",
       "<p>Choose an arrival on foot. Travel ends the current job. Walk up to a stall and press E to order food.</p>",
       [
-        ...sights.map((s): Choice => [s[0], () => visitSight(s)]),
+        [
+          "Pashupatinath · 12 walks",
+          () =>
+            panel(
+              "Pashupatinath",
+              "<p>Follow the gold dotted trail from Gaushala to the main courtyard, then cross the Bagmati and walk through Mrigasthali to Guhyeshwari. Choose a stop to arrive on foot.</p>",
+              [
+                ...arrivals.map((s): Choice => [
+                  s[0].slice(10),
+                  () => visitSight(s),
+                ]),
+                ["Back", citySights],
+              ],
+            ),
+        ],
+        ...sights
+          .filter((s) => !s[0].startsWith("Pashupati "))
+          .map((s): Choice => [s[0], () => visitSight(s)]),
         ["Back", pause],
       ],
     );
@@ -3127,12 +3148,14 @@ async function boot() {
       ["Valley", 26000],
       ["District", 6800],
       ["Local", 1800],
+      ["Pashupati", 2180],
     ] as const) {
       const b = document.createElement("button");
       b.textContent = name;
       b.onclick = () => {
         map.span = span;
         if (span === 26000) map.center.set(2500, 0, 1500);
+        else if (name === "Pashupati") map.center.set(3100, 0, -1010);
         else map.center.copy(player);
         draw();
       };
