@@ -26,7 +26,11 @@ At Narayanhiti, walk around the fountain and past the steps on either side.
 Enter the palace courtyard through the covered walkway.
 Use P > Sudeep, then E. Follow him to Jun Tara and talk again for a palace tip.
 
-Open Pause > City sights for 31 walks. Try the Boudha gateway, Buddha Park,
+Open Pause > City sights > Pashupatinath for 12 starting points.
+Use Tab > Pashupati or tap the minimap and choose Pashupati.
+Select a numbered stop or follow the gold trail from Gaushala to Guhyeshwari.
+
+Open Pause > City sights for walks. Try the Boudha gateway, Buddha Park,
 Patan or the Gwarko flyover. E at a bus shelter opens the destination list.
 Order panipuri, chiya or momos with E to restore stamina.
 On foot, open Pause > Park a vehicle nearby > Hero motorcycle and press Enter.
