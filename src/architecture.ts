@@ -332,7 +332,12 @@ export class Architecture {
         batch ? batch.count * 2 : 32,
       );
       next.name = "Street · " + id;
-      next.castShadow = next.receiveShadow = true;
+      next.receiveShadow = true;
+      // Low goods sit in shade already, so they skip the shadow pass.
+      next.castShadow =
+        !/^(Produce|Grains|Souvenirs|Flowers|Planter|Shop(Brass|Spice|Pote))$/.test(
+          id,
+        );
       next.instanceMatrix.setUsage(T.DynamicDrawUsage);
       next.count = batch?.count ?? 0;
       if (batch) {
