@@ -1,3 +1,4 @@
+import { surfaceAt } from "./landscape";
 import * as T from "three";
 
 const size = 676,
@@ -52,9 +53,15 @@ export function shadeTerrain(ctx: CanvasRenderingContext2D) {
       const light = (0.54 * dx + 0.54 * dz + 0.65) / Math.hypot(1, dx, dz);
       const hill = T.MathUtils.clamp(grid[i] / 140, 0, 1);
       const v = 20 * (light - 0.65);
-      image.data[4 * i] = 37 + v + 2 * hill;
-      image.data[4 * i + 1] = 41 + v + 13 * hill;
-      image.data[4 * i + 2] = 39 + v + 6 * hill;
+      const kind = surfaceAt(x * spacing - 11000, z * spacing - 12000) >> 5;
+      const woods = +(kind === 1),
+        fields = +(kind === 2),
+        water = +(kind === 5);
+      image.data[4 * i] =
+        37 + v + 2 * hill - woods * 9 + fields * 14 - water * 11;
+      image.data[4 * i + 1] =
+        41 + v + 13 * hill + woods * 10 + fields * 7 + water * 13;
+      image.data[4 * i + 2] = 39 + v + 6 * hill - fields * 5 + water * 28;
       image.data[4 * i + 3] = 255;
     }
   }

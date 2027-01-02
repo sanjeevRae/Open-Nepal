@@ -57,6 +57,7 @@ import { districtAt, type District } from "./grid";
 import { lanes as patanStops } from "./patan";
 import { registerSurvey } from "./survey";
 import { registerFacilities, facilities } from "./campus";
+import { loadLandscape } from "./landscape";
 import { loadRelief } from "./relief";
 import { sites, directory as gazetteer, loadSites } from "./valley";
 import { citizen, loadCast } from "./castModels";
@@ -213,6 +214,7 @@ async function boot() {
       return undefined;
     }),
     loadRelief(),
+    loadLandscape(),
     loadCast(),
     loadArchitecture(),
     loadBuildings().catch((e) =>

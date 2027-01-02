@@ -60,3 +60,43 @@ for key, by_id in entrances.items():
         assert 0.95 < half / 10 < np.linalg.norm(q - p) * 0.5
         assert (q[0] - p[0]) * toward[1] - (q[1] - p[1]) * toward[0] > 0
 print(sum(map(len, entrances.values())), "frontages face their selected lane")
+
+# Temporal values are supplemental. They must never replace a height or
+# floor count recorded by OSM, and must be keyed to existing lots.
+estimates = read("estimates")
+tags = read("tags")
+assert estimates and set(estimates).issubset(keys)
+totals = np.zeros(3, dtype=int)
+for file in Path("public/map").glob("*_*.bin"):
+    for cell, (_, houses, _, _, original) in read(file.stem).items():
+        totals[2] += sum(
+            bool(height or tags.get(cell, {}).get(str(i), 0) & 31)
+            for i, height in enumerate(original)
+        )
+        if cell not in estimates:
+            continue
+        row = estimates[cell]
+        assert len(row) == len(houses) + len(extra.get(cell, []))
+        for i, height in enumerate(row):
+            if not height:
+                continue
+            assert 25 <= height <= 800
+            if i < len(houses):
+                assert not original[i] and not (tags.get(cell, {}).get(str(i), 0) & 31)
+            totals[int(i >= len(houses))] += 1
+assert all(totals)
+print("Height records for OSM, infill, and preserved heights or levels", totals)
+with gzip.open("public/map/landcover.bin") as f:
+    cover = np.frombuffer(f.read(), dtype=np.uint8).reshape(1350, 1350) >> 5
+assert set(np.unique(cover)) == set(range(6))
+with gzip.open("public/map/ridges.bin") as f:
+    rgb = np.frombuffer(f.read(), dtype=np.uint8).reshape(1024, 1024, 3)
+metres = rgb[:, :, 0].astype(int) * 256 + rgb[:, :, 1]
+assert metres[:400].max() > 7000 and metres[650:].max() < 4000
+assert abs(metres[687, 500] - dem[300, 275]) < 70
+print(
+    "Northern skyline peak",
+    metres.max(),
+    "m, urban, forest, crop, grass, bare, water",
+    np.bincount(cover.ravel()),
+)

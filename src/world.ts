@@ -1,3 +1,5 @@
+import { groundGrass, groundTones, surfaceAt, horizon } from "./landscape";
+import { altitude } from "./relief";
 import { gardenSteps } from "./palace";
 import {
   projectShadows,
@@ -90,7 +92,7 @@ type Tones = Record<number, [warm: number, green: number, pale: number]>;
 let tones: Tones = {},
   extraStreets: Record<string, Cell> = {};
 // Hillside land use on the terrain's 10 m lattice. Row spans use an
-// exclusive end column. Beyond this belt the whole field is already grass.
+// exclusive end column. Mapped parks override the broader land cover.
 const meadowRows: Record<number, number[]> = {};
 export async function loadFrontages() {
   const [fronts, analysis, meadows] = await Promise.all([
@@ -151,7 +153,7 @@ function streetFinish(x: number, z: number, style: number) {
 export type Path = number[];
 export async function data(k: string) {
   const version =
-    k === "clearance"
+    k === "clearance" || k === "fixtures"
       ? "alleys3"
       : k === "frontages" || k === "meadows"
         ? "terrain1"
@@ -167,6 +169,7 @@ export async function data(k: string) {
 type TileData = [Path[], Path[], Path[], Path[], number[]];
 // Keep all OSM indices intact. The supplemental layer is keyed by the
 // same 240 m cells. Each row stores estimated decimetres, then half-metre XZ.
+let estimates: Record<string, Path> = {};
 let infill: Record<string, Path[]> = {};
 // Optional illustrative paths, indexed by the local (supplemental) house ID.
 // [front edge, curb X and Z in half metres, path half-width in decimetres].
@@ -176,11 +179,15 @@ let approaches: Record<string, Record<number, Approach>> = {};
 // metres, in the same coordinate space as the West Kathmandu setbacks.
 let clearance: Record<string, Record<number, Path>> = {};
 export async function loadBuildings() {
-  [infill, approaches, clearance] = await Promise.all([
+  [infill, approaches, clearance, estimates] = await Promise.all([
     data("infill"),
     data("approaches").catch(() => ({})),
     data("clearance").catch((e) => {
       console.warn("Building corrections unavailable", e);
+      return {};
+    }),
+    data("estimates").catch((e) => {
+      console.warn("Height estimates unavailable", e);
       return {};
     }),
   ]);
@@ -1002,7 +1009,9 @@ function tile(
         : [];
       if (sector === 4) continue; // explicitly marked building=no in the source
       const school = j && full ? institution(k, x, z, contains) : undefined;
-      const recorded = j ? heights[index] / 10 : 0;
+      // The sparse table contains no mapped height, level or custom lot.
+      // For Open Buildings infill, override only its old area-based guess.
+      const recorded = j ? (estimates[k]?.[index] || heights[index]) / 10 : 0;
       const style = Math.abs(
         Math.imul(Math.round(styleX * 11), 73856093) ^
           Math.imul(Math.round(styleZ * 7), 19349663),
@@ -1783,7 +1792,44 @@ function tile(
   }
   // Sparse cells still need a landscape. Keep growth away from seams, travel
   // starts and the edges of river corridors, including in unbundled cells.
-  if (
+  const woodland =
+    Math.max(Math.abs(ii * 240 + 120), Math.abs(jj * 240 + 120)) > 4600 &&
+    surfaceAt(ii * 240 + 120, jj * 240 + 120) >= 0;
+  if (woodland && houses.length < 95) {
+    // At most one crown in each 20 m patch classified as woodland.
+    // Use a lane margin and leave the river, roofs and travel starts clear.
+    const seed = random(31451 + ii * 233 + jj * 7);
+    for (let i = 1; i < 11; i++)
+      for (let j = 1; j < 11; j++) {
+        const x = ii * 240 + 20 * i + 4 + 12 * seed(),
+          z = jj * 240 + 20 * j + 4 + 12 * seed();
+        if (surfaceAt(x, z) >> 5 !== 1 || avoidTree(x, z)) continue;
+        const d = districtAt(x, z);
+        if (d && Math.hypot(x - d.x, z - d.z) < 20) continue;
+        if (
+          blocks.some(
+            (b) => x > b.x - 4 && x < b.X + 4 && z > b.z - 4 && z < b.Z + 4,
+          )
+        )
+          continue;
+        if (parks.some((p) => p[0] === 1 && contains(p.slice(1), 2 * x, 2 * z)))
+          continue;
+        const tooClose = ([w, a, b, c, d]: Path) => {
+          const dx = c - a,
+            dz = d - b;
+          const t = T.MathUtils.clamp(
+            ((x * 2 - a) * dx + (z * 2 - b) * dz) / (dx * dx + dz * dz || 1),
+            0,
+            1,
+          );
+          return (
+            (x * 2 - a - t * dx) ** 2 + (z * 2 - b - t * dz) ** 2 < (w + 6) ** 2
+          );
+        };
+        if (roadway.some(tooClose) || rivers.some(tooClose)) continue;
+        canopy(props, x, z, seed);
+      }
+  } else if (
     coverage.has(k) &&
     houses.length < 8 &&
     !rivers.length &&
@@ -1984,14 +2030,19 @@ export function environment(scene: T.Scene) {
   );
   // Project the original cylindrical panorama onto a complete sky. High camera
   // angles, particularly the dome photo, used to expose the cylinder's open rim.
-  const skyUV = sky.geometry.getAttribute("uv");
-  for (let i = 0; i < skyUV.count; i++) {
-    const pitch = (skyUV.getY(i) - 0.5) * pi;
-    skyUV.setY(i, T.MathUtils.clamp((660 * Math.tan(pitch) + 60) / 560, 0, 1));
-  }
   const sunDir = { value: new V() },
     dusk = { value: 0 },
     warmth = { value: 0 };
+  const rangeEye = horizon(scene, sunDir, dusk, warmth);
+  const skyUV = sky.geometry.getAttribute("uv");
+  for (let i = 0; i < skyUV.count; i++) {
+    const pitch = (skyUV.getY(i) - 0.5) * pi;
+    // Use just the cloud portion of the panorama behind the surveyed
+    // mountains. Keep the original skyline if terrain failed to load.
+    const uv = T.MathUtils.clamp((660 * Math.tan(pitch) + 60) / 560, 0, 1);
+    skyUV.setY(i, rangeEye ? 0.52 + uv * 0.48 : uv);
+  }
+
   // Sky colors follow the actual key light, including when turning away from the sun.
   pond = pondMaterial(sky.material.map!, sunDir, dusk);
   sky.material.map!.wrapS = T.MirroredRepeatWrapping;
@@ -2099,6 +2150,12 @@ export function environment(scene: T.Scene) {
     1,
   );
   field.geometry.setAttribute("meadow", biome);
+  const tone = new T.BufferAttribute(
+    new Float32Array(biome.count * 3).fill(1),
+    3,
+  );
+  field.geometry.setAttribute("color", tone);
+  field.material.vertexColors = true;
   field.material.onBeforeCompile = (shader) => {
     shader.uniforms.turf = { value: grass.map };
     shader.vertexShader =
@@ -2211,6 +2268,7 @@ export function environment(scene: T.Scene) {
     );
     headlight.intensity = mounted ? (mode === 2 ? 132 : 12) : 0;
     sky.position.set(p.x, elevation(p.x, p.z), p.z);
+    rangeEye?.set(p.x, altitude(p.x, p.z) + 2, p.z);
     for (const l of bulbs) l.visible = mode === 2;
     if (mode === 2) {
       const lamps: V[] = [];
@@ -2246,7 +2304,22 @@ export function environment(scene: T.Scene) {
         );
         const hill = 1 - T.MathUtils.smoothstep(radius(px, pz), 205, 315);
         const noise = 0.13 * Math.sin(px * 0.044) + 0.11 * Math.sin(pz * 0.023);
-        biome.setX(i, Math.min(1, Math.max(outer, hill) * (1.23 + noise)));
+        const code = surfaceAt(px, pz);
+        const k = code >> 5;
+        const strength = code < 0 ? 0 : outer;
+        const cover = code < 0 ? 1 : groundGrass[k];
+        biome.setX(
+          i,
+          Math.min(1, Math.max(outer * cover, hill) * (1.23 + noise)),
+        );
+        const color = groundTones[k] ?? groundTones[0];
+        const light = 1 + ((code & 31) - 15) * 0.013;
+        tone.setXYZ(
+          i,
+          1 + strength * (color[0] * light - 1),
+          1 + strength * (color[1] * light - 1),
+          1 + strength * (color[2] * light - 1),
+        );
       }
       // Paint the mapped parks into the moving field, anchored to world
       // coordinates. Both index buffers read the same vertex weights.
@@ -2257,10 +2330,13 @@ export function environment(scene: T.Scene) {
         for (let j = 0; j < edges.length; j += 2) {
           const start = Math.max(0, edges[j] - left);
           const end = Math.min(121, edges[j + 1] - left);
-          if (start < end)
+          if (start < end) {
             biome.array.fill(1, row * 121 + start, row * 121 + end);
+            tone.array.fill(1, (row * 121 + start) * 3, (row * 121 + end) * 3);
+          }
         }
       }
+      tone.needsUpdate = true;
       biome.needsUpdate = true;
       field.geometry.computeVertexNormals();
       a.needsUpdate = true;
