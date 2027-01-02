@@ -1534,3 +1534,31 @@ dialog:has(#westTour) {
  .poiLabel:not([hidden]){width:146px;height:44px;grid-template-columns:29px minmax(0,1fr);padding:4px 7px 4px 5px;column-gap:6px}
  .poiLabel strong,.poiLabel small{font-size:12.5px}
 }
+#fps {
+  position: absolute;
+  bottom: 8px;
+  right: var(--gap);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+}
+nav #cash {
+  width: auto;
+  padding: 0 16px;
+}
+#wallet {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+#wallet li {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+}
+.poiLabel.far {
+  opacity: 0.82;
+}

@@ -1,3 +1,4 @@
+import { plain, searchPlaces, wellKnown } from "./search";
 import { levelSites } from "./ground";
 import { arrivals, precinctSpan, pinOffset } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
@@ -261,6 +262,7 @@ async function boot() {
   function setTier(next: Tier) {
     quality = next;
     low = next !== "High";
+    (scene.fog as T.FogExp2).density = low ? 0.0082 : 0.0064;
     ecoRatio = 1;
     resize();
   }
@@ -284,6 +286,7 @@ async function boot() {
   const map = new MapView(paths.concat(footways), boundary),
     world = new World(scene, new Set(keys)),
     sky = environment(scene);
+  setTier(quality);
   registerFacilities(campuses, map);
   const lighting = ["Late afternoon", "Midday", "Twilight"];
   let period = Number(localStorage.getItem("lighting")) || 0;
@@ -297,7 +300,11 @@ async function boot() {
   const drive = new Drive(),
     foot = new Foot();
   foot.bind($("stick"));
+  let showFps = localStorage.getItem("fps") !== "off",
+    fpsFrames = 0,
+    fpsSince = 0;
   const roam = new V();
+  let openView = false;
   const visited = new Set<string>(
     JSON.parse(localStorage.getItem("visited") || "[]"),
   );
@@ -1129,6 +1136,46 @@ async function boot() {
     tilt = kind === 2 ? 0 : 0.065;
     msg(name + " · Follow the gold markers on foot");
   }
+  // Every change to the wallet has a name. Tap the wallet to read the list.
+  type Entry = [amount: number, reason: string, when: number];
+  const wallet: Entry[] = JSON.parse(localStorage.getItem("wallet") ?? "[]");
+  function pay(amount: number, reason: string) {
+    money += amount;
+    wallet.unshift([amount, reason, Date.now()]);
+    wallet.length = Math.min(wallet.length, 30);
+    localStorage.setItem("wallet", JSON.stringify(wallet));
+    localStorage.setItem("rs", String(money));
+  }
+  function walletPanel() {
+    panel(
+      "Wallet · Rs. " + money.toLocaleString("en-US"),
+      wallet.length
+        ? "<ul id='wallet'>" +
+            wallet
+              .map(
+                ([amount, reason, when]) =>
+                  "<li><b>" +
+                  (amount > 0 ? "+" : "−") +
+                  " Rs. " +
+                  Math.abs(amount) +
+                  "</b><span>" +
+                  reason +
+                  "</span><small>" +
+                  new Date(when).toLocaleString([], {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  }) +
+                  "</small></li>",
+              )
+              .join("") +
+            "</ul>"
+        : "<p>No money earned or spent yet.</p>",
+      [["Back", resume]],
+    );
+  }
+  const walked = new Set<string>(
+    JSON.parse(localStorage.getItem("walked") ?? "[]"),
+  );
   function hikeProgress() {
     if (
       !hike ||
@@ -1146,12 +1193,17 @@ async function boot() {
     } else {
       const name = hike.name;
       explore();
-      money += 250;
-      localStorage.setItem("rs", String(money));
+      // Each walk pays once. Later rounds are for the view.
+      const first = !walked.has(name);
+      if (first) {
+        walked.add(name);
+        localStorage.setItem("walked", JSON.stringify([...walked]));
+        pay(250, name);
+      }
       refresh();
       sound.bell();
       sound.say("relief");
-      msg(name + " complete · + Rs. 250");
+      msg(name + " complete" + (first ? " · + Rs. 250" : ""));
     }
   }
   const target = () =>
@@ -1265,8 +1317,7 @@ async function boot() {
     if (first) {
       visited.add(s.name);
       localStorage.setItem("visited", JSON.stringify([...visited]));
-      money += 100;
-      localStorage.setItem("rs", String(money));
+      pay(100, s.name + " stamp");
       refresh();
     }
     sound.bell();
@@ -1320,8 +1371,7 @@ async function boot() {
               msg("Not enough cash");
               return;
             }
-            money -= price;
-            localStorage.setItem("rs", String(money));
+            pay(-price, tea ? "Chiya" : id === 2 ? "Panipuri" : "Momos");
             foot.energy = 100;
             refresh();
             sound.say("thanks");
@@ -1451,8 +1501,7 @@ async function boot() {
   }
   function win() {
     const j = jobs[job];
-    money += j.reward;
-    localStorage.setItem("rs", String(money));
+    pay(j.reward, j.name);
     sound.beep(890, 0.42);
     sound.say("relief");
     select((job + 1) % jobs.length);
@@ -1846,9 +1895,8 @@ async function boot() {
           () => {
             const correct = i === q.answer;
             if (correct && !paid) {
-              money += 75;
+              pay(75, "Street quiz");
               localStorage.setItem(key, "yes");
-              localStorage.setItem("rs", String(money));
               refresh();
             }
             if (correct) sound.say("correct");
@@ -1940,8 +1988,7 @@ async function boot() {
   function finishStory() {
     const photoJob = job === postcards;
     const earned = jobs[job].reward;
-    money += earned;
-    localStorage.setItem("rs", String(money));
+    pay(earned, jobs[job].name);
     sound.say(photoJob ? "ramro" : "ready");
     explore();
     panel(
@@ -2418,7 +2465,16 @@ async function boot() {
     $("toast").textContent = "";
     let chosen = targetCar ?? (ride ? motor : nearestVehicle());
     if (!chosen) {
-      const parking = nearbyGround(player, heading, 2.2, bikeRoot);
+      // Bring the bike to the road when one is close, else beside you.
+      const kerb = kerbside(player, heading);
+      const onRoad =
+        kerb &&
+        groundDistance(kerb.spot, player) < 7 &&
+        !world.vehicleBlocked(body(kerb.spot, kerb.yaw, sizeOf(bikeRoot)))
+          ? kerb
+          : undefined;
+      const parking =
+        onRoad?.spot ?? nearbyGround(player, heading, 2.2, bikeRoot);
       if (!parking) {
         msg("Move to an open space for your bike");
         return;
@@ -2426,7 +2482,8 @@ async function boot() {
       dropped.delete(bikeRoot);
       bikeRoot.position.copy(parking);
       bikeRoot.position.y = pavement(parking);
-      bikeRoot.rotation.set(0, -heading, 0);
+      const yaw = onRoad?.yaw ?? heading;
+      bikeRoot.rotation.set(gradeAt(parking, yaw), -yaw, 0, "YXZ");
       chosen = bikeRoot;
       msg("Bike called");
     }
@@ -2651,6 +2708,31 @@ async function boot() {
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
   }
+  // Park beside the kerb of the nearest road, in line with it. Lanes too
+  // narrow to share, and places far from a road, give no answer.
+  function kerbside(p: V, a: number) {
+    const { p: middle, link } = world.roadNear(p) ?? map.near(p);
+    if (link.w < 4 || groundDistance(p, middle) > 45) return;
+    const u = (link.X - link.x) / link.len,
+      v = (link.Z - link.z) / link.len;
+    const side = (p.x - middle.x) * -v + (p.z - middle.z) * u < 0 ? -1 : 1;
+    const across = side * (link.w / 2 - 0.85);
+    // Slide along the road until the rider has room to stand.
+    const t = (middle.x - link.x) * u + (middle.z - link.z) * v;
+    for (const slide of [0, 2, -2, 3.2, -3.2]) {
+      const s = T.MathUtils.clamp(t + slide, 1.2, link.len - 1.2);
+      if (link.len < 2.4) break;
+      const spot = new V(
+        link.x + u * s - v * across,
+        0,
+        link.z + v * s + u * across,
+      );
+      if (groundDistance(spot, p) < 1.5) continue;
+      let yaw = Math.atan2(u, -v);
+      if (Math.cos(yaw - a) < 0) yaw += pi;
+      return { spot, yaw };
+    }
+  }
   function warp(p: V, a: number, walking = false) {
     guide = undefined;
     waiting = selectedCar = undefined;
@@ -2666,6 +2748,7 @@ async function boot() {
     chatUntil = 0;
     selectedSite = undefined;
     bootArea = true;
+    openView = false;
     waitingSince = performance.now();
     locationTime = -1;
     drive.reset();
@@ -2683,10 +2766,20 @@ async function boot() {
     look = tilt = steer = 0;
     dropped.delete(motor);
     motor.position.copy(p);
-    if (walking)
-      motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
+    let parked = a;
+    if (walking) {
+      const kerb = kerbside(p, a);
+      if (kerb) {
+        motor.position.copy(kerb.spot);
+        parked = kerb.yaw;
+      } else
+        motor.position.addScaledVector(
+          new V(Math.cos(a), 0, Math.sin(a)),
+          3.05,
+        );
+    }
     motor.position.y = elevation(motor.position.x, motor.position.z);
-    motor.rotation.set(gradeAt(motor.position, a), -a, 0, "YXZ");
+    motor.rotation.set(gradeAt(motor.position, parked), -parked, 0, "YXZ");
     shade.rotation.x = 0;
     shade.position.set(0, 0.043, 0);
     for (const o of traffic) {
@@ -2811,7 +2904,9 @@ async function boot() {
               places.findIndex((p) => p[0] === name) < 10,
             );
             waypoint = roam;
-            warp(p, link.angle);
+            // Ride towards the place, not away from it.
+            const ahead = Math.atan2(x - p.x, p.z - z);
+            warp(p, link.angle + (Math.cos(link.angle - ahead) < 0 ? pi : 0));
             msg("Free ride · " + name);
           },
         ]),
@@ -2876,6 +2971,15 @@ async function boot() {
     $("gridWest").onclick = westMenu;
   }
   function walkToPlace(name: string, x: number, z: number) {
+    // The three old royal squares have authored arrival views.
+    const square = {
+      "Kathmandu Durbar Square": "Kasthamandap",
+      Basantapur: "Kasthamandap",
+      "Patan Durbar Square": "Krishna Mandir",
+      "Bhaktapur Durbar Square": "Nyatapola",
+    }[name];
+    const royal = landmarks.find((l) => l.name === square);
+    if (royal) return enterSite(royal);
     const sight = sights.find(
       ([title, a, b]) => name === title && Math.hypot(x - a, z - b) < 100,
     );
@@ -2892,9 +2996,18 @@ async function boot() {
       return visitSight([name, a, b, surveyed.x, surveyed.z, 0.13]);
     }
     // Include alleys and footpaths. Approach larger roads from the
-    // destination side of the street, outside moving traffic.
+    // destination side of the street, outside moving traffic. A junction
+    // district is its main road, so arrive there and look along it.
     const target = new V(x, 0, z);
-    const { p, link } = map.near(target, false, false, true);
+    const broad = map.near(target, false, true);
+    const district =
+      (places.findIndex(([n]) => n === name) < 10 || /Baneshwor/.test(name)) &&
+      places.concat(wellKnown as typeof places).some(([n]) => n === name) &&
+      broad.link.w >= 7 &&
+      groundDistance(broad.p, target) < 170;
+    const { p, link } = district
+      ? broad
+      : map.near(target, false, false, true);
     const side = new V(
       (link.z - link.Z) / link.len,
       0,
@@ -2912,9 +3025,12 @@ async function boot() {
     cam = 0;
     warp(
       p,
-      groundDistance(p, target) < 1 ? link.angle : Math.atan2(x - p.x, p.z - z),
+      district || groundDistance(p, target) < 1
+        ? link.angle
+        : Math.atan2(x - p.x, p.z - z),
       true,
     );
+    openView = true;
     msg(name);
   }
   function walkButton(name: string, x: number, z: number) {
@@ -2977,7 +3093,9 @@ async function boot() {
       directory.hidden = !!q;
       if (!q) return;
       choices.scrollTop = 0;
-      const results = streets.filter(([n]) => n.toLowerCase().includes(q));
+      const results = streets.filter(([n]) =>
+        plain(n).includes(plain(q)),
+      );
       if (!results.length)
         choices.textContent = "No matching street in this map.";
       fillMatches(choices, results, ([name, x, z]) => {
@@ -3098,25 +3216,9 @@ async function boot() {
         ]),
       ];
       results.scrollTop = 0;
-      const seen = new Set<string>();
       fillMatches(
         results,
-        all
-          .filter(([n, x, z, k]) => {
-            if (k?.toLowerCase() !== q && !n.toLowerCase().includes(q))
-              return false;
-            const key = [n, Math.round(x / 5), Math.round(z / 5), k].join("|");
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          })
-          .sort(
-            (a, b) =>
-              Number(b[0].toLowerCase() === q) -
-                Number(a[0].toLowerCase() === q) ||
-              Math.hypot(a[1] - player.x, a[2] - player.z) -
-                Math.hypot(b[1] - player.x, b[2] - player.z),
-          ),
+        searchPlaces(all, q, player.x, player.z, places.length),
         ([name, x, z, kind]) => {
           const b = document.createElement("button");
           b.textContent =
@@ -3365,20 +3467,39 @@ async function boot() {
             resume();
           },
         ],
+        ["Graphics · " + quality, graphicsPanel],
         [
-          "Graphics: " + quality,
+          "FPS counter · " + (showFps ? "on" : "off"),
           () => {
-            autoQuality = false;
-            setTier(
-              quality === "High" ? "Eco" : quality === "Eco" ? "Lite" : "High",
-            );
-            localStorage.setItem("graphicsTier", quality);
+            showFps = !showFps;
+            localStorage.setItem("fps", showFps ? "on" : "off");
             pause();
           },
         ],
       ],
     );
   }
+  function graphicsPanel() {
+    const choose = (tier: Tier) => () => {
+      autoQuality = false;
+      setTier(tier);
+      localStorage.setItem("graphicsTier", tier);
+      resume();
+      msg("Graphics · " + tier);
+    };
+    const mark = (tier: Tier) => (quality === tier ? "✓ " : "");
+    panel(
+      "Graphics",
+      "<p>High: shadows, sharp picture, houses to about 335 m, full crowd. For a PC or a strong phone.</p><p>Eco: no sun shadows, softer picture, houses to about 240 m with closer haze, fewer people. For most phones.</p><p>Lite: Eco with a low resolution picture. For weak phones.</p>",
+      [
+        [mark("High") + "High", choose("High")],
+        [mark("Eco") + "Eco", choose("Eco")],
+        [mark("Lite") + "Lite", choose("Lite")],
+        ["Back", pause],
+      ],
+    );
+  }
+  $("cash").onclick = walletPanel;
   modal.oncancel = (e) => {
     e.preventDefault();
     resume();
@@ -4598,6 +4719,19 @@ async function boot() {
   refresh();
   const manual = import.meta.env.DEV && location.search.includes("test");
   let aerial = 0;
+  // Distance to the first wall along a heading, up to 24 metres.
+  function clearAhead(a: number) {
+    for (let d = 1; d < 24; d++)
+      if (
+        world.blocked(
+          player.x + Math.sin(a) * d,
+          player.z - Math.cos(a) * d,
+          0.3,
+        )
+      )
+        return d;
+    return 24;
+  }
   let bootArea = true,
     waitingSince = performance.now();
   let last = performance.now(),
@@ -4606,6 +4740,19 @@ async function boot() {
     slow = 0;
   function frame(t: number) {
     requestAnimationFrame(frame);
+    fpsFrames++;
+    if (t - fpsSince > 500) {
+      $("fps").hidden = !showFps;
+      $("fps").textContent =
+        Math.round((fpsFrames * 1000) / (t - fpsSince)) +
+        " FPS · " +
+        quality +
+        " · " +
+        renderer.info.render.calls +
+        " draws";
+      fpsSince = t;
+      fpsFrames = 0;
+    }
     let dt = Math.min(0.12, (t - last) / 1000);
     last = t;
     if (paused) {
@@ -4730,6 +4877,39 @@ async function boot() {
           }
         }
       }
+    }
+    // Real road widths arrive with the map tiles. Settle the bike again.
+    if (bootArea && !loading && !ride && motor === bikeRoot) {
+      const kerb = kerbside(player, heading);
+      if (
+        kerb &&
+        !world.vehicleBlocked(body(kerb.spot, kerb.yaw, sizeOf(motor)))
+      ) {
+        motor.position.copy(kerb.spot);
+        motor.position.y = pavement(kerb.spot);
+        motor.rotation.set(
+          gradeAt(kerb.spot, kerb.yaw),
+          -kerb.yaw,
+          0,
+          "YXZ",
+        );
+      }
+    }
+    // Arriving nose to a wall is no view. Turn to the nearest open side.
+    if (bootArea && !loading && openView && !ride && clearAhead(heading) < 7) {
+      let best = clearAhead(heading),
+        turnTo = 0;
+      for (let i = 1; i <= 8; i++)
+        for (const side of [1, -1]) {
+          const turn = (side * i * pi) / 8;
+          const room = clearAhead(heading + turn) - i * 0.7;
+          if (room > best + 2) {
+            best = room;
+            turnTo = turn;
+          }
+        }
+      heading += turnTo;
+      foot.reset(heading);
     }
     bootArea = false;
     if (!manual) debt += dt;

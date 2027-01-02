@@ -83,9 +83,11 @@ export function placeLabels(
       !label ||
       (/^pashupatinath( temple)?$/i.test(label) &&
         Math.hypot(x - 2771, z + 1186) < 180) ||
-      /^(temple|shrine|stupa|mandir|school|entrance gate to temple)$/i.test(
+      /^(small |big |old |new |the )?(temple|shrine|stupa|mandir|school|statue|gate|entrance gate to temple)s?$/i.test(
         label,
-      )
+      ) ||
+      // The game font covers Latin and Devanagari only.
+      /[^\u0000-\u024f\u0900-\u097f\u2000-\u206f]/.test(label)
     )
       continue;
     const name =
@@ -127,7 +129,7 @@ export function placeLabels(
     pz = Infinity;
   let local: Spot[] = [];
   const at = new Vector3();
-  const slots = Array.from({ length: 4 }, () => {
+  const slots = Array.from({ length: 3 }, () => {
     const tag = document.createElement("div"),
       icon = document.createElement("span"),
       name = document.createElement("strong"),
@@ -171,7 +173,7 @@ export function placeLabels(
     const choices = [];
     for (const p of local) {
       const d = Math.hypot(p.x - player.x, p.z - player.z);
-      if (d < 7 || d > (p.priority >= 2 ? 440 : 260)) continue;
+      if (d < 7 || d > [90, 130, 320, 260][p.priority]) continue;
       at.set(p.x, p.y, p.z).project(camera);
       if (
         at.z >= 1 ||
@@ -223,14 +225,14 @@ export function placeLabels(
       const overlaps = () =>
         placed.some(
           (q) =>
-            q.x < left + width + 7 &&
-            left < q.x + q.width + 7 &&
-            Math.abs(q.y - top) < height + 11,
+            q.x < left + width + 28 &&
+            left < q.x + q.width + 28 &&
+            Math.abs(q.y - top) < height + 24,
         ) ||
         (Math.abs(avoidX - left - width / 2) < width / 2 + 42 &&
           top < avoidY &&
           top + height + 14 > avoidY - 118);
-      if (overlaps()) top -= height + 15;
+      if (overlaps()) top -= height + 26;
       if (top < ceiling || top + height > h * 0.46 || overlaps()) continue;
       const slot = slots[placed.length],
         { tag, name, icon, metres } = slot;
@@ -243,12 +245,13 @@ export function placeLabels(
       const text = (d < 30 ? Math.round(d) : Math.round(d / 10) * 10) + " m";
       if (metres.textContent !== text) metres.textContent = text;
       tag.hidden = false;
+      tag.classList.toggle("far", d > 150);
       tag.style.width = width + "px";
       tag.style.transform =
         "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
       tag.style.setProperty("--stem", Math.round(x - left) + "px");
       placed.push({ x: left, y: top, name: p.name, width });
-      if (placed.length >= (compact ? 2 : 4)) break;
+      if (placed.length >= (compact ? 1 : 3)) break;
     }
     for (let i = placed.length; i < slots.length; i++) {
       slots[i].tag.hidden = true;

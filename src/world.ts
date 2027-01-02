@@ -273,6 +273,30 @@ let pond: T.ShaderMaterial;
 // Roofs and walls share one level base per building. Everything else in a
 // cell follows the ground.
 let houseBase = NaN;
+// Stone paving belongs to the old towns and courts. Each row is a centre
+// with its half extents in metres. Other open ground is dusty earth.
+const pavedTowns = [
+  [-1130, -630, 400, 330],
+  [-850, -1560, 190, 260],
+  [500, 2950, 330, 380],
+  [10700, 3080, 560, 380],
+  [-4200, 2480, 190, 190],
+  [4141, -2376, 130, 130],
+  [2850, -1180, 210, 190],
+  [-3658, -1215, 34, 130],
+];
+function pavedAt(x: number, z: number) {
+  let d = Infinity;
+  for (const [a, b, u, v] of pavedTowns)
+    d = Math.min(
+      d,
+      Math.hypot(
+        Math.max(0, Math.abs(x - a) - u),
+        Math.max(0, Math.abs(z - b) - v),
+      ),
+    );
+  return 1 - T.MathUtils.smoothstep(d, 0, 50);
+}
 // The floor meets the street at the front door. The back of a house on a
 // slope is dug in, or stands on a plinth.
 function floorLevel(
@@ -532,6 +556,7 @@ function tile(
       );
   }
   mesh.userData.lamps = [];
+  mesh.userData.roads = roadway;
   for (const [x, z, , , , , , l] of poi)
     if (l === "street_lamp") mesh.userData.lamps.push(new V(x, 0, z));
   // The same OSM junction can be described by several road segments.
@@ -1911,6 +1936,39 @@ function tile(
       }
     }
   finishHouse();
+  // Open plots grow a few trees and scrub. Sample a fixed grid, and keep
+  // clear of houses, roads, courts and paved towns.
+  if (full) {
+    const scatter = random(ii * 733 + jj * 151);
+    const fields = (commons[k] ?? []).map((ring) => ring.map((v) => v / 2));
+    // Nothing grows on the airfield. The runway follows this line.
+    const openSpace = (x: number, z: number) =>
+      (z > -1250 && z < 1950 && Math.abs(x - 3510 - (z + 1097) * 0.241) < 190) ||
+      fields.some((ring) => contains(ring, x, z));
+    let trees = 0;
+    for (let n = 0; n < 64; n++) {
+      const px = (ii + ((n % 8) + 0.15 + 0.7 * scatter()) / 8) * 240,
+        pz = (jj + (Math.floor(n / 8) + 0.15 + 0.7 * scatter()) / 8) * 240;
+      const kind = surfaceAt(px, pz) >> 5;
+      if (
+        scatter() > 0.62 ||
+        kind === 5 ||
+        pavedAt(px, pz) > 0 ||
+        holyGround(px, pz) > 0 ||
+        openSpace(px, pz) ||
+        avoidTree(px, pz) ||
+        blocks.some(
+          (b) =>
+            px > b.x - 4.5 && px < b.X + 4.5 && pz > b.z - 4.5 && pz < b.Z + 4.5,
+        )
+      )
+        continue;
+      if (trees < 7 && n % 3 === 0) {
+        trees++;
+        tree(props, px, pz, scatter);
+      } else hedge(yard, px, pz, scatter);
+    }
+  }
   props.add(...yard.children);
   // Plant only along the real field perimeter. Exclude tile boundaries
   // introduced by clipping so trees never run across the parade ground.
@@ -2299,6 +2357,8 @@ export function environment(scene: T.Scene) {
     1,
   );
   field.geometry.setAttribute("meadow", biome);
+  const earth = new T.BufferAttribute(new Float32Array(biome.count), 1);
+  field.geometry.setAttribute("earth", earth);
   const tone = new T.BufferAttribute(
     new Float32Array(biome.count * 3).fill(1),
     3,
@@ -2307,28 +2367,37 @@ export function environment(scene: T.Scene) {
   field.material.vertexColors = true;
   field.material.onBeforeCompile = (shader) => {
     shader.uniforms.turf = { value: grass.map };
+    shader.uniforms.soil = { value: gravel.map };
     shader.vertexShader =
-      "attribute float meadow; varying float turfWeight;\n" +
+      "attribute float meadow,earth; varying float turfWeight,soilWeight;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\n turfWeight=meadow;",
+        "#include <begin_vertex>\n turfWeight=meadow;soilWeight=earth;",
       );
     shader.fragmentShader =
-      "uniform sampler2D turf; varying float turfWeight;\n" +
+      "uniform sampler2D turf,soil; varying float turfWeight,soilWeight;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
       #include <map_fragment>
       vec3 blades=texture2D(turf,vMapUv*2.).rgb*vec3(.86,1.12,.75);
-      float sediment=texture2D(turf,vMapUv*.32).g;
+      float sediment=texture2D(turf,vMapUv*.3).g;
       diffuseColor.rgb*=vec3(.76,.81,.87)*(.69+sediment*1.38);
       float clumps=texture2D(turf,vMapUv*.1).g;
+      // Packed earth with dry dust, darker damp hollows and patches of weed.
+      float drift=texture2D(turf,vMapUv*.2+.37).g;
+      vec3 grit=texture2D(soil,vMapUv*1.7).rgb;
+      vec3 packed_=mix(vec3(.47,.39,.3),vec3(.72,.63,.5),smoothstep(.16,.5,sediment));
+      packed_*=.22+1.75*dot(grit,vec3(.33));
+      float weed=smoothstep(.27,.42,clumps*.55+drift*.55);
+      packed_=mix(packed_,blades*(.8+sediment*.9),weed*.72);
+      diffuseColor.rgb=mix(diffuseColor.rgb,packed_,soilWeight);
       diffuseColor.rgb=mix(diffuseColor.rgb,blades*(.83+clumps*.85),turfWeight);
     `,
       );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <specularmap_fragment>",
-      "#include <specularmap_fragment>\n specularStrength*=1.-.96*turfWeight;",
+      "#include <specularmap_fragment>\n specularStrength*=1.-.96*max(turfWeight,soilWeight);",
     );
   };
   // Every tier draws the full 10 m field. Roads lie on these exact triangles,
@@ -2446,12 +2515,15 @@ export function environment(scene: T.Scene) {
         const noise = 0.13 * Math.sin(px * 0.044) + 0.11 * Math.sin(pz * 0.023);
         const code = surfaceAt(px, pz);
         const k = code >> 5;
-        const strength = code < 0 ? 0 : outer;
-        const cover = code < 0 ? 1 : groundGrass[k];
+        const paved = pavedAt(px, pz);
+        const open = Math.max(outer, 1 - paved);
+        const strength = code < 0 ? 0 : open;
+        const cover = code < 0 ? outer : groundGrass[k];
         biome.setX(
           i,
-          Math.min(1, Math.max(outer * cover, hill) * (1.23 + noise)),
+          Math.min(1, Math.max(open * cover, hill) * (1.23 + noise)),
         );
+        earth.setX(i, open);
         const color = groundTones[k] ?? groundTones[0];
         const light = 1 + ((code & 31) - 15) * 0.013;
         tone.setXYZ(
@@ -2478,6 +2550,7 @@ export function environment(scene: T.Scene) {
       }
       tone.needsUpdate = true;
       biome.needsUpdate = true;
+      earth.needsUpdate = true;
       field.geometry.computeVertexNormals();
       a.needsUpdate = true;
       field.geometry.computeBoundingSphere();
@@ -2534,6 +2607,41 @@ export class World {
     public scene: T.Scene,
     public keys: Set<string>,
   ) {}
+  // The nearest drawn carriageway, with its real width in metres.
+  roadNear(p: V) {
+    // A lane or paved path beside the main road reads as a footpath, so it
+    // is used only where no broad road is close.
+    let best = 45;
+    let found:
+      | { p: V; link: { w: number; x: number; z: number; X: number; Z: number; len: number } }
+      | undefined;
+    for (const { mesh } of this.loaded.values())
+      for (const [w, a, b, c, d] of mesh.userData.roads ?? []) {
+        if (w < 3) continue;
+        const x = a / 2,
+          z = b / 2,
+          X = c / 2,
+          Z = d / 2;
+        const dx = X - x,
+          dz = Z - z,
+          len = Math.hypot(dx, dz);
+        if (len < 2.4) continue;
+        const t = T.MathUtils.clamp(
+          ((p.x - x) * dx + (p.z - z) * dz) / (len * len),
+          0,
+          1,
+        );
+        const q =
+          Math.hypot(p.x - x - t * dx, p.z - z - t * dz) + (w < 5 ? 14 : 0);
+        if (q >= best) continue;
+        best = q;
+        found = {
+          p: new V(x + t * dx, 0, z + t * dz),
+          link: { w, x, z, X, Z, len },
+        };
+      }
+    return found;
+  }
   update(p: V, low: boolean, lite = false) {
     const d = districtAt(p.x, p.z);
     if (this.district !== (d?.index ?? -1)) {

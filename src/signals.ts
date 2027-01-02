@@ -23,7 +23,7 @@ export function updateSignals(time: number) {
     if (states[axis] === light) continue;
     states[axis] = light;
     lenses[axis].forEach((m, k) =>
-      m.color.setHex(colors[k]).multiplyScalar(k === light ? 1.65 : 0.042),
+      m.color.setHex(colors[k]).multiplyScalar(k === light ? 2.4 : 0.03),
     );
   }
 }

@@ -45,6 +45,8 @@ export function signal(g: G, x: number, z: number, yaw: number) {
     );
   for (let j = 0; j < 2; j++) {
     const f = group(mast, 0, 3.34, 0, j * Math.PI);
+    // Full size 300 mm lamps, readable from the back of the queue.
+    f.scale.set(1.45, 1.45, 1.2);
     box(f, "#23252a", 0, 0, 0.16, 0.37, 1.01, 0.16);
     for (let i = 0; i < 3; i++) {
       const y = 0.304 * (1 - i);
