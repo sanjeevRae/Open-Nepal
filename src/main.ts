@@ -3,7 +3,9 @@ import { levelSites } from "./ground";
 import { arrivals, precinctSpan, pinOffset } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
-import { loadArchitecture } from "./architecture";
+import { loadArchitecture, loadKits } from "./architecture";
+import { Crowd } from "./crowd";
+import { kitAt } from "./kits";
 import {
   flyoverHeight,
   stairHeight,
@@ -241,6 +243,7 @@ async function boot() {
     document.fonts.load("800 32px Barlow"),
     document.fonts.load('700 32px "Noto Sans Devanagari"', "नेपाल"),
   ]);
+  loadKits();
   const isMobile = matchMedia("(pointer:coarse)").matches || innerWidth < 720;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(59, 1, 0.08, 980),
@@ -285,6 +288,7 @@ async function boot() {
   addEventListener("resize", resize);
   const map = new MapView(paths.concat(footways), boundary),
     world = new World(scene, new Set(keys)),
+    crowd = new Crowd(scene),
     sky = environment(scene);
   setTier(quality);
   registerFacilities(campuses, map);
@@ -794,7 +798,12 @@ async function boot() {
       if (
         !heldCar &&
         flow.lane &&
-        (range > 265 || (flow.stopped > 35 && range > 145))
+        (range > 265 ||
+          (range > 60 &&
+            !o.spec.saddle &&
+            o.spec.id !== "ricksha" &&
+            kitAt(flow.box.x, flow.box.z) === "bazaar") ||
+          (flow.stopped > 35 && range > 145))
       )
         resetCar(o);
       if (!flow.lane) {
@@ -838,6 +847,10 @@ async function boot() {
         if (
           distance > 245 ||
           distance < 22 ||
+          // Only two wheelers and rickshaws thread the old bazaar.
+          (!o.spec.saddle &&
+            o.spec.id !== "ricksha" &&
+            kitAt(seg.p.x, seg.p.z) === "bazaar") ||
           hillRadius(seg.p.x, seg.p.z) < 118 ||
           !flow.place(
             { link: seg.link, sign },
@@ -3011,9 +3024,7 @@ async function boot() {
       places.concat(wellKnown as typeof places).some(([n]) => n === name) &&
       broad.link.w >= 7 &&
       groundDistance(broad.p, target) < 170;
-    const { p, link } = district
-      ? broad
-      : map.near(target, false, false, true);
+    const { p, link } = district ? broad : map.near(target, false, false, true);
     const side = new V(
       (link.z - link.Z) / link.len,
       0,
@@ -3099,9 +3110,7 @@ async function boot() {
       directory.hidden = !!q;
       if (!q) return;
       choices.scrollTop = 0;
-      const results = streets.filter(([n]) =>
-        plain(n).includes(plain(q)),
-      );
+      const results = streets.filter(([n]) => plain(n).includes(plain(q)));
       if (!results.length)
         choices.textContent = "No matching street in this map.";
       fillMatches(choices, results, ([name, x, z]) => {
@@ -3991,6 +4000,7 @@ async function boot() {
     if (hike) hikeProgress();
     else if (waypoint && waypoint !== roam && distance() < 8) interact();
   }
+  let crowdTime = 0;
   let lastDial = -1,
     nextMap = 0;
   function positionResidents(people: Local[]) {
@@ -4481,6 +4491,34 @@ async function boot() {
     }
     sky(player, heading, period, ride, quality === "Lite");
     world.decorate(player, quality);
+    const since = Math.max(0, clock - crowdTime);
+    crowdTime = clock;
+    const hazards = traffic
+      .filter((o) => o.car.visible)
+      .flatMap(({ car, spec }) => {
+        // Long vehicles are covered by three circles along their length.
+        const s = Math.sin(car.rotation.y) * spec.halfLength * 0.66,
+          c = Math.cos(car.rotation.y) * spec.halfLength * 0.66;
+        return [-1, 0, 1].map((k) => ({
+          x: car.position.x + k * s,
+          z: car.position.z + k * c,
+          r: spec.halfWidth + 0.9,
+        }));
+      });
+    hazards.push(
+      { x: player.x, z: player.z, r: ride ? 2.1 : 0.85 },
+      { x: bikeRoot.position.x, z: bikeRoot.position.z, r: 1.3 },
+      { x: sedan.position.x, z: sedan.position.z, r: 2.2 },
+    );
+    crowd.update(
+      since,
+      player,
+      quality,
+      world.loaded,
+      hazards,
+      (x, z) => world.blocked(x, z),
+      false,
+    );
     renderer.render(scene, camera);
     $("speech").hidden = true;
     if (speaker && chatUntil > clock && speaker.g.visible) {
@@ -4893,12 +4931,7 @@ async function boot() {
       ) {
         motor.position.copy(kerb.spot);
         motor.position.y = pavement(kerb.spot);
-        motor.rotation.set(
-          gradeAt(kerb.spot, kerb.yaw),
-          -kerb.yaw,
-          0,
-          "YXZ",
-        );
+        motor.rotation.set(gradeAt(kerb.spot, kerb.yaw), -kerb.yaw, 0, "YXZ");
       }
     }
     // Arriving nose to a wall is no view. Turn to the nearest open side.
@@ -5002,6 +5035,7 @@ async function boot() {
       inspectGame: () => ({
         scenery: localState(),
         architecture: world.details?.stats,
+        crowd: crowd.stats,
         personGap: Math.min(
           100,
           ...peopleOnStreet().map((b) =>

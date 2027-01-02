@@ -247,6 +247,14 @@ function fit(
   const far = distantGeometry(geo, 1800);
   return { geo, far, material: mesh.material, fixedArms, longDress };
 }
+// Unnamed townspeople for the crowd. Named residents are never duplicated.
+export const townsfolk = () =>
+  ["couple", "local", "elder", "boju", "student", "basket"].flatMap(
+    (id) => {
+      const s = skins.get(id);
+      return s ? [{ id, geo: s.geo, material: s.material }] : [];
+    },
+  );
 export function citizen(index: number, driver = false, passenger = false) {
   const requested = driver ? drivers[index % drivers.length] : residents[index];
   const id = skins.has(requested)
