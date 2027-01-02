@@ -3,6 +3,7 @@
 import gzip
 import json
 import sys
+import re
 import zipfile
 from pathlib import Path
 
@@ -54,22 +55,27 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
     print("Facilities", len(campuses), "named", sum(bool(a[1]) for a in campuses))
     points = load("map/places.bin")
     assert all(len(p) == 14 for p in points)
+    # Supplemental layers share the map directory with the numbered
+    # 4x4 bundles. Validate their own schemas before resolving tile IDs.
+    extra = load("map/infill.bin")
+    estimates = load("map/estimates.bin")
+    assert set(extra).issubset(keys) and set(estimates).issubset(keys)
+    assert len(gzip.decompress(release.read("map/landcover.bin"))) == 1350**2
+    assert len(gzip.decompress(release.read("map/ridges.bin"))) == 1024**2 * 3
+    assert all(len(p) == 4 for p in load("map/fixtures.bin"))
+    for key in (
+        "approaches",
+        "clearance",
+        "frontages",
+        "meadows",
+        "streetscape",
+        "walk",
+    ):
+        assert load(f"map/{key}.bin"), key
     seen = set()
     totals = [0] * 5
     for name in release.namelist():
-        if (
-            not name.startswith("map/")
-            or name
-            in (
-                "map/index.bin",
-                "map/places.bin",
-                "map/campuses.bin",
-                "map/tags.bin",
-                "map/streets.bin",
-                "map/detail.bin",
-            )
-            or not name.endswith(".bin")
-        ):
+        if not re.fullmatch(r"map/-?\d+_-?\d+\.bin", name):
             continue
         for k, tile in load(name).items():
             x, z = map(int, k.split("_"))
@@ -80,6 +86,16 @@ with zipfile.ZipFile(Path(sys.argv[1])) as release:
                 )
             seen.add(k)
             assert len(tile) == 5 and len(tile[1]) == len(tile[4])
+            if k in estimates:
+                assert len(estimates[k]) == len(tile[1]) + len(extra.get(k, []))
+                for i, estimate in enumerate(estimates[k]):
+                    if not estimate:
+                        continue
+                    assert 25 <= estimate <= 800
+                    if i < len(tile[4]):
+                        assert not tile[4][i] and not (
+                            tags.get(k, {}).get(str(i), 0) & 31
+                        )
             if k in detail:
                 roads, buildings, plazas, nodes = detail[k]
                 for index, (
