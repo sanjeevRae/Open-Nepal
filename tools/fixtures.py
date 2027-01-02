@@ -20,7 +20,10 @@ from open_buildings import root, read
 def build():
     rng = random.Random(365)
     custom, land, entries = reserved()
-    _, houses, roads, _, widths, _ = pack(custom)
+    _, houses, roads, _, widths, _, lane = pack(custom)
+    # Match the rendered edges of widened alleys, including the space for
+    # door frames. Keep the original road widths for signal eligibility.
+    setbacks = np.maximum(widths, lane)
     assets = placements()["places"]
     for site in assets:
         land.append(
@@ -99,13 +102,15 @@ def build():
 
     used = defaultdict(list)
     out = []
-    max_width = widths.max()
+    max_width = setbacks.max()
 
     def room(shape, gap, setback):
         if len(obstacles.query(shape, predicate="dwithin", distance=gap)):
             return False
         nearby = streets.query(shape, predicate="dwithin", distance=max_width + setback)
-        return not np.any(geo.distance(shape, roads[nearby]) < widths[nearby] + setback)
+        return not np.any(
+            geo.distance(shape, roads[nearby]) < setbacks[nearby] + setback
+        )
 
     def add(name, x, z, yaw):
         used[math.floor(x / 32), math.floor(z / 32)].append((x, z))
@@ -133,7 +138,17 @@ def build():
                 continue
             # Two cones flank a short barrier along the verge. Leave the
             # front of the booth and the full carriageway accessible.
-            add("booth-a" if len(booths) % 2 else "booth-b", x, z, face)
+            # Leave the existing booth styles at the Pashupati approaches
+            # alone even when a distant junction changes the alternating order.
+            fixed = {
+                (2282.39, -850.70): "booth-a",
+                (2895.21, -1464.07): "booth-a",
+                (3960.72, -1331.55): "booth-b",
+            }
+            style = fixed.get(
+                (round(x, 2), round(z, 2)), "booth-a" if len(booths) % 2 else "booth-b"
+            )
+            add(style, x, z, face)
             booths.append((x, z))
             u, v = x + side * 2.28 * c + 3.65 * s, z - side * 2.28 * s + 3.65 * c
             if room(rectangle(u, v, face, 4.1, 0.78), 0.68, 0.85):
