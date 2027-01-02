@@ -24,6 +24,7 @@ export const areas = zones.map(([name, lat, lon, w, d], i) => ({
   d,
 }));
 export const temple = areas[1];
+export const precinctSpan = 2180;
 export const insideValley = (x: number, z: number) =>
   x > 2210 && x < 4300 && z > -1860 && z < -134;
 // Arrival points are safe overlooks and path junctions rather than the

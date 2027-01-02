@@ -11,7 +11,7 @@ import {
   type G,
   type V,
 } from "./art";
-import { scanned, stone, lime, goldLeaf } from "./material";
+import { scanned, stone, lime, goldLeaf, pavers } from "./material";
 import { canopy, tree } from "./street";
 import {
   bridges,
@@ -287,12 +287,15 @@ export function precinctScene(scene: T.Scene) {
   const root = group(scene),
     squares = group(root),
     woods = group(root),
+    river = group(root),
+    north = group(root),
+    south = group(root),
     east = group(root);
   let refresh: (p: V, lite: boolean) => void;
   function build() {
     built = true;
     const paving = scanned("concrete_pavement", 3.1, 3.1, 0xe8d9c5);
-    const bricks = scanned("red_brick_pavers", 3.65, 3.65, 0xf1d2b2);
+    const bricks = pavers;
     const ground = scanned("grass_ground", 1.38, 1.38, 0xa5b878);
     const gravel = scanned("gravel", 2, 2, 0xdec194);
     sheet(squares, paving, 81, 72, (i, j) => {
@@ -306,6 +309,13 @@ export function precinctScene(scene: T.Scene) {
         z = -1330 + j * 4,
         h = hillHeight(x, z);
       return [x, h > 0.01 ? h - 0.014 : -0.18, z];
+    });
+    // Extend the meadow around the deer without paving over the river road.
+    sheet(woods, ground, 43, 16, (i, j) => {
+      const x = 3059 + i * 2,
+        z = -1358 + j * 2 + Math.sin(i * 0.45) * 1.2;
+      const edge = Math.min(i, 43 - i, j, 16 - j);
+      return [x, edge > 0 ? 0.014 : -0.12, z];
     });
     // The rendered strips use the same grades as the walking controller.
     for (const [k, line] of trails.entries()) {
@@ -341,11 +351,12 @@ export function precinctScene(scene: T.Scene) {
     for (const mesh of root.children.slice())
       if (mesh instanceof T.Mesh) paths.add(mesh);
     bake(paths);
-    for (const b of bridges) riverBridge(squares, b);
-    row(squares);
+    for (const b of bridges) riverBridge(b === bridges[2] ? north : river, b);
+    row(river);
     for (const { a, b, len, ux, uz, side } of ghats) {
       const count = Math.ceil(len - 6);
-      sheet(root, paving, count, 24, (i, j) => {
+      const bank = b > -700 ? south : river;
+      sheet(bank, paving, count, 24, (i, j) => {
         const t = 3 + ((len - 6) * i) / count,
           v = side * (10.45 + j * 0.4);
         const x = a + ux * t - uz * v,
@@ -357,7 +368,7 @@ export function precinctScene(scene: T.Scene) {
           x = a + (ux * len) / 2 - uz * v,
           z = b + (uz * len) / 2 + ux * v;
         box(
-          squares,
+          bank,
           stone,
           x,
           (0.94 * (j + 1)) / 9 - 0.087,
@@ -475,6 +486,9 @@ export function precinctScene(scene: T.Scene) {
     bake(gate);
     // Keep the two sides separate so distant roof and railing detail can be culled.
     bake(squares);
+    bake(north);
+    bake(river);
+    bake(south);
     for (const [x, z, a] of [
       [2702, -1200, 0],
       [2698, -1168, 0],
@@ -495,7 +509,10 @@ export function precinctScene(scene: T.Scene) {
     root.visible = Math.abs(p.x - 3070) < 1170 && Math.abs(p.z + 993) < 1110;
     if (!root.visible) return;
     if (!built) build();
-    squares.visible = Math.hypot(p.x - 2930, p.z + 1150) < (lite ? 645 : 865);
+    squares.visible = Math.hypot(p.x - 2760, p.z + 1186) < (lite ? 355 : 595);
+    north.visible = Math.hypot(p.x - 3267, p.z + 1327) < (lite ? 260 : 470);
+    river.visible = Math.hypot(p.x - 2860, p.z + 1110) < (lite ? 320 : 490);
+    south.visible = Math.hypot(p.x - 2948, p.z + 493) < (lite ? 260 : 470);
     woods.visible = Math.hypot(p.x - 3200, p.z + 1120) < (lite ? 555 : 749);
     if (woods.visible) refresh(p, lite);
   };

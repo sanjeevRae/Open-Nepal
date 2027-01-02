@@ -1,4 +1,12 @@
-import { arrivals, areas, bagmati, trails, walk, type XZ } from "./precinct";
+import {
+  arrivals,
+  areas,
+  bagmati,
+  trails,
+  walk,
+  precinctSpan,
+  type XZ,
+} from "./precinct";
 import { alignMarket } from "./street";
 import { shadeTerrain } from "./relief";
 import { xs, zs } from "./grid";
@@ -326,7 +334,34 @@ export class MapView {
     c.lineWidth = big ? 8 : 11;
     c.strokeStyle = "#ffb739";
     c.stroke();
-    if (big) {
+    if (big && this.span === precinctSpan) {
+      c.font = "bold 18px Barlow";
+      c.textBaseline = "middle";
+      c.lineWidth = 5;
+      c.strokeStyle = "#161716";
+      c.fillStyle = "#f6ead1";
+      const offsets = [
+        [-1, -3],
+        [-1, -5],
+        [-1, 5],
+        [-1, 12],
+        [1, -6],
+        [1, 1],
+        [-1, -1],
+        [1, 0],
+        [1, 0],
+        [1, 0],
+        [-1, 0],
+        [-1, 0],
+      ];
+      for (const { n, name } of areas) {
+        const [, x, z] = arrivals[n - 1],
+          [side, offset] = offsets[n - 1];
+        c.textAlign = side === 1 ? "left" : "right";
+        c.strokeText(name, x * s + side * 19, z * s + offset);
+        c.fillText(name, x * s + side * 19, z * s + offset);
+      }
+    } else if (big) {
       c.font = "600 21px Barlow";
       c.lineWidth = 6;
       c.strokeStyle = "#202632";
@@ -356,6 +391,8 @@ export class MapView {
     c.lineWidth = 3;
     const size = big ? 7 : 13;
     for (const site of destinations) {
+      if (big && this.span === precinctSpan && site.name === "Pashupatinath")
+        continue;
       const x = site.x * s,
         y = site.z * s;
       if (!big && Math.hypot(x - p.x * s, y - p.z * s) > 230) continue;

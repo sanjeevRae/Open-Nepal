@@ -1,4 +1,4 @@
-import { arrivals } from "./precinct";
+import { arrivals, precinctSpan } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
 import { loadArchitecture } from "./architecture";
@@ -1194,6 +1194,12 @@ async function boot() {
     waypoint = roam;
     cam = 0;
     warp(new V(x, 0, z), Math.atan2(tx - x, z - tz), true);
+    // A three-metre side offset at the quay would leave the vehicle on
+    // the railing or in the channel. Keep it on the west approach.
+    if (name === arrivals[3][0] || name === arrivals[4][0]) {
+      motor.position.set(2806, elevation(2806, -1102), -1102);
+      motor.rotation.y = -Math.PI / 2;
+    }
     tilt = pitch ?? 0;
     msg(name);
   }
@@ -3148,10 +3154,11 @@ async function boot() {
       ["Valley", 26000],
       ["District", 6800],
       ["Local", 1800],
-      ["Pashupati", 2180],
+      ["Pashupati", precinctSpan],
     ] as const) {
       const b = document.createElement("button");
       b.textContent = name;
+      if (span === precinctSpan) b.id = "precinctZoom";
       b.onclick = () => {
         map.span = span;
         if (span === 26000) map.center.set(2500, 0, 1500);
@@ -3216,6 +3223,32 @@ async function boot() {
           0,
           ((e.clientY - r.top) / r.height - 0.5) * map.span + map.center.z,
         );
+      if (map.span < 4000) {
+        const stops = arrivals
+          .map((s) => ({ s, d: Math.hypot(s[1] - pt.x, s[2] - pt.z) }))
+          .filter((it) => it.d < map.span * Math.max(0.016, 12 / r.width))
+          .sort((a, b) => a.d - b.d);
+        if (stops.length) {
+          panel(
+            "Pashupatinath",
+            "<p>Choose a stop to walk from. Travel ends your current job.</p>",
+            [
+              ...stops.map(({ s }): Choice => [
+                s[0].slice(10),
+                () => visitSight(s),
+              ]),
+              [
+                "Back to map",
+                () => {
+                  city();
+                  document.getElementById("precinctZoom")?.click();
+                },
+              ],
+            ],
+          );
+          return;
+        }
+      }
       const near = landmarks
         .map((s) => ({ s, d: Math.hypot(s.x - pt.x, s.z - pt.z) }))
         .filter((it) => it.d < map.span * Math.max(0.009, 9 / r.width))
