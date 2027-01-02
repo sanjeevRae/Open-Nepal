@@ -1,3 +1,4 @@
+import { finishBridge } from "./bridgeFinish";
 import { arcade, gardenPaths } from "./palace";
 import { addLenses, registerHead } from "./signals";
 import { distantGeometry } from "./meshIslands";
@@ -346,12 +347,16 @@ export function streamModels(
     try {
       const source = id === "guardian" ? "lion" : id;
       const { scene: root } = await loader.loadAsync(
-        "./local/" + source + ".glb",
+        "./local/" +
+          source +
+          ".glb" +
+          (source.startsWith("skybridge") ? "?v=detail2" : ""),
       );
       root.traverse((o) => {
         if (!(o instanceof T.Mesh)) return;
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = 4;
+        if (id.startsWith("skybridge")) finishBridge(id, o.material);
         if (
           id.startsWith("skybridge") ||
           ["hiti", "school", "gwarko", "tree"].includes(id)
@@ -494,7 +499,8 @@ export function streamModels(
     }
     let spare = library.size - demand.size;
     for (const [id, template] of library) {
-      if (spare <= (lite ? 5 : 10)) break;
+      // Large bridge atlases should not accumulate after fast travel.
+      if (spare <= (lite ? 5 : 10) && !id.startsWith("skybridge")) continue;
       if (demand.has(id)) continue;
       library.delete(id);
       reduced.delete(id);

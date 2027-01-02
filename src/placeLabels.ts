@@ -186,7 +186,7 @@ export function placeLabels(
         widths.set(
           key,
           Math.ceil(measureText.measureText(p.name).width) +
-            (compact ? 55 : 69),
+            (compact ? 59 : 74),
         );
       }
       const width = Math.min(

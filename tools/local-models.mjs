@@ -226,8 +226,12 @@ for (const [name, id] of Object.entries(
         ? openPaths(doc, glb, end + 8, id === "palace-garden")
         : undefined;
   const count = doc.accessors[doc.meshes[0].primitives[0].indices].count / 3;
-  const mapSize =
-    id === "kamalpokhari"
+  const crossing = id.startsWith("skybridge");
+  // A single atlas covers both staircases and the entire deck. Preserve
+  // fine tread and railing detail at pedestrian viewing distance.
+  const mapSize = crossing
+    ? 3072
+    : id === "kamalpokhari"
       ? 2560
       : palace || id === "sahid-gate"
         ? 2048
@@ -246,11 +250,13 @@ for (const [name, id] of Object.entries(
     let data = paths?.get(i) ?? glb.subarray(offset, offset + view.byteLength);
     const slot = doc.images.findIndex((img) => img.bufferView === i);
     if (slot >= 0) {
-      data = await sharp(data)
-        .resize([mapSize, mapSize / 4, mapSize / 2][slot])
+      const map = sharp(data).resize([mapSize, mapSize / 4, mapSize / 2][slot]);
+      if (crossing && slot === 0)
+        map.sharpen({ sigma: 0.8, m1: 0.65, m2: 1.2 });
+      data = await map
         .jpeg({
-          quality: slot === 0 ? 86 : 79,
-          chromaSubsampling: slot === 0 ? "4:2:0" : "4:4:4",
+          quality: crossing ? (slot === 0 ? 91 : 85) : slot === 0 ? 86 : 79,
+          chromaSubsampling: !crossing && slot === 0 ? "4:2:0" : "4:4:4",
         })
         .toBuffer();
       doc.images[slot].mimeType = "image/jpeg";
