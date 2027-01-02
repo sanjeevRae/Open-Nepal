@@ -4348,6 +4348,10 @@ async function boot() {
       );
       camera.lookAt(x, base + h * (view?.target ?? 0.36), z);
     }
+    if (import.meta.env.DEV && aerial) {
+      camera.position.set(player.x, baseHeight + aerial, player.z + aerial / 3);
+      camera.lookAt(player.x, baseHeight, player.z);
+    }
     sky(player, heading, period, ride, quality === "Lite");
     world.decorate(player, quality);
     renderer.render(scene, camera);
@@ -4593,6 +4597,7 @@ async function boot() {
   }
   refresh();
   const manual = import.meta.env.DEV && location.search.includes("test");
+  let aerial = 0;
   let bootArea = true,
     waitingSince = performance.now();
   let last = performance.now(),
@@ -4747,6 +4752,8 @@ async function boot() {
         waypoint = roam;
         warp(new V(x, 0, z), yaw, !ride);
       },
+      // Overhead camera for placement checks. Zero returns to the player.
+      testAerial: (height: number) => (aerial = height),
       streamFrame: () => {
         if (manual) sky(player, heading, period, ride, quality === "Lite");
       },

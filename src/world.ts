@@ -182,8 +182,27 @@ let approaches: Record<string, Record<number, Approach>> = {};
 // Empty ring = duplicate or no usable building left. All other rows are in
 // metres, in the same coordinate space as the West Kathmandu setbacks.
 let clearance: Record<string, Record<number, Path>> = {};
+// Openings along each road for the centre, + side and - side, then crossings.
+// All values are decimetres from the first point. See tools/junctions.py.
+type Opening = [number[], number[], number[], number[]];
+let openings: Record<string, Record<number, Opening>> = {};
+let footbridges: Record<string, number[]> = {};
+const none: number[] = [];
+function clearSpans(gaps: number[], from: number, to: number) {
+  const out: [number, number][] = [];
+  for (let i = 0; i < gaps.length; i += 2) {
+    const a = gaps[i] / 10,
+      b = gaps[i + 1] / 10;
+    if (b <= from || a >= to) continue;
+    if (a > from + 0.02) out.push([from, a]);
+    from = b;
+  }
+  if (to > from + 0.02) out.push([from, to]);
+  return out;
+}
 export async function loadBuildings() {
-  [infill, approaches, clearance, estimates] = await Promise.all([
+  let junctions: [typeof openings, typeof footbridges];
+  [infill, approaches, clearance, estimates, junctions] = await Promise.all([
     data("infill"),
     data("approaches").catch(() => ({})),
     data("clearance").catch((e) => {
@@ -194,7 +213,12 @@ export async function loadBuildings() {
       console.warn("Height estimates unavailable", e);
       return {};
     }),
+    data("junctions").catch((e) => {
+      console.warn("Junction shapes unavailable", e);
+      return [{}, {}];
+    }),
   ]);
+  [openings, footbridges] = junctions;
 }
 const bundles = new Map<string, Promise<Record<string, TileData>>>();
 async function chunk(k: string) {
@@ -546,7 +570,7 @@ function tile(
     ];
     // This is a pedestrian overpass, not a surface crossing. Its railings
     // must not be rendered across the two carriageways below.
-    if (bridge && overpass(k, wi)) continue;
+    if (bridge && (overpass(k, wi) || footbridges[k]?.includes(wi))) continue;
     if (k === "18_11" && wi === 43 && bridge) {
       crossing(props);
       continue;
@@ -564,7 +588,15 @@ function tile(
       y,
       z + uz * t + ux * s,
     ];
-    const strip = (
+    // Kerbs, drains, footpaths and paint stop where another road opens.
+    const opening = wi < 0 ? undefined : openings[k]?.[wi];
+    const gapsAt = (s: number) =>
+      !opening
+        ? none
+        : Math.abs(s) < w / 2 - 0.55
+          ? opening[0]
+          : opening[s > 0 ? 1 : 2];
+    const quad = (
       s: number,
       width: number,
       y: number,
@@ -582,8 +614,20 @@ function tile(
         ],
         col,
       );
+    const strip: typeof quad = (
+      s,
+      width,
+      y,
+      col,
+      f = markings,
+      start = -0.3,
+      end = len + 0.3,
+    ) => {
+      for (const [a, b] of clearSpans(gapsAt(s), start, end))
+        quad(s, width, y, col, f, a, b);
+    };
     if (wi < 0) {
-      strip(0, w, -0.025, "#528995", reflection, -3, len + 3);
+      quad(0, w, -0.025, "#528995", reflection, -3, len + 3);
       continue;
     }
     const sample = study(x + dx / 2, z + dz / 2);
@@ -606,7 +650,7 @@ function tile(
             ? lanes
             : asphalt;
     const apronTone = sample && sample[3] > 28 ? "#fff3dc" : "#e4e7e8";
-    strip(
+    quad(
       0,
       w,
       0.002,
@@ -799,15 +843,16 @@ function tile(
                   start,
                   end,
                 );
-                top.add(
-                  [
-                    pt(offset, start, 0),
-                    pt(offset, end, 0),
-                    pt(offset, end, 0.098),
-                    pt(offset, start, 0.098),
-                  ],
-                  color,
-                );
+                for (const [a, b] of clearSpans(gapsAt(offset), start, end))
+                  top.add(
+                    [
+                      pt(offset, a, 0),
+                      pt(offset, b, 0),
+                      pt(offset, b, 0.098),
+                      pt(offset, a, 0.098),
+                    ],
+                    color,
+                  );
               }
             }
             continue;
@@ -823,15 +868,16 @@ function tile(
           );
           strip(side * (w / 2 + 0.081), 0.17, 0.063, "#b3a493", top, 0, len);
           strip(side * (w / 2 - 0.097), 0.17, 0.023, "#493f36", top, 0, len);
-          top.add(
-            [
-              pt((side * w) / 2, 0, 0),
-              pt((side * w) / 2, len, 0),
-              pt((side * w) / 2, len, 0.067),
-              pt((side * w) / 2, 0, 0.067),
-            ],
-            "#817260",
-          );
+          for (const [a, b] of clearSpans(gapsAt(side * w), 0, len))
+            top.add(
+              [
+                pt((side * w) / 2, a, 0),
+                pt((side * w) / 2, b, 0),
+                pt((side * w) / 2, b, 0.067),
+                pt((side * w) / 2, a, 0.067),
+              ],
+              "#817260",
+            );
         }
         if (bridge) {
           const edge = side * (w / 2 + (foot ? 1.58 : 0.19));
@@ -921,6 +967,10 @@ function tile(
             );
       }
     }
+    const zebra = (t: number) => {
+      for (let u = -w / 2 + 0.63; u < w / 2 - 0.29; u += 0.83)
+        quad(u, 0.41, 0.052, "#fff4dc", markings, t - 1.58, t + 1.58);
+    };
     for (const [index, end, kind] of fixtures) {
       if (index !== wi) continue;
       if (kind === 2) {
@@ -931,11 +981,10 @@ function tile(
         );
         signal(props, px, pz, Math.atan2(ux, uz) + (end ? 0 : Math.PI));
       } else {
-        const t = end ? len : 0;
-        for (let u = -w / 2 + 0.63; u < w / 2 - 0.29; u += 0.83)
-          strip(u, 0.41, 0.052, "#fff4dc", markings, t - 1.58, t + 1.58);
+        zebra(end ? len : 0);
       }
     }
+    for (const t of opening?.[3] ?? none) zebra(t / 10);
     if (!detailed && w >= 7 && len > 14) {
       const side = r() < 0.5 ? -1 : 1;
       const p = pt(side * (w / 2 + 2.1), len / 2, 0);
