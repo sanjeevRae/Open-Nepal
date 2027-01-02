@@ -5,10 +5,20 @@ import { homes, texture, pavement, roadSky } from "./material";
 import { elevation } from "./relief";
 
 import { meshIslands } from "./meshIslands";
+import { kitParts, sliceShops, type Kit, type Look } from "./kits";
 
 type Part = { geometry: T.BufferGeometry; material?: T.Material };
 const parts = new Map<string, Part>();
 export const readyBays = () => parts.has("Gate");
+// Street furniture placed per cell: module, position, heading and width.
+export type Extra = [
+  id: string,
+  x: number,
+  z: number,
+  yaw: number,
+  sx: number,
+  y: number,
+];
 export async function loadArchitecture() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(
@@ -28,6 +38,11 @@ export async function loadArchitecture() {
       }
     }),
   );
+}
+// The signs are painted after the fonts are ready.
+export function loadKits() {
+  for (const { id, geometry, material } of kitParts())
+    parts.set(id, { geometry, material });
 }
 
 // These two supplied meshes are rows of separate pots. Split by connected surface
@@ -242,6 +257,7 @@ export type House = {
   home: boolean;
   flat: boolean;
   roof?: [number, number];
+  kit?: { zone: Kit; look: Look };
 };
 export function building(
   pts: T.Vector2[],
@@ -257,18 +273,21 @@ export function building(
   garden: boolean,
   roof?: [number, number],
   base = 0,
+  kit?: { zone: Kit; look: Look; fronts: boolean[] },
 ): House {
   const edges: Face[] = [];
   const color = new T.Color(col).lerp(
     new T.Color(0xe1dacf),
-    seed % 6 === 0 ? 0.19 : 0.51,
+    kit ? 0.08 : seed % 6 === 0 ? 0.19 : 0.51,
   );
-  if ((seed >> 5) % 5 === 0) color.r += 2; // brick in the finish shader
+  if (kit) {
+    if (kit.look === "brick") color.setRGB(((seed >> 5) % 11) / 10, 1, 1);
+  } else if ((seed >> 5) % 5 === 0) color.r += 2; // brick in the finish shader
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i],
       b = pts[(i + 1) % pts.length],
       length = a.distanceTo(b);
-    if (length < 2.1 || length > 65) continue;
+    if (length < (kit ? 1.1 : 2.1) || length > 65) continue;
     const dx = (sign * (b.x - a.x)) / length,
       dz = (sign * (b.y - a.y)) / length;
     edges.push({
@@ -279,12 +298,12 @@ export function building(
       length,
       floor: base,
       slope: 0,
-      front: i === front,
+      front: kit ? kit.fronts[i] : i === front,
       recess: i === front ? clear : 0.23,
       garden: i === front && garden,
     });
   }
-  return { edges, h, levels, seed, color, home, flat, roof };
+  return { edges, h, levels, seed, color, home, flat, roof, kit };
 }
 
 // One persistent draw per module, shared across streaming cells. The only
@@ -301,6 +320,7 @@ export class Architecture {
   private store = new T.Color();
   stats = { walls: 0, plants: 0, instances: 0 };
   constructor(private scene: T.Scene) {}
+  private near = 40;
   private add(id: string, mat: T.Matrix4, color = this.white) {
     const entry = parts.get(id);
     if (!entry) return;
@@ -330,11 +350,131 @@ export class Architecture {
     batch.setColorAt(batch.count++, color);
     this.stats.instances++;
   }
+  // One bay of street front per trade, then the storeys of the house type.
+  private kit(
+    { h, levels, seed, kit, flat, roof }: House,
+    { x, z, dx, dz, length, front }: Face,
+    place: (
+      id: string,
+      u: number,
+      y: number,
+      out: number,
+      sx?: number,
+      sy?: number,
+      sz?: number,
+    ) => void,
+    distance: number,
+  ) {
+    const { zone, look } = kit!;
+    const old = zone === "bazaar";
+    const n = Math.max(1, Math.round(length / (old ? 2.9 : 3.5))),
+      w = length / n,
+      step = h / levels,
+      sx = w / 3.6,
+      sy = step / 3.08;
+    const blank = look === "brick" ? "BrickWall" : "CoatWall";
+    for (let j = 0; j < n; j++) {
+      const u = w * (j + 0.5) - length * 0.5;
+      // Narrow slivers left by corner cuts stay plain.
+      const small = w < 1.9;
+      for (let f = 0; f < levels; f++) {
+        let id = blank;
+        if (!small && front && !f)
+          id = old
+            ? (seed + j * 5) % 7 === 3
+              ? "Shutters"
+              : distance > this.near ** 2 && this.near < 40
+                ? "ShopFar"
+                : sliceShops[((seed >>> 4) + Math.floor(j / 2)) % 5] +
+                  (distance > this.near ** 2 ? "Far" : "")
+            : "Showroom";
+        else if (!small && front)
+          id =
+            look === "brick"
+              ? f === Math.min(2, levels - 1) &&
+                w > 2.5 &&
+                (n < 3 || j % 2 === seed % 2)
+                ? "Sanjhya"
+                : "Lattice"
+              : look === "stucco"
+                ? "StuccoWindow"
+                : look === "glass"
+                  ? "Curtain"
+                  : look === "fins"
+                    ? "Fins"
+                    : look === "slab"
+                      ? "Slab"
+                      : this.near < 40
+                        ? "Casement"
+                        : j % 2 === seed % 2 && f % 2
+                          ? "French"
+                          : seed % 2
+                            ? "Slider"
+                            : "Casement";
+        else if (!small && f && (j + f + seed) % (old ? 3 : 2) === 0)
+          id = look === "brick" ? "Lattice" : "Casement";
+        place(
+          id,
+          u,
+          step * f,
+          0,
+          sx,
+          sy,
+          id === "Casement" || id === "Slider" || id === "French" ? 0.9 : 1,
+        );
+        if (id === "French")
+          place(
+            (seed + j) % 2 ? "Terrace" : "Gallery",
+            u,
+            step * f,
+            0,
+            sx,
+            1,
+            0.8,
+          );
+      }
+      place(
+        look === "brick"
+          ? "TiledEaves"
+          : look === "stucco"
+            ? "Cornice"
+            : old
+              ? "Parapet"
+              : "Crown",
+        u,
+        h,
+        0,
+        sx,
+        1,
+        look === "brick" && !front ? 0.45 : 1,
+      );
+    }
+    if (!front) return;
+    if (length > 3.4 && seed % 9 < (old ? 6 : 4) && distance < 4900)
+      place(
+        old ? "BladeOld" : "BladeNew",
+        (seed % 2 ? 1 : -1) * (length / 2 - 0.3),
+        step + 0.55,
+        0.05,
+        1,
+        old ? 0.9 : 1.3,
+        old ? 0.8 : 1,
+      );
+    if (flat && roof && look !== "brick" && seed % 3 !== 0) {
+      const [X, Z] = roof;
+      place(
+        seed % 2 ? "Tank" : "RoofRoom",
+        (X - x) * dx + (Z - z) * dz,
+        h,
+        (Z - z) * dx - (X - x) * dz,
+      );
+    }
+  }
   refresh(
     p: T.Vector3,
     quality: string,
     rev: number,
-    tiles: Iterable<{ houses: House[]; garden: number[][] }>,
+    tiles: Iterable<{ houses: House[]; garden: number[][]; extras: Extra[] }>,
   ) {
     if (
       !readyBays() ||
@@ -349,6 +489,7 @@ export class Architecture {
     this.quality = quality;
     for (const batch of this.batches.values()) batch.count = 0;
     this.stats = { walls: 0, plants: 0, instances: 0 };
+    this.near = quality === "High" ? 40 : 24;
     const lite = quality === "Lite",
       high = quality === "High";
     const radius = lite ? 49 : high ? 104 : 82;
@@ -373,6 +514,22 @@ export class Architecture {
           .setPosition(x, elevation(x, z) - 0.168, z);
         this.add(id, this.matrix);
         this.stats.plants++;
+      }
+      for (const [id, x, z, yaw, sx, y] of cell.extras) {
+        const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (
+          d >
+          (id === "Bunting"
+            ? radius
+            : radius * (quality === "High" ? 0.56 : 0.44)) **
+            2
+        )
+          continue;
+        this.matrix
+          .makeRotationY(yaw)
+          .scale(new T.Vector3(sx, 1, 1))
+          .setPosition(x, elevation(x, z) + y, z);
+        this.add(id, this.matrix);
       }
       for (const house of cell.houses)
         for (const wall of house.edges) {
@@ -436,6 +593,10 @@ export class Architecture {
           this.add(id, this.matrix, this.store);
         } else this.add(id, this.matrix, plant ? this.white : color);
       };
+      if (house.kit) {
+        this.kit(house, wall, place, distance);
+        continue;
+      }
       const depth = Math.min(1, recess / 0.85),
         side = seed % 2 ? 1 : -1;
       for (let j = 0; j < n; j++) {
@@ -499,12 +660,7 @@ export class Architecture {
         const [X, Z] = roof;
         const a = (X - x) * dx + (Z - z) * dz,
           b = (Z - z) * dx - (X - x) * dz;
-        place(
-          seed % 2 ? "Tank" : "RoofRoom",
-          a,
-          h,
-          b,
-        );
+        place(seed % 2 ? "Tank" : "RoofRoom", a, h, b);
       }
       if (
         front &&

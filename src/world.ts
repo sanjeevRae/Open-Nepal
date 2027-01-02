@@ -16,6 +16,7 @@ import {
   streetEdge,
   readyBays,
   type House,
+  type Extra,
 } from "./architecture";
 import { overlapsWall, type Block } from "./wallCollision";
 import { body, type Body } from "./traffic";
@@ -70,6 +71,15 @@ export function setTags(t: typeof tags) {
   tags = t;
 }
 import { newari, hillHouse } from "./nepali";
+import {
+  coat,
+  kitAt,
+  kitFloors,
+  kitLook,
+  shelves,
+  storey,
+  trades,
+} from "./kits";
 import {
   boudhaDistance,
   heritage,
@@ -299,18 +309,181 @@ function pavedAt(x: number, z: number) {
 }
 // The floor meets the street at the front door. The back of a house on a
 // slope is dug in, or stands on a plinth.
-function floorLevel(
-  pts: T.Vector2[],
-  x: number,
-  z: number,
-  roads: number[][],
-) {
+function floorLevel(pts: T.Vector2[], x: number, z: number, roads: number[][]) {
   const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
   const i = streetEdge(pts, sign, x, z, roads);
   if (i < 0) return terrain(x, z);
   const p = pts[i],
     q = pts[(i + 1) % pts.length];
   return Math.max(terrain(p.x, p.y), terrain(q.x, q.y));
+}
+// A turned rectangle that stops people and vehicles.
+function footprint(
+  x: number,
+  z: number,
+  yaw: number,
+  u: number,
+  v: number,
+  h: number,
+): Block {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const a = [
+    [-u, -v],
+    [-u, v],
+    [u, v],
+    [u, -v],
+  ].flatMap(([i, j]) => [x + i * c + j * s, z + j * c - i * s]);
+  const xs = a.filter((_, i) => !(i % 2)),
+    zs = a.filter((_, i) => i % 2);
+  return {
+    a,
+    h,
+    x: Math.min(...xs),
+    z: Math.min(...zs),
+    X: Math.max(...xs),
+    Z: Math.max(...zs),
+  };
+}
+// Open corners where traders sit, away from every line of travel.
+const chowks = [
+  [-789, -831, 30],
+  [-1024, -667, 32],
+  [-905, -748, 22],
+  [-1318, -470, 34],
+];
+function bazaar(
+  ii: number,
+  jj: number,
+  roadway: number[][],
+  blocks: Block[],
+  extras: Extra[],
+) {
+  const X = ii * 240,
+    Z = jj * 240;
+  if (X + 240 < -1500 || X > -700 || Z + 240 < -930 || Z > -330) return;
+  const rng = random(ii * 977 + jj * 31 + 5);
+  const solid = (x: number, z: number) =>
+    blocks.some(
+      (b) => x > b.x && x < b.X && z > b.z && z < b.Z && contains(b.a, x, z),
+    );
+  const lane = (x: number, z: number) => {
+    let best = Infinity;
+    for (const [, a, b, c, d] of roadway) {
+      const dx = (c - a) / 2,
+        dz = (d - b) / 2;
+      const t = T.MathUtils.clamp(
+        ((x - a / 2) * dx + (z - b / 2) * dz) / (dx * dx + dz * dz || 1),
+        0,
+        1,
+      );
+      best = Math.min(best, Math.hypot(x - a / 2 - t * dx, z - b / 2 - t * dz));
+    }
+    return best;
+  };
+  const stalls: Extra[] = [];
+  const pitch = (x: number, z: number, yaw: number, shade = false) => {
+    if (x < X + 4 || x > X + 236 || z < Z + 4 || z > Z + 236) return;
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    for (const u of [-1.1, 0, 1.1])
+      for (const v of [-0.95, 0, 0.75]) {
+        const a = x + u * c + v * s,
+          b = z + v * c - u * s;
+        if (
+          solid(a, b) ||
+          lane(a, b) < 1.55 ||
+          precinctHit(a, b, 0.6) ||
+          monumentHit(a, b, 0.6)
+        )
+          return;
+      }
+    if (stalls.some(([, a, b]) => Math.hypot(a - x, b - z) < 2.9)) return;
+    const east = x > -900;
+    // Asan sells food and flowers. Cloth and beads gather at Indra Chowk.
+    const pick = rng();
+    const id =
+      x < -1200
+        ? pick < 0.66
+          ? "Souvenirs"
+          : pick < 0.86
+            ? "Crafts"
+            : "Garments"
+        : east
+          ? pick < 0.45
+            ? "Produce"
+            : pick < 0.74
+              ? "Grains"
+              : "Flowers"
+          : pick < 0.5
+            ? "Garments"
+            : trades[Math.floor(rng() * 5)];
+    stalls.push([id, x, z, yaw, 1, 0.01]);
+    if (shade && rng() < 0.3)
+      stalls.push(["Umbrella", x - 0.86 * s, z - 0.86 * c, yaw, 1, 0]);
+  };
+  for (const [w, a, b, c, d] of roadway) {
+    const x = a / 2,
+      z = b / 2,
+      dx = (c - a) / 2,
+      dz = (d - b) / 2,
+      len = Math.hypot(dx, dz);
+    if (kitAt(x + dx / 2, z + dz / 2) !== "bazaar" || len < 3) continue;
+    const ux = dx / len,
+      uz = dz / len;
+    for (let t = 1.6; t < len; t += 3.3)
+      for (const side of [-1, 1]) {
+        if (rng() > 0.66 || w < 3) continue;
+        for (const off of [2.6, 3.2, 4]) {
+          const before = stalls.length;
+          pitch(
+            x + ux * t - uz * side * off,
+            z + uz * t + ux * side * off,
+            Math.atan2(uz * side, -ux * side),
+          );
+          if (stalls.length > before) break;
+        }
+      }
+    // Flags cross the lane where both sides have a wall to tie them to.
+    for (let t = 4 + rng() * 5; t < len; t += 13) {
+      const reach = (side: number) => {
+        for (let s = 1; s < 7.5; s += 0.3)
+          if (solid(x + ux * t - uz * side * s, z + uz * t + ux * side * s))
+            return s;
+        return 0;
+      };
+      const l = reach(-1),
+        r = reach(1);
+      if (!l || !r || w < 3) continue;
+      const mid = (r - l) / 2;
+      extras.push([
+        "Bunting",
+        x + ux * t - uz * mid,
+        z + uz * t + ux * mid,
+        Math.atan2(-ux, -uz),
+        l + r,
+        6.1 + rng() * 1.2,
+      ]);
+    }
+  }
+  for (const [cx, cz, radius] of chowks)
+    for (let a = -radius; a < radius; a += 3.4)
+      for (let b = -radius; b < radius; b += 3.4) {
+        if (
+          a * a + b * b > radius * radius ||
+          rng() > (cx < -1200 ? 0.3 : 0.62)
+        )
+          continue;
+        const px = cx + a + rng(),
+          pz = cz + b + rng();
+        pitch(px, pz, Math.atan2(cx - px, cz - pz) + (rng() - 0.5) * 0.7, true);
+      }
+  for (const row of stalls) {
+    extras.push(row);
+    const [id, x, z, yaw] = row;
+    if (id === "Umbrella") continue;
+    blocks.push(footprint(x, z, yaw, 0.92, 0.55, 0.7));
+  }
 }
 function settle(props: G) {
   for (const o of props.children)
@@ -439,6 +612,8 @@ function tile(
   const lotStudy = patch(k);
   const details: House[] = [];
   const plantings: number[][] = [];
+  const extras: Extra[] = [];
+  const openShops = new Faces(true);
   const driveways: number[][] = [];
   const network = new Distribution();
   const aprons = new Faces(),
@@ -587,6 +762,20 @@ function tile(
       return (x - t * dx) ** 2 + (z - t * dz) ** 2 < (w + 1) ** 2;
     });
   }
+  // Metres from a point to the nearest drawn road edge.
+  const fromKerb = (px: number, pz: number) =>
+    Math.min(
+      ...roadway.map(([w, a, b, c, d]) => {
+        const dx = (c - a) / 2,
+          dz = (d - b) / 2;
+        const t = T.MathUtils.clamp(
+          ((px - a / 2) * dx + (pz - b / 2) * dz) / (dx * dx + dz * dz || 1),
+          0,
+          1,
+        );
+        return Math.hypot(px - a / 2 - t * dx, pz - b / 2 - t * dz) - w / 2;
+      }),
+    );
   const verges: number[][] = [];
   for (let [pos, [w, a, b, c, d]] of [...rivers, ...roadway].entries()) {
     const wi = pos - rivers.length;
@@ -661,19 +850,23 @@ function tile(
       !surface && !bridge && w <= 5 && sample && sample[4] >= 19;
     const oldLane =
       x > -1500 && x < -765 && z > -930 && z < -330 && w <= 5 && !bridge;
-    const paving = surface
-      ? ground(surface)
-      : oldLane
-        ? aprons
-        : courtyardLane
-          ? sample[6] >= 29
-            ? aprons
-            : sample[3] >= 45
-              ? brickLane
-              : concrete
-          : w < 5
-            ? lanes
-            : asphalt;
+    const bazaarLane =
+      !bridge && w < 7.5 && kitAt(x + dx / 2, z + dz / 2) === "bazaar";
+    const paving = bazaarLane
+      ? aprons
+      : surface
+        ? ground(surface)
+        : oldLane
+          ? aprons
+          : courtyardLane
+            ? sample[6] >= 29
+              ? aprons
+              : sample[3] >= 45
+                ? brickLane
+                : concrete
+            : w < 5
+              ? lanes
+              : asphalt;
     const apronTone = sample && sample[3] > 28 ? "#fff3dc" : "#e4e7e8";
     quad(
       0,
@@ -728,6 +921,34 @@ function tile(
         if (full) strip(0, w, 0.015, "#766759", top, t - 0.22, t + 0.12);
       }
     if (!full) continue;
+    if (bazaarLane) {
+      // Flagged wall to wall, with one covered stone drain down the middle.
+      quad(0, 0.34, 0.006, "#7d7265", top, 0, len);
+      for (const s of [-1, 1])
+        quad(s * 0.19, 0.035, 0.008, "#3b332c", top, 0, len);
+      for (let t = 0.5; t < len; t += 0.92)
+        quad(0, 0.34, 0.009, "#453c34", top, t, t + 0.025);
+      if (!fixtures.some(([i]) => i === wi)) continue;
+    }
+    if (
+      w >= 9 &&
+      len > 9 &&
+      !bridge &&
+      kitAt(x + dx / 2, z + dz / 2) === "avenue"
+    )
+      for (const side of [-1, 1])
+        for (const [a, b] of clearSpans(gapsAt((side * w) / 2), 2, len - 2))
+          for (let t = a + 2.4; t < b - 1; t += 9.5) {
+            const [px, , pz] = pt(side * (w / 2 + 0.5), t, 0);
+            extras.push([
+              "Planter",
+              px,
+              pz,
+              Math.atan2(-uz, ux) + pi / 2,
+              1,
+              0.04,
+            ]);
+          }
     if (oldLane && len > 5.5 && w >= 2.8) {
       for (const side of [-1, 1]) {
         const offset = side * (w / 2 - 0.27);
@@ -1045,6 +1266,28 @@ function tile(
       props.children[i].userData.base ??= houseBase;
     houseBase = NaN;
   };
+  const neighbours = kitAt(ii * 240 + 120, jj * 240 + 120) ? houses : [];
+  // Does a wall at (x, z) with this outward normal look onto a lane?
+  const facesLane = (
+    x: number,
+    z: number,
+    nx: number,
+    nz: number,
+    reach: number,
+  ) =>
+    roadway.some(([w, a, b, c, d]) => {
+      const dx = (c - a) / 2,
+        dz = (d - b) / 2;
+      const t = T.MathUtils.clamp(
+        ((x - a / 2) * dx + (z - b / 2) * dz) / (dx * dx + dz * dz || 1),
+        0,
+        1,
+      );
+      const u = a / 2 + t * dx - x,
+        v = b / 2 + t * dz - z,
+        l = Math.hypot(u, v);
+      return l < reach + w / 4 && u * nx + v * nz > l * 0.6;
+    });
   for (let [j, arr] of [parks, houses].entries())
     for (let [index, poly] of arr.entries()) {
       finishHouse();
@@ -1168,6 +1411,8 @@ function tile(
           Math.imul(Math.round(styleZ * 7), 19349663),
       );
       const use = sector || (tag >> 5) & 3;
+      const area = Math.abs(T.ShapeUtils.area(pts));
+      const zone = j && !school ? kitAt(x, z) : undefined;
       // For anonymous outbuildings on the edge of a court, avoid guessing
       // a tall apartment or an air-conditioned shop. Keep tagged structures.
       const court =
@@ -1180,28 +1425,48 @@ function tile(
         !shops?.[index] &&
         !streetDetails?.shops?.[index] &&
         precincts.some(
-          ([, cx, cz, r]) => (cx - x) ** 2 + (cz - z) ** 2 < (r + 52) ** 2,
+          ([, cx, cz, r]) =>
+            (cx - x) ** 2 + (cz - z) ** 2 < (r + (zone ? 9 : 52)) ** 2,
         );
       const home = use ? use === 1 : style % 5 < 3;
+      const unit = zone ? storey[zone] : 3.08;
+      const planned = zone && !court ? kitFloors(zone, style, area) : 0;
+      const look =
+        zone && !court
+          ? kitLook(
+              zone,
+              style,
+              recorded ? Math.round(recorded / unit) : tag & 31 || planned,
+            )
+          : undefined;
       const pitched =
         !school &&
+        (!look || (look === "brick" && pts.length === 4)) &&
         (form
           ? form !== 2
           : court ||
             tag >> 7 === 1 ||
+            look === "brick" ||
             (!(tag >> 7) && home && style % 5 === 0));
       const stories = j
           ? recorded
-            ? Math.max(1, Math.round(recorded / 3.08))
+            ? Math.max(1, Math.round(recorded / unit))
             : tag & 31 ||
+              planned ||
               (court
                 ? Math.abs(T.ShapeUtils.area(pts)) < 58
                   ? 1
                   : 2
                 : 1 + (style % 4) + Number(style % 7 === 0))
           : 0,
-        h = j ? recorded || (use === 3 ? 5.2 : stories * 3.08) : -0.055;
-      const col = facadeTone || (court ? "#af6952" : streetFinish(x, z, style));
+        h = j ? recorded || (use === 3 ? 5.2 : stories * unit) : -0.055;
+      const col =
+        facadeTone ||
+        (look
+          ? coat(look, style)
+          : court
+            ? "#af6952"
+            : streetFinish(x, z, style));
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
@@ -1229,8 +1494,10 @@ function tile(
         }
       const store = (edge: Path | undefined) =>
         correction ? fitFront(edge, pts) : edge;
-      const localShop = j && !school && store(streetDetails?.shops?.[index]);
-      const shop = localShop || (j && !school && store(shops?.[index]));
+      const localShop =
+        j && !school && !look && store(streetDetails?.shops?.[index]);
+      const shop =
+        localShop || (j && !school && !look && store(shops?.[index]));
       if (shop && h >= 2.9) {
         if (localShop) westShop(props, shop, h, style);
         else patanShop(props, shop, h, style);
@@ -1242,6 +1509,7 @@ function tile(
         full &&
         !school &&
         !shop &&
+        !look &&
         !correction &&
         traditional < 4 &&
         !form &&
@@ -1367,7 +1635,7 @@ function tile(
         h >= 2.5 &&
         h <= 39 &&
         stories <= 12 &&
-        h / stories > 2.35 &&
+        h / stories > (look ? 2.1 : 2.35) &&
         h / stories < 4.6;
       if (
         full &&
@@ -1466,6 +1734,7 @@ function tile(
       const entry =
         full &&
         !correction &&
+        !look &&
         index >= firstExtra &&
         approaches[k]?.[index - firstExtra];
       if (entry) {
@@ -1585,7 +1854,7 @@ function tile(
         extra = found < 0 ? undefined : [found, extra[1]];
       }
       const customFront =
-        full && !court && !school && !adjusted && !shop && extra;
+        full && !court && !school && !adjusted && !shop && !look && extra;
       const bazaar =
         full &&
         x > -1500 &&
@@ -1597,6 +1866,35 @@ function tile(
         h > 3.6;
       const frontEdge =
         bazaar || modeled ? streetEdge(pts, sign, x, z, roadway) : -1;
+      // Every wall that faces a lane trades on the ground floor.
+      const fronts: boolean[] = [];
+      if (modeled && look)
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i],
+            q = pts[(i + 1) % pts.length],
+            span = p.distanceTo(q);
+          const nx = (sign * (p.y - q.y)) / span,
+            nz = (sign * (q.x - p.x)) / span;
+          const mx = (p.x + q.x) / 2,
+            mz = (p.y + q.y) / 2;
+          const clear = (reach: number[]) =>
+            !neighbours.some((o) =>
+              reach.some((m) =>
+                contains(o, 2 * (mx + nx * m), 2 * (mz + nz * m)),
+              ),
+            );
+          fronts.push(
+            span > 1.9 &&
+              span < 65 &&
+              clear([1.1]) &&
+              (i === frontEdge ||
+                facesLane(mx, mz, nx, nz, zone === "avenue" ? 24 : 5.4) ||
+                // A wall on an open square trades too.
+                (facesLane(mx, mz, nx, nz, 24) && clear([2.5, 4, 5.5, 7]))),
+          );
+        }
+      const open = (i: number) =>
+        fronts[i] && pts[i].distanceTo(pts[(i + 1) % pts.length]) > 1.9;
       if (modeled) {
         const edge = entry
           ? entry[0]
@@ -1631,6 +1929,7 @@ function tile(
           !!entry,
           large ? [x, z] : undefined,
           houseBase,
+          look && { zone: zone!, look, fronts },
         );
         details.push(house);
         const f = house.edges.find((face) => face.front);
@@ -1701,7 +2000,12 @@ function tile(
             ];
             const start = (style % 31) / 31;
             weathered.add(
-              [at(p, 0.015), at(u, 0.015), at(u, h - 0.02), at(p, h - 0.02)],
+              [
+                at(p, open(i) ? h / stories : 0.015),
+                at(u, open(i) ? h / stories : 0.015),
+                at(u, h - 0.02),
+                at(p, h - 0.02),
+              ],
               "#ffffff",
               [
                 start,
@@ -1724,7 +2028,7 @@ function tile(
                 length,
                 h,
                 style,
-                !!shop,
+                !!shop && !look,
               );
             }
           }
@@ -1778,7 +2082,7 @@ function tile(
         // outside the building so shop and campus lettering faces the street.
         const left = sign > 0 ? p : u,
           right = sign > 0 ? u : p;
-        if (school || (full && home && style % 4 === 1)) {
+        if (school || (full && !look && home && style % 4 === 1)) {
           const variant = (style % 4) + (Math.floor(style / 7) % 4);
           const u0 = 0.004 + (variant % 2) * 0.5,
             v0 = 0.004 + Math.floor((variant % 4) / 2) * 0.5;
@@ -1921,17 +2225,66 @@ function tile(
               band(k, k + 0.047, 3.14, 4, 0.83, 0.83, "#3a3132");
           }
         }
+        const sillAt = modeled && look && open(i) ? (h / stories) * 0.83 : -0.2;
+        if (sillAt > 0) {
+          // The shop floor is open to the street. Its shelves stand inside.
+          const nx = (-sign * (p.y - u.y)) / len,
+            nz = (-sign * (u.x - p.x)) / len;
+          // Pull the back corners in, so that the room fits an odd plan.
+          const pull = Math.min(0.5, len * 0.2);
+          const back = (v: T.Vector2, y: number) => {
+            const k = v === left ? 1 : -1;
+            return [
+              v.x + nx * 1.2 + (k * pull * (right.x - left.x)) / len,
+              y,
+              v.y + nz * 1.2 + (k * pull * (right.y - left.y)) / len,
+            ];
+          };
+          const at = (v: T.Vector2, y: number) => [v.x, y, v.y];
+          const bay = (style % 4) / 4;
+          openShops.add(
+            [
+              back(left, 0.1),
+              back(right, 0.1),
+              back(right, sillAt),
+              back(left, sillAt),
+            ],
+            "#b9a890",
+            [bay, 0, bay + len / 12, 0, bay + len / 12, 1, bay, 1],
+          );
+          for (const v of [left, right])
+            openShops.add(
+              [at(v, 0), back(v, 0), back(v, sillAt), at(v, sillAt)],
+              "#6b594a",
+              [0.01, 0.9, 0.02, 0.9, 0.02, 0.99, 0.01, 0.99],
+            );
+          for (const y of [0.09, sillAt])
+            openShops.add(
+              [at(left, y), at(right, y), back(right, y), back(left, y)],
+              y > 1 ? "#4a3a2e" : "#a8977f",
+              [0.01, 0.01, 0.02, 0.01, 0.02, 0.02, 0.01, 0.02],
+            );
+        }
         front.add(
           [
-            [left.x, -0.2, left.y],
-            [right.x, -0.2, right.y],
+            [left.x, sillAt, left.y],
+            [right.x, sillAt, right.y],
             [right.x, h, right.y],
             [left.x, h, left.y],
           ],
           full
             ? new T.Color(col).lerp(new T.Color("#ffffff"), 0.43).getStyle()
             : col,
-          [u0, 0, u0 + n, 0, u0 + n, stories, u0, stories],
+          [
+            u0,
+            sillAt > 0 ? 0.83 : 0,
+            u0 + n,
+            sillAt > 0 ? 0.83 : 0,
+            u0 + n,
+            stories,
+            u0,
+            stories,
+          ],
         );
       }
     }
@@ -1943,7 +2296,9 @@ function tile(
     const fields = (commons[k] ?? []).map((ring) => ring.map((v) => v / 2));
     // Nothing grows on the airfield. The runway follows this line.
     const openSpace = (x: number, z: number) =>
-      (z > -1250 && z < 1950 && Math.abs(x - 3510 - (z + 1097) * 0.241) < 190) ||
+      (z > -1250 &&
+        z < 1950 &&
+        Math.abs(x - 3510 - (z + 1097) * 0.241) < 190) ||
       fields.some((ring) => contains(ring, x, z));
     let trees = 0;
     for (let n = 0; n < 64; n++) {
@@ -1959,12 +2314,15 @@ function tile(
         avoidTree(px, pz) ||
         blocks.some(
           (b) =>
-            px > b.x - 4.5 && px < b.X + 4.5 && pz > b.z - 4.5 && pz < b.Z + 4.5,
+            px > b.x - 4.5 &&
+            px < b.X + 4.5 &&
+            pz > b.z - 4.5 &&
+            pz < b.Z + 4.5,
         )
       )
         continue;
       // Crowns stay back from the kerb so they never hide a signal.
-      if (trees < 7 && n % 3 === 0 && !onPath(px, pz, 7)) {
+      if (trees < 7 && n % 3 === 0 && fromKerb(px, pz) > 5) {
         trees++;
         tree(props, px, pz, scatter);
       } else hedge(yard, px, pz, scatter);
@@ -2168,6 +2526,7 @@ function tile(
   lanes.build(mesh, cobbles);
   lawns.build(mesh, grass);
   top.build(mesh, base, full);
+  openShops.build(mesh, shelves);
   front.build(mesh, full ? facades : base, full);
   if (full)
     mesh.userData.utilitySpans = network.build(props, streetDetails, (x, z) =>
@@ -2181,7 +2540,10 @@ function tile(
     : [];
   settle(props);
   if (props.children.length) mesh.add(bake(props));
-  return { mesh, blocks, full, stands, houses: details, garden };
+  for (const [id, x, z, yaw] of extras)
+    if (id === "Planter") blocks.push(footprint(x, z, yaw, 0.76, 0.26, 0.6));
+  if (full) bazaar(ii, jj, roadway, blocks, extras);
+  return { mesh, blocks, full, stands, houses: details, garden, extras };
 }
 export const places: [string, number, number][] = [
   ["Swayambhu", -3658, -1175],
@@ -2632,7 +2994,17 @@ export class World {
     // is used only where no broad road is close.
     let best = 45;
     let found:
-      | { p: V; link: { w: number; x: number; z: number; X: number; Z: number; len: number } }
+      | {
+          p: V;
+          link: {
+            w: number;
+            x: number;
+            z: number;
+            X: number;
+            Z: number;
+            len: number;
+          };
+        }
       | undefined;
     for (const { mesh } of this.loaded.values())
       for (const [w, a, b, c, d] of mesh.userData.roads ?? []) {
