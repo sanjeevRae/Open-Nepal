@@ -1963,7 +1963,8 @@ function tile(
         )
       )
         continue;
-      if (trees < 7 && n % 3 === 0) {
+      // Crowns stay back from the kerb so they never hide a signal.
+      if (trees < 7 && n % 3 === 0 && !onPath(px, pz, 7)) {
         trees++;
         tree(props, px, pz, scatter);
       } else hedge(yard, px, pz, scatter);
@@ -2607,6 +2608,24 @@ export class World {
     public scene: T.Scene,
     public keys: Set<string>,
   ) {}
+  // Is this point further than `margin` metres inside any drawn road?
+  inTraffic(p: { x: number; z: number }, margin: number) {
+    for (const { mesh } of this.loaded.values())
+      for (const [w, a, b, c, d] of mesh.userData.roads ?? []) {
+        const reach = w / 2 - margin;
+        if (w < 3 || reach <= 0) continue;
+        const dx = (c - a) / 2,
+          dz = (d - b) / 2;
+        const t = T.MathUtils.clamp(
+          ((p.x - a / 2) * dx + (p.z - b / 2) * dz) / (dx * dx + dz * dz || 1),
+          0,
+          1,
+        );
+        if (Math.hypot(p.x - a / 2 - t * dx, p.z - b / 2 - t * dz) < reach)
+          return true;
+      }
+    return false;
+  }
   // The nearest drawn carriageway, with its real width in metres.
   roadNear(p: V) {
     // A lane or paved path beside the main road reads as a footpath, so it

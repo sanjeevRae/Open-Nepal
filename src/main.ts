@@ -823,6 +823,8 @@ async function boot() {
             groundDistance(q, player) < 10 ||
             groundDistance(q, player) > 230 ||
             loadingZone(q.x, q.z) ||
+            // Never in a junction or a second carriageway.
+            world.inTraffic(q, o.spec.halfWidth * 2 + 0.7) ||
             !parkAt(o, q, yaw, others)
           ) {
             flow.retry = clock + 2;
