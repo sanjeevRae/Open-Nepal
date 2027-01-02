@@ -1,3 +1,4 @@
+import { elevation } from "./relief";
 import * as T from "three";
 import {
   G,
@@ -34,7 +35,7 @@ export const shadowPaint = new T.MeshBasicMaterial({
 export function foodCart(scene: T.Scene, tea: boolean, z: number) {
   const root = group(scene);
   root.position.copy(local(-9.57, z));
-  root.position.y = 0.145;
+  root.position.y = elevation(root.position.x, root.position.z) + 0.145;
   root.rotation.y = pi / 2 - angle;
   const g = group(root);
   for (const s of [-1, 1]) {
@@ -126,7 +127,8 @@ export function foodCart(scene: T.Scene, tea: boolean, z: number) {
   });
   for (let i = 0; i < 6; i++) vapor.add(new T.Sprite(puff));
   return (clock: number, p: V) => {
-    root.visible = p.distanceTo(root.position) < 105;
+    root.visible =
+      Math.hypot(p.x - root.position.x, p.z - root.position.z) < 105;
     if (root.visible)
       vapor.children.forEach((v, i) => {
         let t = (i / 6 + clock * 0.54) % 1;

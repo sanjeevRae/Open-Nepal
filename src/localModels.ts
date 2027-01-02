@@ -1,3 +1,4 @@
+import { elevation as ground } from "./relief";
 import { onPath, precinctHit } from "./precinct";
 import { finishBridge } from "./bridgeFinish";
 import { arcade, gardenPaths } from "./palace";
@@ -105,7 +106,7 @@ export function lotFallback(root: T.Group, place: Place, walls: T.Material) {
   geo.addGroup(12, 12, 1);
   geo.addGroup(24, 12, 0);
   geo.rotateY(yaw);
-  geo.translate(x, height / 2, z);
+  geo.translate(x, height / 2 + ground(x, z), z);
   const mesh = new T.Mesh(geo, [walls, plaster]);
   root.add(mesh);
   mesh.visible = !active.has(place);

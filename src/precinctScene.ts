@@ -1,3 +1,4 @@
+import { elevation as terrain } from "./relief";
 import * as T from "three";
 import {
   bake,
@@ -294,6 +295,14 @@ export function precinctScene(scene: T.Scene) {
   let refresh: (p: V, lite: boolean) => void;
   function build() {
     built = true;
+    // Court, ghats and hill are modelled from one level. Paths and trees
+    // beyond it follow the surveyed slope.
+    const level = terrain(3100, -910);
+    root.position.y = level;
+    const lift = (g: G) => {
+      for (const o of g.children)
+        o.position.y += terrain(o.position.x, o.position.z) - level;
+    };
     const paving = scanned("concrete_pavement", 3.1, 3.1, 0xe8d9c5);
     const bricks = pavers;
     const ground = scanned("grass_ground", 1.38, 1.38, 0xa5b878);
@@ -342,7 +351,11 @@ export function precinctScene(scene: T.Scene) {
             v = (j - 1) * width;
           const px = x + (u * dx - v * dz) / len,
             pz = z + (u * dz + v * dx) / len;
-          return [px, holyGround(px, pz) + 0.056 + 0.003 * k, pz];
+          return [
+            px,
+            terrain(px, pz) - level + holyGround(px, pz) + 0.056 + 0.003 * k,
+            pz,
+          ];
         });
       }
     }
@@ -482,6 +495,8 @@ export function precinctScene(scene: T.Scene) {
     ]) {
       tree(boundary, x, z, random(x * 131 + z));
     }
+    lift(boundary);
+    lift(gate);
     bake(boundary);
     bake(gate);
     // Keep the two sides separate so distant roof and railing detail can be culled.

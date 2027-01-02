@@ -1,4 +1,5 @@
 import { offering } from "./ornament";
+import { elevation } from "./relief";
 // Three statues and the painted lotus plinths from the second HTML scene.
 import * as T from "three";
 import { bake, group, painted, V } from "./art";
@@ -19,7 +20,7 @@ export function inPark(x: number, z: number, reach = 0) {
   );
 }
 export function buddhaPark(parent: T.Scene) {
-  const root = group(parent, parkX, 0, parkZ, yaw);
+  const root = group(parent, parkX, elevation(parkX, parkZ), parkZ, yaw);
   const scene = group(root, 0, 0, -20 * 0.46);
   scene.scale.set(0.46, 0.53, 0.46);
   const { G, gold, brick, box, frame, lathe, tube, hi, curl, flame } =

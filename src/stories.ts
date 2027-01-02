@@ -1,3 +1,4 @@
+import { elevation } from "./relief";
 import * as T from "three";
 import { V, group, finish, finishes, box, cyl, bake } from "./art";
 import { local, angle } from "./street";
@@ -52,6 +53,7 @@ export function applyFinish(name = savedPaint()) {
 }
 export function roadside(scene: T.Scene, broken: T.Group) {
   broken.position.copy(local(-7.52, -51.5));
+  broken.position.y = elevation(broken.position.x, broken.position.z);
   broken.rotation.set(0, -angle + 0.24, 0.18, "YXZ");
   scene.add(broken);
   const tools = group(scene);

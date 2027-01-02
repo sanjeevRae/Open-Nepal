@@ -1,3 +1,4 @@
+import { levelSites } from "./ground";
 import { arrivals, precinctSpan, pinOffset } from "./precinct";
 import { signalSpeed, updateSignals } from "./signals";
 import { tyreTracks } from "./tyreTracks";
@@ -225,6 +226,7 @@ async function boot() {
     loadFrontages(),
     loadHarmika(),
   ]);
+  levelSites();
   registerSurvey(survey);
   loadSites(points);
   const labelNearby = placeLabels(
@@ -312,8 +314,16 @@ async function boot() {
   const pavement = (p: V) => {
     const q = along(p.x, p.z);
     return q.z > -199 && q.z < 39 && Math.abs(q.x) > 8 && Math.abs(q.x) < 12
-      ? 0.14
+      ? elevation(p.x, p.z) + 0.14
       : elevation(p.x, p.z);
+  };
+  // Pitch of the ground along a heading, for anything standing on wheels.
+  const gradeAt = (p: { x: number; z: number }, yaw: number) => {
+    const u = Math.sin(yaw),
+      v = -Math.cos(yaw);
+    return Math.atan(
+      (elevation(p.x + u, p.z + v) - elevation(p.x - u, p.z - v)) / 2,
+    );
   };
   const streets: typeof places = await data("streets");
   const player = local(-2, -1),
@@ -656,7 +666,7 @@ async function boot() {
     o.flow.box.speed = 0;
     o.reaction = undefined;
     o.car.position.copy(p).setY(pavement(p));
-    o.car.rotation.set(0, -yaw, 0, "YXZ");
+    o.car.rotation.set(gradeAt(p, yaw), -yaw, 0, "YXZ");
     o.car.visible = true;
     o.cab.update(0, 0, false);
     return true;
@@ -850,7 +860,7 @@ async function boot() {
       car.visible = true;
       const deck = deckHeight(b);
       car.position.set(b.x, elevation(b.x, b.z) + deck, b.z);
-      car.rotation.set(0, -b.yaw, 0, "YXZ");
+      car.rotation.set(deck ? 0 : gradeAt(b, b.yaw), -b.yaw, 0, "YXZ");
       if (waiting === o && b.speed < 0.01) {
         waiting = undefined;
         dismount(car);
@@ -1368,20 +1378,24 @@ async function boot() {
     broken.visible = !waypoint && job === rescue;
     tools.visible = broken.visible;
     visitor.g.visible = !waypoint && (job === 5 || job === postcards);
-    visitor.g.position.copy(local(-9.6, -15)).setY(0.145);
+    visitor.g.position.copy(local(-9.6, -15));
     if (job === postcards) visitor.g.position.set(4143.1, 0, -2330.1);
+    visitor.g.position.y = pavement(visitor.g.position);
     parcel.visible = job === 5 && step === 1 && !waypoint;
-    parcel.position.copy(local(9.6, -38)).setY(0.143);
+    parcel.position.copy(local(9.6, -38));
+    parcel.position.y = pavement(parcel.position);
     passenger.visible = job === 1 && step === 1 && !waypoint;
     npc.g.position.copy(target());
     npc.g.position.x -= 0.86;
     if (job === rescue) {
-      npc.g.position
-        .copy(local(step === 1 ? -8.7 : -8.24, step === 1 ? -72 : -53.2))
-        .setY(0.14);
+      npc.g.position.copy(
+        local(step === 1 ? -8.7 : -8.24, step === 1 ? -72 : -53.2),
+      );
       tools.position.copy(local(-7.58, -71.8));
+      tools.position.y = pavement(tools.position);
       tools.rotation.y = -angle;
     }
+    npc.g.position.y = pavement(npc.g.position);
     marker.position.copy(target());
     marker.position.y = pavement(target()) + (hike ? 0.3 : 0.063);
     marker.visible = waypoint !== roam;
@@ -2672,7 +2686,7 @@ async function boot() {
     if (walking)
       motor.position.addScaledVector(new V(Math.cos(a), 0, Math.sin(a)), 3.05);
     motor.position.y = elevation(motor.position.x, motor.position.z);
-    motor.rotation.set(0, -a, 0, "YXZ");
+    motor.rotation.set(gradeAt(motor.position, a), -a, 0, "YXZ");
     shade.rotation.x = 0;
     shade.position.set(0, 0.043, 0);
     for (const o of traffic) {
@@ -3654,7 +3668,7 @@ async function boot() {
       const slope =
         elevation(player.x + Math.sin(heading), player.z - Math.cos(heading)) -
         elevation(player.x, player.z);
-      if (Math.abs(slope) > 0.1)
+      if (Math.abs(slope) > 0.15)
         desired = Math.min(desired, slope > 0 ? 7 : 12);
       if (assist)
         desired = Math.min(
@@ -3923,7 +3937,7 @@ async function boot() {
         continue;
       }
       l.g.position.copy(footfall);
-      const floor = l.placed ? 0.14 : pavement(footfall) + 0.02;
+      const floor = pavement(footfall) + (l.placed ? 0 : 0.02);
       l.g.position.y = floor;
       const facing = !ride && groundDistance(l.g.position, player) < 4.1;
       const onWalk =

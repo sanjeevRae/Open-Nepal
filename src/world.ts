@@ -64,7 +64,7 @@ import {
   monuments,
 } from "./valley";
 import { local, canopy, hedge } from "./street";
-import { contour, elevation as terrain } from "./relief";
+import { drape, elevation as terrain } from "./relief";
 export let tags: Record<string, Record<number, number>> = {};
 export function setTags(t: typeof tags) {
   tags = t;
@@ -246,7 +246,31 @@ const cobbles = new T.MeshLambertMaterial({
   vertexColors: true,
 });
 let pond: T.ShaderMaterial;
+// Roofs and walls share one level base per building. Everything else in a
+// cell follows the ground.
+let houseBase = NaN;
+// The floor meets the street at the front door. The back of a house on a
+// slope is dug in, or stands on a plinth.
+function floorLevel(
+  pts: T.Vector2[],
+  x: number,
+  z: number,
+  roads: number[][],
+) {
+  const sign = T.ShapeUtils.isClockWise(pts) ? 1 : -1;
+  const i = streetEdge(pts, sign, x, z, roads);
+  if (i < 0) return terrain(x, z);
+  const p = pts[i],
+    q = pts[(i + 1) % pts.length];
+  return Math.max(terrain(p.x, p.y), terrain(q.x, q.y));
+}
+function settle(props: G) {
+  for (const o of props.children)
+    o.position.y += o.userData.base ?? terrain(o.position.x, o.position.z);
+}
 class Faces {
+  constructor(private solid = false) {}
+  b: number[] = [];
   p: number[] = [];
   u: number[] = [];
   c: number[] = [];
@@ -261,6 +285,7 @@ class Faces {
       t = new T.Color(color);
     for (let [x, y, z] of points) {
       this.p.push(x, y, z);
+      this.b.push(this.solid ? houseBase : NaN);
       this.c.push(t.r, t.g, t.b);
       if (!uv.length) this.u.push(x / 8, z / 8);
     }
@@ -269,6 +294,39 @@ class Faces {
   }
   build(root: G, mt: T.Material, shadow = false) {
     if (!this.i.length) return;
+    const ground: number[] = [],
+      raised: number[] = [];
+    for (let i = 0; i < this.i.length; i += 3)
+      (this.b[this.i[i]] === this.b[this.i[i]] ? raised : ground).push(
+        this.i[i],
+        this.i[i + 1],
+        this.i[i + 2],
+      );
+    if (ground.length) {
+      const rows: number[][] = [];
+      for (let i = 0; i < this.b.length; i++)
+        rows.push([
+          ...this.p.slice(i * 3, i * 3 + 3),
+          ...this.c.slice(i * 3, i * 3 + 3),
+          ...this.u.slice(i * 2, i * 2 + 2),
+        ]);
+      const count = rows.length;
+      const laid = drape(rows, ground);
+      for (let i = count; i < rows.length; i++) {
+        const [x, y, z, r, g, b, u, v] = rows[i];
+        this.p.push(x, y, z);
+        this.c.push(r, g, b);
+        this.u.push(u, v);
+        this.b.push(NaN);
+      }
+      this.i = raised.concat(laid);
+    }
+    for (let i = 0; i < this.b.length; i++) {
+      const floor = this.b[i],
+        k = i * 3;
+      const h = terrain(this.p[k], this.p[k + 2]);
+      this.p[k + 1] += floor !== floor ? h : floor;
+    }
     let b = new T.BufferGeometry();
     b.setIndex(this.i);
     for (let [k, v] of Object.entries({
@@ -341,8 +399,8 @@ function tile(
   const streetDetails = full ? (westCells[k] ?? extraStreets[k]) : undefined;
   const shops = full ? patanTiles[k]?.shops : undefined;
   const [ways, properties, plazas, fixtures] = survey[k] ?? [{}, {}, [], []];
-  const brickWalls = new Faces(),
-    hips = new Faces();
+  const brickWalls = new Faces(true),
+    hips = new Faces(true);
   const asphalt = new Faces(),
     brickLane = new Faces(),
     dirt = new Faces(),
@@ -422,16 +480,17 @@ function tile(
     return [dm / 10, a, b, c, d];
   });
   let mesh = new G(),
-    publicFront = new Faces(),
-    patterned = new Faces(),
+    publicFront = new Faces(true),
+    patterned = new Faces(true),
     reflection = new Faces(),
     lawns = new Faces(),
-    top = new Faces(),
-    front = new Faces(),
+    top = new Faces(true),
+    front = new Faces(true),
     markings = new Faces(),
     lanes = new Faces(),
-    weathered = new Faces(),
+    weathered = new Faces(true),
     props = new G(),
+    yard = new G(),
     blocks: Block[] = [];
   // Leave the playing fields and parade grounds open.
   for (const ring of commons[k] ?? []) {
@@ -905,8 +964,16 @@ function tile(
     drainpipes = 0;
   let traditional = 0,
     tanks = 0;
+  let firstPart = 0;
+  const finishHouse = () => {
+    if (houseBase !== houseBase) return;
+    for (let i = firstPart; i < props.children.length; i++)
+      props.children[i].userData.base ??= houseBase;
+    houseBase = NaN;
+  };
   for (let [j, arr] of [parks, houses].entries())
     for (let [index, poly] of arr.entries()) {
+      finishHouse();
       if (j && covered[k]?.includes(index)) continue;
       const water = !j && poly[0] === 1;
       if (!j) poly = poly.slice(1);
@@ -1000,6 +1067,10 @@ function tile(
         x = (bb.min.x + bb.max.x) / 2;
         z = (bb.min.y + bb.max.y) / 2;
       }
+      if (j) {
+        houseBase = floorLevel(pts, x, z, roadway);
+        firstPart = props.children.length;
+      }
       if (!j && full && !water) {
         for (let i = 0; i < 6; i++) {
           const px = x + r() * 24 - 12,
@@ -1060,6 +1131,28 @@ function tile(
       const u0 = ((style % 32) + (home ? 32 : 0)) * 256 + 1;
       let idx = T.ShapeUtils.triangulateShape(pts, []).flat();
       if (!idx.length) continue;
+      // On the low side a stone plinth carries the floor down to the ground.
+      if (j)
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i],
+            q = pts[(i + 1) % pts.length];
+          const low =
+            Math.min(
+              terrain(p.x, p.y),
+              terrain(q.x, q.y),
+              terrain((p.x + q.x) / 2, (p.y + q.y) / 2),
+            ) - houseBase;
+          if (low < -0.03)
+            top.add(
+              [
+                [p.x, low - 0.12, p.y],
+                [q.x, low - 0.12, q.y],
+                [q.x, 0.02, q.y],
+                [p.x, 0.02, p.y],
+              ],
+              "#8f877b",
+            );
+        }
       const store = (edge: Path | undefined) =>
         correction ? fitFront(edge, pts) : edge;
       const localShop = j && !school && store(streetDetails?.shops?.[index]);
@@ -1376,7 +1469,7 @@ function tile(
                   Math.abs((1 - (start + end) / 2) * depth - 2.48) > 0.88) &&
                 !avoidTree(px, pz)
               )
-                hedge(props, px, pz, plant);
+                hedge(yard, px, pz, plant);
             }
           }
         }
@@ -1463,6 +1556,7 @@ function tile(
           depth,
           !!entry,
           large ? [x, z] : undefined,
+          houseBase,
         );
         details.push(house);
         const f = house.edges.find((face) => face.front);
@@ -1473,6 +1567,7 @@ function tile(
             f.z + u * f.dz + 0.47 * f.dx,
             Math.min(6.18, h - 0.34),
             Math.atan2(-f.dz, f.dx),
+            houseBase,
           );
         }
       }
@@ -1766,6 +1861,8 @@ function tile(
         );
       }
     }
+  finishHouse();
+  props.add(...yard.children);
   // Plant only along the real field perimeter. Exclude tile boundaries
   // introduced by clipping so trees never run across the parade ground.
   for (const ring of commons[k] ?? []) {
@@ -1974,11 +2071,8 @@ function tile(
   const stands = streetDetails
     ? westStreet(streetDetails, props, mesh, blocks, nearFixture)
     : [];
+  settle(props);
   if (props.children.length) mesh.add(bake(props));
-  if (Math.max(Math.abs(ii), Math.abs(jj)) >= 17)
-    mesh.traverse((o) => {
-      if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) contour(o);
-    });
   return { mesh, blocks, full, stands, houses: details, garden };
 }
 export const places: [string, number, number][] = [
@@ -2188,16 +2282,8 @@ export function environment(scene: T.Scene) {
       "#include <specularmap_fragment>\n specularStrength*=1.-.96*turfWeight;",
     );
   };
-  // Lite uses every second vertex of the same height field. A 20 m sample
-  // remains finer than the 40 m source grid. The 60 m recenter step stays exact.
-  const dense = field.geometry.index!;
-  const stepIndices: number[] = [];
-  for (let row = 0; row < 120; row += 2)
-    for (let col = 0; col < 120; col += 2) {
-      const i = row * 121 + col;
-      stepIndices.push(i, i + 242, i + 2, i + 242, i + 244, i + 2);
-    }
-  const sparse = new T.Uint16BufferAttribute(stepIndices, 1);
+  // Every tier draws the full 10 m field. Roads lie on these exact triangles,
+  // so a coarser mesh would cut through them on a slope.
   for (const receiver of [
     road,
     field.material,
@@ -2216,7 +2302,9 @@ export function environment(scene: T.Scene) {
   scene.add(field);
   field.castShadow = false;
   let shrine = courtyard(scene);
+  shrine.position.y = terrain(shrine.position.x, shrine.position.z);
   const { root: start, glow } = district();
+  start.position.y = terrain(start.position.x, start.position.z);
   scene.add(start);
   const stream = streamModels(scene, elevation);
   const precinct = precinctScene(scene);
@@ -2240,10 +2328,6 @@ export function environment(scene: T.Scene) {
     mounted: boolean,
     lite = false,
   ) => {
-    if (field.geometry.index !== (lite ? sparse : dense)) {
-      field.geometry.setIndex(lite ? sparse : dense);
-      field.userData.ready = false;
-    }
     if (active !== mode) {
       glow.opacity = [0.32, 0.03, 1][mode];
       storefront.emissiveIntensity = mode === 2 ? 3.3 : 1;

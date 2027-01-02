@@ -357,8 +357,8 @@ export function neighborhood(scene: T.Scene) {
     }
     const index = grounds.reduce(
       (best, g, i) =>
-        g.distanceToSquared(p) <
-        (best === -1 ? 46 ** 2 : grounds[best].distanceToSquared(p))
+        planarDistance(g, p) <
+        (best === -1 ? 46 : planarDistance(grounds[best], p))
           ? i
           : best,
       -1,
@@ -370,7 +370,8 @@ export function neighborhood(scene: T.Scene) {
     }
     if (site < 0) return;
     const center = grounds[site],
-      distance = center.distanceTo(p);
+      distance = planarDistance(center, p);
+    center.y = ground(center) + 0.05;
     if (distance < 22 && t > nextSong) {
       nextSong = t + 7 + Math.sin(t) * 2;
       sound.birds(distance, (center.x - p.x) * 0.1);

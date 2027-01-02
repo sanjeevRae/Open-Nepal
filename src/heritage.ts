@@ -286,7 +286,7 @@ const dome = texture("dome", 1, 0.55);
 dome.offset.y = 0.45;
 const plaster = new T.MeshLambertMaterial({ map: dome, emissive: 0x302714 });
 function boudha(scene: T.Scene) {
-  const g = group(scene, 4141.6, 0, -2376.1);
+  const g = group(scene, 4141.6, terrain(4141.6, -2376.1), -2376.1);
   cyl(g, floor, 0, -0.083, 0, 52, 0.24, 1, 96);
   const a = group(g);
   a.scale.set(0.97, 0.91, 0.97);
@@ -537,7 +537,7 @@ function stairStone(parent: G) {
   parent.add(mesh);
 }
 function hill(scene: T.Scene) {
-  const g = group(scene, -2919.4, 0, -1654.4),
+  const g = group(scene, -2919.4, terrain(-2919.4, -1654.4), -1654.4),
     rng = random(24);
   cyl(g, hillGrass, 0, 17.91, 0, 118, 36, 28 / 118, 128);
   cyl(g, courtyardStone, 0, 35.87, 0, 28, 0.29, 1, 80);

@@ -418,6 +418,8 @@ export function westStreet(
   }
   for (const [x, z, u, v] of cell.wires ?? []) {
     const d = Math.hypot(u - x, v - z);
+    const qa = elevation(x, z),
+      qb = elevation(u, v);
     for (const [s, height, sag] of [
       [-0.64, 7.49, 0.57],
       [0.64, 7.49, 0.53],
@@ -426,11 +428,19 @@ export function westStreet(
     ]) {
       const pt = (t: number) => [
         x + (u - x) * t - ((v - z) / d) * s,
-        height - 4 * sag * t * (1 - t),
+        qa + (qb - qa) * t + height - 4 * sag * t * (1 - t),
         z + (v - z) * t + ((u - x) / d) * s,
       ];
       for (let j = 0; j < 5; j++)
-        rod(g, "#18191b", pt(j / 5), pt((j + 1) / 5), s ? 0.021 : 0.036, 1, 4);
+        rod(
+          g,
+          "#18191b",
+          pt(j / 5),
+          pt((j + 1) / 5),
+          s ? 0.021 : 0.036,
+          1,
+          4,
+        ).userData.base = 0;
     }
   }
   for (const [x, z] of cell.trees ?? []) {

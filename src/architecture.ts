@@ -256,6 +256,7 @@ export function building(
   clear: number,
   garden: boolean,
   roof?: [number, number],
+  base = 0,
 ): House {
   const edges: Face[] = [];
   const color = new T.Color(col).lerp(
@@ -270,16 +271,14 @@ export function building(
     if (length < 2.1 || length > 65) continue;
     const dx = (sign * (b.x - a.x)) / length,
       dz = (sign * (b.y - a.y)) / length;
-    const A = elevation(a.x, a.y),
-      B = elevation(b.x, b.y);
     edges.push({
       x: (a.x + b.x) / 2,
       z: (a.y + b.y) / 2,
       dx,
       dz,
       length,
-      floor: (A + B) / 2,
-      slope: (sign * (B - A)) / length,
+      floor: base,
+      slope: 0,
       front: i === front,
       recess: i === front ? clear : 0.23,
       garden: i === front && garden,
@@ -503,7 +502,7 @@ export class Architecture {
         place(
           seed % 2 ? "Tank" : "RoofRoom",
           a,
-          h + elevation(X, Z) - floor - a * slope,
+          h,
           b,
         );
       }

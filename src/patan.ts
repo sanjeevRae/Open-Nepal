@@ -1,3 +1,4 @@
+import { elevation } from "./relief";
 import { fabricRail } from "./textiles";
 import * as T from "three";
 import {
@@ -234,10 +235,12 @@ export function streetscape(g: G, k: string, lamps: V[]) {
     );
   }
   for (const [x, z, X, Z] of data.spans) {
+    const qa = elevation(x, z),
+      qb = elevation(X, Z);
     for (let i = 0; i < 5; i++) {
       const pt = (t: number) => [
         x + (X - x) * t + ((i % 3) - 1) * 0.39,
-        7.48 - i * 0.31 - (0.48 + 0.18 * (i % 3)) * 4 * t * (1 - t),
+        qa + (qb - qa) * t + 7.48 - i * 0.31 - (0.48 + 0.18 * (i % 3)) * 4 * t * (1 - t),
         z + (Z - z) * t,
       ];
       for (let j = 0; j < 5; j++)
@@ -249,7 +252,7 @@ export function streetscape(g: G, k: string, lamps: V[]) {
           i === 4 ? 0.038 : 0.022,
           1,
           4,
-        );
+        ).userData.base = 0;
     }
   }
 }

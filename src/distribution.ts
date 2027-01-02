@@ -9,6 +9,7 @@ type Support = {
   yaw: number;
   pole: boolean;
   links: number;
+  ground: number;
 };
 
 // Each span belongs to one streaming cell. Both anchors enter and leave
@@ -16,18 +17,20 @@ type Support = {
 export class Distribution {
   private anchors: Support[] = [];
   pole(x: number, z: number, yaw: number) {
-    this.anchors.push({ x, z, y: 5.72, yaw, pole: true, links: 0 });
+    const ground = elevation(x, z);
+    this.anchors.push({ x, z, y: 5.72, yaw, pole: true, links: 0, ground });
   }
-  mount(x: number, z: number, y: number, yaw: number) {
-    this.anchors.push({ x, z, y, yaw, pole: false, links: 0 });
+  // Brackets sit on a wall, which starts from the level base of its house.
+  mount(x: number, z: number, y: number, yaw: number, base?: number) {
+    const ground = base ?? elevation(x, z);
+    this.anchors.push({ x, z, y, yaw, pole: false, links: 0, ground });
   }
   build(
     parent: G,
     fixtures: Cell | undefined,
     obstructed: (x: number, z: number) => boolean,
   ) {
-    for (const [x, z, yaw] of fixtures?.poles ?? [])
-      this.anchors.push({ x, z, y: 5.72, yaw, pole: true, links: 0 });
+    for (const [x, z, yaw] of fixtures?.poles ?? []) this.pole(x, z, yaw);
     const pairs: { a: Support; b: Support; d: number }[] = [];
     for (let i = 0; i < this.anchors.length; i++) {
       const a = this.anchors[i];
@@ -74,8 +77,8 @@ export class Distribution {
         dz = b.z - a.z;
       const sag = Math.min(0.78, d * 0.035);
       const height = (t: number) => a.y + (b.y - a.y) * t;
-      const qa = elevation(a.x, a.z),
-        qb = elevation(b.x, b.z);
+      const qa = a.ground,
+        qb = b.ground;
       let clear = true;
       for (let t = 0.75 / d; t < 1 - 0.5 / d; t += 1.2 / d) {
         const x = a.x + dx * t,
@@ -95,9 +98,27 @@ export class Distribution {
             c = Math.cos(p.yaw);
           const x = p.x - s * 0.24,
             z = p.z - c * 0.24;
-          box(parent, "#4b4340", x, p.y, z, 0.12, 0.39, 0.13).rotation.y =
-            p.yaw;
-          rod(parent, "#343339", [x, p.y, z], [p.x, p.y, p.z], 0.045, 1, 5);
+          const plate = box(
+            parent,
+            "#4b4340",
+            x,
+            p.y,
+            z,
+            0.12,
+            0.39,
+            0.13,
+          );
+          plate.rotation.y = p.yaw;
+          const arm = rod(
+            parent,
+            "#343339",
+            [x, p.y, z],
+            [p.x, p.y, p.z],
+            0.045,
+            1,
+            5,
+          );
+          plate.userData.base = arm.userData.base = p.ground;
         }
         p.links++;
       }
@@ -105,7 +126,9 @@ export class Distribution {
       for (const k of a.pole && b.pole ? [0, 1, 2, 3, 4] : [0, 1]) {
         const at = (t: number) => [
           a.x + dx * t - (k > 1 ? ((k - 3) * 0.53 * dz) / d : 0),
-          height(t) +
+          qa +
+            (qb - qa) * t +
+            height(t) +
             (k > 1 ? 0.7 : k * 0.093) -
             4 * t * (1 - t) * sag * (k > 1 ? 0.39 : k ? 0.71 : 1),
           a.z + dz * t + (k > 1 ? ((k - 3) * 0.53 * dx) / d : 0),
@@ -119,7 +142,7 @@ export class Distribution {
             k ? 0.018 : 0.032,
             1,
             3,
-          );
+          ).userData.base = 0;
       }
       spans++;
     }
