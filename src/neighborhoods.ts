@@ -1,3 +1,4 @@
+import { arrivals, parts } from "./precinct";
 import { garden, palaceYaw } from "./palaceSite";
 import { flyover, skybridges } from "./crossings";
 // Metres in the same projected coordinates as the map tiles. GLBs face +Z.
@@ -71,7 +72,22 @@ landmark(
 );
 place("palace-garden", garden.x, garden.z, palaceYaw, 9.4, 80, 61, -0.3, 335);
 landmark("Dharahara", "dharahara", 79, 33, 33, 2.6);
-landmark("Pashupatinath", "pashupati", 22, 21, 21, 0.83);
+for (const [id, x, z, yaw, h, w, d, base, range] of parts)
+  place("pas-" + id, x, z, yaw, h, w, d, -base, range);
+for (const [x, z] of [
+  [2672, -1193],
+  [2672, -1178],
+  [2718, -1198],
+  [2718, -1173],
+  [2816, -1096],
+  [2866, -1089],
+  [3090, -1341],
+  [3540, -1490],
+  [2947, -505],
+  [3843, -871],
+  [3840, -879],
+])
+  place("heritage-lamp", x, z, 0, 5.2, 2.1, 0.62, 0, 105);
 landmark("Krishna Mandir", "krishna", 17.4, 16, 16, 0.71);
 landmark("Durbar High School", "school", 19, 90.3, 17.5, 0.44);
 landmark("Taleju Bell", "bell", 6.6, 6.5, 5.4, 0.37);
@@ -347,7 +363,11 @@ export const sights: [string, number, number, number, number, number?][] = [
   ["Boudha · Gateway", 4115.2, -2283.7, 4118.7, -2294, 0.37],
   ["Swayambhu · Monkeys", -2894.3, -1654.1, -2897.6, -1657.2],
   ["Buddha Park", -3553.9, -1781.8, -3530.6, -1779.3, 0.16],
-  ["Pashupatinath", 2850.7, -1147.7, 2826.4, -1159.5, 0.36],
+  [
+    "Pashupatinath",
+    ...(arrivals[1].slice(1) as [number, number, number, number, number]),
+  ],
+  ...arrivals,
   ["Patan · Krishna Mandir", 505.5, 2929.4, 489.5, 2922.6, 0.42],
   ["Patan · Taleju Bell", 471, 2984, 483.8, 2987.4, 0.18],
   ["Patan · Dhunge dhara", 510.5, 2954.4, 517, 2954.4],

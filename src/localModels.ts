@@ -1,3 +1,4 @@
+import { onPath, precinctHit } from "./precinct";
 import { finishBridge } from "./bridgeFinish";
 import { arcade, gardenPaths } from "./palace";
 import { addLenses, registerHead } from "./signals";
@@ -15,6 +16,7 @@ const cell = (x: number, z: number) => x * 65536 + z;
 export function registerFixtures(rows: [string, number, number, number][]) {
   roadside.clear();
   for (const [id, x, z, yaw] of rows) {
+    if (onPath(x, z) || precinctHit(x, z, 0.55)) continue;
     const [height, width, depth, lift = 0] = sizes[id];
     const k = cell(Math.floor(x / 240), Math.floor(z / 240));
     let list = roadside.get(k);
@@ -149,6 +151,7 @@ export function localHit(x: number, z: number, r: number) {
   }
   for (const p of active.keys()) {
     if (
+      p.id.startsWith("pas-") ||
       p.id === "palace-garden" ||
       p.actor ||
       p.site ||
@@ -356,6 +359,10 @@ export function streamModels(
         if (!(o instanceof T.Mesh)) return;
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = 4;
+        if (id.startsWith("pas-")) {
+          o.material.side = T.DoubleSide;
+          if (o.material.normalMap) o.material.normalMap.anisotropy = 4;
+        }
         if (id.startsWith("skybridge")) finishBridge(id, o.material);
         if (
           id.startsWith("skybridge") ||
@@ -407,9 +414,25 @@ export function streamModels(
         id === "sahid-gate" ||
         id === "nepal-army" ||
         id === "kamalpokhari-pavilion";
-      if (building || ["chaitya", "bell", "guardian"].includes(id)) {
+      if (
+        building ||
+        id.startsWith("pas-") ||
+        ["chaitya", "bell", "guardian"].includes(id)
+      ) {
         const src = root.getObjectByProperty("isMesh", true) as T.Mesh;
-        reduced.set(id, distantGeometry(src.geometry, building ? 8500 : 2300));
+        reduced.set(
+          id,
+          distantGeometry(
+            src.geometry,
+            building
+              ? 8500
+              : id === "pas-02-01"
+                ? 15500
+                : id.startsWith("pas-")
+                  ? 4100
+                  : 2300,
+          ),
+        );
       }
       library.set(id, root);
       retry.delete(id);
@@ -469,8 +492,15 @@ export function streamModels(
           .getObjectByProperty("isMesh", true) as T.Mesh;
         const near = template.getObjectByProperty("isMesh", true) as T.Mesh;
         const distance = Math.hypot(p.x - site.x, p.z - site.z);
-        const range =
-          site.id === "narayanhiti" || site.id === "palace-garden"
+        const range = site.id.startsWith("pas-")
+          ? site.id === "pas-02-01"
+            ? lite
+              ? 72
+              : 126
+            : lite
+              ? 28
+              : 55
+          : site.id === "narayanhiti" || site.id === "palace-garden"
             ? lite
               ? 57
               : 105
@@ -500,7 +530,12 @@ export function streamModels(
     let spare = library.size - demand.size;
     for (const [id, template] of library) {
       // Large bridge atlases should not accumulate after fast travel.
-      if (spare <= (lite ? 5 : 10) && !id.startsWith("skybridge")) continue;
+      if (
+        spare <= (lite ? 5 : 10) &&
+        !id.startsWith("skybridge") &&
+        !id.startsWith("pas-")
+      )
+        continue;
       if (demand.has(id)) continue;
       library.delete(id);
       reduced.delete(id);

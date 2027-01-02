@@ -1,3 +1,4 @@
+import { temple } from "./precinct";
 import { hasReplacement } from "./localModels";
 import { roadsideChaitya, memorial } from "./chaitya";
 import { parkX, parkZ } from "./buddhaPark";
@@ -17,7 +18,7 @@ export const sites: [string, number, number, number, string][] = [
   ["Boudhanath Stupa", 4138.4, -2380, 35, "boudha"],
   ["Buddha Park", parkX, parkZ, 11, "park"],
   ["Swayambhunath", -2919.4, -1654.4, 13, "stupa"],
-  ["Pashupatinath Temple", 2826.4, -1159.5, 11, "gold"],
+  ["Pashupatinath Temple", temple.x, temple.z, 29, "gold"],
   ["Mahabouddha Temple", 704.2, 3435, 5, "terracotta"],
   ["Rudra Varna Mahavihar", 713.1, 3521, 7, "vihara"],
   ["Yog Narendra Malla Column", 494.6, 2959.1, 1.6, "column"],
@@ -88,6 +89,7 @@ export function loadSites(points: Point[]) {
 export const additional = sites.filter(
   ([, x, z, , type]) =>
     type !== "park" &&
+    type !== "gold" &&
     (x > 5000 ||
       (!detailed.some((s) => Math.hypot(x - s.x, z - s.z) < 10) &&
         x !== 4138.4)),

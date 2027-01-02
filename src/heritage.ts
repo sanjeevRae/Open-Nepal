@@ -1,3 +1,4 @@
+import { holyGround, precinctHit, replacedSite, temple } from "./precinct";
 import { palaceHit } from "./palace";
 import { hasReplacement } from "./localModels";
 import { frieze, valance, offering } from "./ornament";
@@ -90,6 +91,17 @@ const tours = [
   ],
 ].flatMap(([name, local, note]) => {
   const s = sites.find((site) => site.name === name);
+  if (name === "Pashupatinath")
+    return [
+      {
+        name,
+        local,
+        note,
+        x: temple.x,
+        z: temple.z,
+        approach: [2727, -1185.56],
+      },
+    ];
   return s?.view
     ? [{ name, local, note, x: s.x, z: s.z, approach: s.view }]
     : [];
@@ -158,7 +170,11 @@ export const radius = (x: number, z: number) =>
 // A playable approximation of the hill. The slope and stair treads share a profile.
 export function elevation(x: number, z: number) {
   const r = radius(x, z);
-  return terrain(x, z) + Math.max(0, Math.min(36, (118 - r) * 0.4));
+  return (
+    holyGround(x, z) +
+    terrain(x, z) +
+    Math.max(0, Math.min(36, (118 - r) * 0.4))
+  );
 }
 export function specialBuilding(x: number, z: number) {
   return sites.some(
@@ -169,11 +185,13 @@ export function specialBuilding(x: number, z: number) {
 export const boudhaDistance = (x: number, z: number) =>
   Math.hypot(x - 4141.6, z + 2376.1);
 export function monumentHit(x: number, z: number, clearance = 0) {
+  if (precinctHit(x, z, clearance)) return true;
   if (palaceHit(x, z, clearance)) return true;
   if (inPark(x, z, clearance)) return true;
   if (radius(x, z) < 130) return summitHit(x + 2919.4, z + 1654.4, clearance);
   if (boudhaDistance(x, z) < 40) return true;
   for (const s of sites) {
+    if (replacedSite(s.name)) continue;
     const a = x - s.x,
       b = z - s.z;
     if (
@@ -619,7 +637,7 @@ export function heritage(scene: T.Scene) {
     if (terrace) terrace.visible = radius(p.x, p.z) < 420;
     let built = 0;
     for (const s of sites) {
-      if (radius(s.x, s.z) < 28) continue; // Replaced by the supplied summit models.
+      if (replacedSite(s.name) || radius(s.x, s.z) < 28) continue; // Replaced by the supplied summit models.
       const distance = Math.hypot(p.x - s.x, p.z - s.z);
       const existing = models.get(s);
       const replaced = hasReplacement(s.name) && s.w > 10;

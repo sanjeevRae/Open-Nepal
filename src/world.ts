@@ -1,3 +1,7 @@
+import { precinctScene } from "./precinctScene";
+import { onPath, precinctHit, holyGround } from "./precinct";
+import precinctLots from "./precinct-lots.json";
+const covered: Record<string, number[]> = precinctLots;
 import { groundGrass, groundTones, surfaceAt, horizon } from "./landscape";
 import { altitude } from "./relief";
 import { gardenSteps } from "./palace";
@@ -451,6 +455,7 @@ function tile(
   // Keep roadside trees off the paved strips, including neighbouring lanes.
   const nearFixture = fixtureClearance(ii * 240 + 120, jj * 240 + 120);
   function avoidTree(px: number, pz: number) {
+    if (onPath(px, pz, 3.2) || precinctHit(px, pz, 2)) return true;
     if (
       nearFixture(px, pz) ||
       Math.hypot(px + 495.6, pz - 45.9) < 17 ||
@@ -902,6 +907,7 @@ function tile(
     tanks = 0;
   for (let [j, arr] of [parks, houses].entries())
     for (let [index, poly] of arr.entries()) {
+      if (j && covered[k]?.includes(index)) continue;
       const water = !j && poly[0] === 1;
       if (!j) poly = poly.slice(1);
       const correction = j ? corrections?.[index] : undefined;
@@ -1001,7 +1007,7 @@ function tile(
           if (!avoidTree(px, pz) && contains(a, px, pz)) tree(props, px, pz, r);
         }
       }
-      if (!j && !water && onHillside(poly)) continue;
+      if (!j && !water && (onHillside(poly) || holyGround(x, z) > 0)) continue;
       // Stable design per building, with OSM floor, use and roof tags when present.
       const tag = j ? (tags[k]?.[index] ?? 0) : 0;
       const [form, sector, facadeTone, cap, overhang] = j
@@ -1997,7 +2003,7 @@ export const places: [string, number, number][] = [
   ["Swayambhu East Gate", -2789.4, -1654.4],
   ["Harati Shrine", -2934.04, -1665.4],
   ["Northern Ashok Stupa", 747, 2533],
-  ["Pashupatinath", 2826, -1160],
+  ["Pashupatinath", 2771, -1186],
   ["Narayanhiti Palace Museum", -188.65, -1654.1],
   ["Hiranya Varna Mahavihar", 454, 2745],
   ...valleySites
@@ -2213,6 +2219,7 @@ export function environment(scene: T.Scene) {
   const { root: start, glow } = district();
   scene.add(start);
   const stream = streamModels(scene, elevation);
+  const precinct = precinctScene(scene);
   const sites = heritage(scene),
     show = monuments(scene);
   start.userData.lamps = [];
@@ -2353,6 +2360,7 @@ export function environment(scene: T.Scene) {
     }
     sun.position.copy(sunDir.value).add(sun.target.position);
     stream(p, lite, mode === 2);
+    precinct(p, lite);
     sites(p);
     shrine.visible = shrine.position.distanceTo(p) < 395;
     start.visible = start.position.distanceTo(p) < 430;
