@@ -2719,7 +2719,7 @@ async function boot() {
     const across = side * (link.w / 2 - 0.85);
     // Slide along the road until the rider has room to stand.
     const t = (middle.x - link.x) * u + (middle.z - link.z) * v;
-    for (const slide of [0, 2, -2, 3.2, -3.2]) {
+    for (const slide of [0, 2, -2, 3.4, -3.4, 5, -5]) {
       const s = T.MathUtils.clamp(t + slide, 1.2, link.len - 1.2);
       if (link.len < 2.4) break;
       const spot = new V(
@@ -2727,7 +2727,11 @@ async function boot() {
         0,
         link.z + v * s + u * across,
       );
-      if (groundDistance(spot, p) < 1.5) continue;
+      if (
+        groundDistance(spot, p) < 1.5 ||
+        locals.some((l) => groundDistance(spot, l.home) < 2.3)
+      )
+        continue;
       let yaw = Math.atan2(u, -v);
       if (Math.cos(yaw - a) < 0) yaw += pi;
       return { spot, yaw };

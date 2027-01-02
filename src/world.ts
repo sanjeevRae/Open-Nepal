@@ -1969,7 +1969,7 @@ function tile(
       } else hedge(yard, px, pz, scatter);
     }
   }
-  props.add(...yard.children);
+  if (yard.children.length) props.add(...yard.children);
   // Plant only along the real field perimeter. Exclude tile boundaries
   // introduced by clipping so trees never run across the parade ground.
   for (const ring of commons[k] ?? []) {
