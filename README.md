@@ -231,6 +231,10 @@ python tools/check_layers.py
 
 Keep the legacy site models in src/sites.json. For reproducibility, use a fresh temporary directory and clear old tile bundles before repacking. The imported street names and building tags use the older city data described below.
 
+### House kits and town crowd
+
+The old bazaar (Basantapur, Indra Chowk, Asan) and Durbar Marg have their own house kits in `src/kits.ts`. Every part, sign and shop name is original and made in code. Footprints come from the map. Recorded heights are kept, and houses without one take a height from a mix based on measured houses in the same area. House styles, shop trades, stall positions and the crowd are illustrative, not surveyed. `src/crowd.ts` draws the crowd from the existing character models.
+
 ### Core city data and credits
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The adapted database is in public/map and src/sites.json. See tools/sources for osmnepaldata GitHub repository numbers, archive names and SHA256 hashes. The Kathmandu and Lalitpur archives are dated September 2023. They are historical, incomplete extracts. This is a game, not navigation software.
